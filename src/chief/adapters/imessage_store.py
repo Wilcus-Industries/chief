@@ -5,7 +5,8 @@ The concerns living here:
 * the SQL that selects candidate rows past the cursor, and the read-only
   sqlite executors that run it (:func:`open_ro`, :func:`fetch_rows`,
   :func:`head_rowid`);
-* collapsing self-DM twin rows to one delivery (:class:`RecentDedup`);
+* collapsing self-DM twin rows, and one message read from both stores, to
+  one delivery (:class:`RecentDedup`);
 * where chief is in each store — :mod:`.imessage_cursor`;
 * reading a row's ``date`` as when it was sent (:func:`sent_at`);
 * extracting a row's text — which on modern macOS is NOT always in
@@ -40,7 +41,8 @@ POLL_QUERY = (
     "MAX(CASE WHEN (chat.style IS NOT NULL AND chat.style != 45) "
     "OR chat.room_name IS NOT NULL THEN chat.chat_identifier END) AS group_chat, "
     "MAX(CASE WHEN self_chat.mid IS NOT NULL THEN 1 ELSE 0 END) AS in_self, "
-    "message.attributedBody AS body, message.date AS date "
+    "message.attributedBody AS body, message.date AS date, "
+    "message.guid AS guid "
     "FROM message JOIN handle ON message.handle_id = handle.ROWID "
     "LEFT JOIN chat_message_join ON chat_message_join.message_id = message.ROWID "
     "LEFT JOIN chat ON chat.ROWID = chat_message_join.chat_id "
@@ -71,7 +73,7 @@ _NSSTRING = b"NSString"
 
 
 class RecentDedup:
-    """Collapses self-DM twin rows to one delivery.
+    """Collapses a message seen twice within a window to one delivery.
 
     A ``(thread_key, sender, text)`` key seen again within ``window`` seconds of
     its last sighting is a redelivery of the same logical message — skip it. The
@@ -80,6 +82,11 @@ class RecentDedup:
     the same text (owner types it again minutes on) from being swallowed. State
     is in-memory: a fresh boot re-primes from the store cursor, never replaying
     an already-delivered twin.
+
+    Keyed on ``guid`` alone, it also catches one message present in both
+    stores. That match is exact rather than heuristic: the two copies are the
+    same message, so they carry the same guid, where self-DM twins carry
+    different ones.
 
     Callers pass when the row was sent *after* :func:`sent_at` has made it a
     usable time. A row with no usable date (NULL, 0) is placed at the poll time,
@@ -202,9 +209,9 @@ def open_ro(db_path: Path) -> closing[sqlite3.Connection]:
     return closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True))
 
 
-#: One polled row: (rowid, sender, text, from_me, group_chat, in_self, date);
-#: ``date`` is the raw ``message.date``, 0 when the store has none.
-PolledRow = tuple[int, str, str, int, str | None, int, int]
+#: One polled row: (rowid, sender, text, from_me, group_chat, in_self, date,
+#: guid); ``date`` is the raw ``message.date``, 0 when the store has none.
+PolledRow = tuple[int, str, str, int, str | None, int, int, str]
 
 
 def fetch_rows(
@@ -238,6 +245,7 @@ def fetch_rows(
                 None if r[4] is None else str(r[4]),
                 int(r[5]),
                 int(r[7] or 0),
+                str(r[8] or ""),
             )
             for r in cur.fetchall()
         ]

@@ -103,6 +103,7 @@ class IMessageAdapter(Adapter):
         # mid-turn goes to that turn, its leftover back through the FIFO.
         self._inject = inject
         self._dedup = RecentDedup()
+        self._guids = RecentDedup()
         self._task: asyncio.Task[None] | None = None
         # The worker stashes a photo turn's photos as it starts: a photo still
         # downloading then holds up only its own thread, never the poll loop.
@@ -181,7 +182,7 @@ class IMessageAdapter(Adapter):
         scope = frozenset() if self._dedicated else self._owner_handles
         for store in self._stores:
             rows = await asyncio.to_thread(store.fetch, scope)
-            for rowid, sender, text, from_me, group_chat, in_self, date in rows:
+            for rowid, sender, text, from_me, group_chat, in_self, date, guid in rows:
                 store.advance(rowid)
                 if not store.mine and sender in self._self_handles:
                     # Chief's own reply, seen from the owner's side as an
@@ -205,6 +206,12 @@ class IMessageAdapter(Adapter):
                     self._dedicated,
                 )
                 if message is None:
+                    continue
+                # A group chat both accounts are in holds every message once per
+                # store, under different rowids but one guid — which the text
+                # key cannot tell apart from two people typing "ok". A single
+                # store reads each guid once, so nothing matches there.
+                if guid and self._guids.is_duplicate((guid,), message.at):
                     continue
                 if not self._dedicated and self._dedup.is_duplicate(
                     (
