@@ -234,7 +234,7 @@ one that came up fine (`gate: {approved: ["*"]}` parses and boots).
 | `system.md` | self-edited system prompt override |
 | `memory/` | soul + memory vault (its own git repo when the package is installed) |
 | `restart_notice.json` | the thread that asked for a restart |
-| `chief.log` | daemon stdout/stderr on macOS / `--no-service` (systemd uses journald) |
+| `chief.log` | daemon stdout/stderr on macOS / `--no-service` (systemd uses journald). The daemon's own lines are JSON, one object per line: `ts`, `level`, `logger`, `msg`, and `exc` on an exception |
 
 Also gitignored at repo root: `.selfedit-pending.json` — the rollback marker.
 Runtime state that must survive restart and must never be committed.
