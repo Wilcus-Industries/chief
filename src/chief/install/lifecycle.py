@@ -14,8 +14,9 @@ import httpx
 from chief.config import load_config
 from chief.install.account import DEFAULT_GROUP, DEFAULT_USER
 from chief.install.account_steps import remove_steps
-from chief.install.dedicated import StepRunner, default_step_runner
+from chief.install.dedicated import StepRunner, _run, default_step_runner
 from chief.install.service import ServiceManager
+from chief.install.wizard_io import WizardIO
 
 DEFAULT_LAUNCHER = Path.home() / ".local" / "bin" / "chief"
 
@@ -93,7 +94,8 @@ def uninstall(
         execute: Runs each account-removal step.
 
     Returns:
-        ``0`` on success, ``1`` if the owner declined the data purge.
+        ``0`` on success, ``1`` if the owner declined the data purge or an
+        account-removal step failed.
     """
     # The account is removed only on request: its home holds chief's own
     # message store.
@@ -114,9 +116,12 @@ def uninstall(
     else:
         say("data + secrets kept (pass --purge-data to remove them).")
     if not keep_account and _account_wanted(remove_account, assume_yes, user, confirm):
-        for step in remove_steps(service.platform, user, group):
-            say(f"  {step.description}")
-            execute(step)
+        steps = remove_steps(service.platform, user, group)
+        try:
+            _run(steps, WizardIO(say=say), execute)
+        except RuntimeError as exc:
+            say(f"system account {user} not removed: {exc}.")
+            return 1
         say(f"system account {user} removed.")
     else:
         say(f"system account kept (pass --remove-account to delete {user}).")

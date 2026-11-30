@@ -178,7 +178,9 @@ def _parse(manifest: Path) -> Package | None:
     try:
         meta = yaml.safe_load(manifest.read_text()) or {}
     except yaml.YAMLError:
-        logger.warning("package manifest %s is not valid yaml; skipping", manifest)
+        meta = None
+    if not isinstance(meta, dict):
+        logger.warning("package manifest %s is not a yaml mapping; skipping", manifest)
         return None
     return Package(
         name=str(meta.get("name") or manifest.parent.name),

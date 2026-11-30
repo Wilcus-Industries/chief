@@ -1148,3 +1148,39 @@ def test_uninstall_removes_the_account_when_asked(tmp_path: Path) -> None:
         "sudo userdel --remove chief",
         "sudo groupdel --force chief",
     ]
+
+
+def test_uninstall_reports_a_failed_account_removal_step(tmp_path: Path) -> None:
+    manager = ServiceManager(
+        platform="linux", home=tmp_path, runner=FakeRunner(), uid=1000
+    )
+    said: list[str] = []
+    code = uninstall(
+        service=manager,
+        launcher=tmp_path / "chief",
+        repo_dir=tmp_path,
+        purge_data=False,
+        assume_yes=True,
+        remove_account=True,
+        say=said.append,
+        execute=RecordingRunner(fail="userdel"),
+    )
+    assert code == 1
+    assert not any("system account chief removed" in line for line in said)
+    assert any("userdel" in line and "failed" in line for line in said)
+
+
+def test_update_step_edits_only_the_update_blocks_schedule(tmp_path: Path) -> None:
+    config = tmp_path / "config.yaml"
+    config.write_text(
+        'backups:\n  schedule: ""\nupdate:\n  autonomy: clean-only\n  schedule: ""\n'
+    )
+    io = WizardIO(say=lambda _: None)
+    result = wizard_steps.update_step(
+        config, io, interactive=False, env={"CHIEF_UPDATE_SCHEDULE": "0 9 * * *"}
+    )
+    assert result == "set"
+    assert config.read_text() == (
+        'backups:\n  schedule: ""\nupdate:\n  autonomy: clean-only\n'
+        '  schedule: "0 9 * * *"\n'
+    )

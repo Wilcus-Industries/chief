@@ -12,6 +12,7 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
+from chief.config.write import find_block_key
 from chief.install.wizard_io import MIN_PASSWORD_LENGTH, KeyValidator, WizardIO
 
 #: What the wizard offers when the owner accepts scheduled updates: every day
@@ -228,7 +229,7 @@ def update_step(
     # Only the schedule is asked about: ``update.autonomy`` ships at the safe
     # ``clean-only`` default (apply clean updates, ask before a collision).
     text = config_path.read_text() if config_path.exists() else ""
-    match = re.search(r"^(\s*)schedule:\s*(.*)$", text, re.M)
+    match = find_block_key(text, "update", "schedule")
     if match is None:
         io.say("auto-update: no update.schedule line in config.yaml — skipped.")
         return "skipped"

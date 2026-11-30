@@ -356,3 +356,13 @@ def test_the_check_catches_the_bug_that_shipped() -> None:
     # The env parameters it *does* guard are not flagged.
     assert "VAULT_PATH" not in unguarded_undefined_vars(broken)
     assert "WRITABLE_PATHS" not in unguarded_undefined_vars(broken)
+
+
+def test_scan_skips_a_manifest_that_is_not_a_mapping(tmp_path: Path) -> None:
+    for name, body in (("listy", "- a\n- b\n"), ("stringy", "just text\n")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "manifest.yaml").write_text(body)
+    good = tmp_path / "good"
+    good.mkdir()
+    (good / "manifest.yaml").write_text("name: good\ndescription: fine\n")
+    assert [p.name for p in PackageLibrary((tmp_path,)).scan()] == ["good"]

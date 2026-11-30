@@ -13,6 +13,7 @@ from chief.config import (
     load_raw,
     merge_config,
 )
+from chief.config.write import set_dedicated_mode
 from chief.config_apply import main as config_apply_main
 
 
@@ -470,3 +471,12 @@ def test_subagent_and_peer_values_must_be_positive_ints(
     path.write_text(block)
     with pytest.raises(ConfigError, match="must be a positive integer"):
         load_config(path)
+
+
+def test_mode_flip_stays_inside_the_imessage_block(tmp_path: Path) -> None:
+    """With no `mode:` under `imessage:`, a later block's `mode:` is untouched."""
+    config = tmp_path / "config.yaml"
+    text = "imessage:\n  enabled: true\nupdate:\n  mode: clean-only\n"
+    config.write_text(text)
+    assert not set_dedicated_mode(config)
+    assert config.read_text() == text

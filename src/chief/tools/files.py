@@ -153,7 +153,10 @@ def register_file_tools(registry: ToolRegistry, root: Path) -> None:
         count = text.count(old)
         if count == 0:
             return f"error: `old` not found in {path}"
-        target.write_text(text.replace(old, new))
+        try:
+            target.write_text(text.replace(old, new))
+        except OSError as exc:
+            return f"error: cannot write {path}: {exc}"
         return f"edited {path} ({count} replacement(s))"
 
     registry.register(Tool(_READ_SPEC, read_file))

@@ -43,22 +43,41 @@ def set_dedicated_mode(config_path: Path = Path("config.yaml")) -> bool:
     """
     # A surgical edit, not a re-dump: at install time config.yaml is still the
     # seeded template and a yaml round-trip would strip every comment in it.
-    # Anchored on the imessage: block, since config.yaml is user-ordered and
-    # package-extended, so the first mode: in the file may not be this one.
     if not config_path.exists():
         return False
     text = config_path.read_text()
-    block = re.search(r"^imessage:[ \t]*$", text, re.M)
-    if block is None:
+    match = find_block_key(text, "imessage", "mode")
+    if match is None or not match.group(2):
         return False
-    match = re.search(r"^([ \t]+)mode:[ \t]*\S+[ \t]*$", text[block.end() :], re.M)
-    if match is None:
-        return False
-    start, end = block.end() + match.start(), block.end() + match.end()
     config_path.write_text(
-        text[:start] + f"{match.group(1)}mode: dedicated" + text[end:]
+        text[: match.start()] + f"{match.group(1)}mode: dedicated" + text[match.end() :]
     )
     return True
+
+
+def find_block_key(text: str, block: str, key: str) -> re.Match[str] | None:
+    """Find the ``key:`` line nested under the top-level ``block:`` mapping.
+
+    Args:
+        text: The config.yaml text.
+        block: The top-level key whose mapping is searched.
+        key: The nested key to find.
+
+    Returns:
+        The match, with offsets into ``text``: group 1 is the indent, group 2
+        the value with surrounding blanks stripped. ``None`` when the block or
+        the key inside it is absent.
+    """
+    # Anchored on the block and bounded by the next top-level key, since
+    # config.yaml is user-ordered and package-extended, so the first `key:` in
+    # the file may belong to another block.
+    head = re.search(rf"^{re.escape(block)}:[ \t]*$", text, re.M)
+    if head is None:
+        return None
+    tail = re.compile(r"^[^\s#]", re.M).search(text, head.end())
+    end = tail.start() if tail else len(text)
+    line = re.compile(rf"^([ \t]+){re.escape(key)}:[ \t]*(.*?)[ \t]*$", re.M)
+    return line.search(text, head.end(), end)
 
 
 def _deep_merge(base: dict[str, Any], updates: dict[str, Any]) -> dict[str, Any]:

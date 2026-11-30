@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from chief.provider.base import ToolCall
 from chief.tools import ToolRegistry
 from chief.tools.files import register_file_tools
@@ -118,3 +120,16 @@ async def test_only_read_tools_are_read_only(tmp_path: Path) -> None:
         "write_file": False,
         "edit_file": False,
     }
+
+
+async def test_edit_file_write_failure_is_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "f.py").write_text("a = old\n")
+
+    def refuse(self: Path, *args: object, **kwargs: object) -> int:
+        raise PermissionError("read-only")
+
+    monkeypatch.setattr(Path, "write_text", refuse)
+    result = await call(tmp_path, "edit_file", path="f.py", old="old", new="new")
+    assert result.startswith("error: cannot write f.py")
