@@ -21,6 +21,7 @@ dependencies = [
     "python-multipart>=0.0.18",
     # The MCP client seam (HTTP + stdio) speaks through the official SDK.
     "mcp>=1",
+    "pydantic>=2.13.4",
 ]
 
 [project.urls]

@@ -1,6 +1,7 @@
 """Config loading: defaults, yaml, env overrides, secret file fallback, and the
 deterministic config-writer (``merge_config`` / ``config_apply``)."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ import yaml
 
 from chief.config import (
     AliasSpec,
+    Config,
     ConfigError,
     load_config,
     load_raw,
@@ -456,20 +458,21 @@ def test_subagent_and_peer_yaml_override(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "block",
+    ("block", "message"),
     [
-        "subagents:\n  max_concurrent: 0\n",
-        "subagents:\n  idle_timeout_s: -5\n",
-        "peers:\n  loop_warn_count: lots\n",
-        "peers:\n  loop_window_s: 1.5\n",
+        ("subagents:\n  max_concurrent: 0\n", "max_concurrent: .*greater than 0"),
+        ("subagents:\n  idle_timeout_s: -5\n", "idle_timeout_s: .*greater than 0"),
+        ("peers:\n  loop_warn_count: lots\n", "loop_warn_count: .*valid integer"),
+        ("peers:\n  loop_window_s: 1.5\n", "loop_window_s: .*valid integer"),
+        ("peers:\n  loop_window_s: true\n", "loop_window_s: .*valid integer"),
     ],
 )
 def test_subagent_and_peer_values_must_be_positive_ints(
-    tmp_path: Path, block: str
+    tmp_path: Path, block: str, message: str
 ) -> None:
     path = tmp_path / "config.yaml"
     path.write_text(block)
-    with pytest.raises(ConfigError, match="must be a positive integer"):
+    with pytest.raises(ConfigError, match=message):
         load_config(path)
 
 
@@ -480,3 +483,42 @@ def test_mode_flip_stays_inside_the_imessage_block(tmp_path: Path) -> None:
     config.write_text(text)
     assert not set_dedicated_mode(config)
     assert config.read_text() == text
+
+
+def test_every_default_is_written_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The load path holds no defaults of its own: an empty config is `Config()`."""
+    monkeypatch.chdir(tmp_path)  # no secrets/ here
+    for name in ("OPENROUTER_API_KEY", "TYPESAFE_API_KEY", "CHIEF_WEB_PASSWORD"):
+        monkeypatch.delenv(name, raising=False)
+    assert load_config(tmp_path / "missing.yaml") == Config()
+
+
+@pytest.mark.parametrize(
+    ("text", "key"),
+    [
+        ("web_port: [1]\n", "web_port"),
+        ("gate: 5\n", "gate"),
+        ("gate:\n  never: shell\n", "gate.never"),
+        ("shell:\n  timeout_seconds: fast\n", "shell.timeout_seconds"),
+        ("compaction:\n  windows:\n    opus: big\n", "compaction.windows.opus"),
+        ("models:\n  temperature: warm\n", "models.temperature"),
+        ("provider_backends: [a]\n", "provider_backends"),
+        ("provider_aliases:\n  opus: {backend: proxy}\n", "provider_aliases.opus"),
+        ("stream:\n  channel_defaults: rich\n", "stream.channel_defaults"),
+    ],
+)
+def test_a_wrong_shaped_value_names_its_yaml_key(
+    tmp_path: Path, text: str, key: str
+) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text(text)
+    with pytest.raises(ConfigError, match=rf"^{re.escape(key)}\b"):
+        load_config(path)
+
+
+def test_an_empty_value_reads_as_unset(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("web_port:\ngate:\nimessage:\n  db_path: ''\n")
+    assert load_config(path) == load_config(tmp_path / "missing.yaml")

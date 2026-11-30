@@ -4,16 +4,27 @@ Models ship with exactly one role — ``default``. The agent invents further
 roles via self-config; core never hardcodes any (``downgrade`` and
 ``default_classifier`` are honored when present, never required).
 
-**The dataclass-default trap:** :func:`chief.config.load.load_config` passes
-every field explicitly, so editing a ``default_factory`` here without touching
-the load path is a silent no-op (see docs/CONFIG.md).
+A default is written here and nowhere else: :func:`chief.config.load.load_config`
+validates only the keys config.yaml actually sets (pydantic, against these
+annotations) and leaves the rest to the dataclass (see docs/CONFIG.md).
 """
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
+
+from pydantic import Field
 
 from chief.policy import DEFAULT_CHANNEL_DEFAULTS, StreamPolicy
+
+# Load-time constraints; a ``Config(...)`` built in code is not checked.
+# Foot-guns, so rejected at boot: for compaction.ratio, 0 fires compaction
+# every turn and >1 silently disables it; for typesafe.screen_threshold, 0
+# flags everything and >1 nothing.
+Ratio = Annotated[float, Field(gt=0, le=1)]
+# 0 would mean "no subagent may run" or "warn on every message" — never what a
+# typo meant — and a bool, float or string is refused rather than truncated.
+PositiveInt = Annotated[int, Field(strict=True, gt=0)]
 
 
 class ConfigError(ValueError):
@@ -65,7 +76,7 @@ class Config:
     typesafe_api_key: str = ""
     typesafe_base_url: str = "https://api.typesafe.ai/v1"
     typesafe_model: str = "jev-latest"
-    typesafe_screen_threshold: float = 0.5
+    typesafe_screen_threshold: Ratio = 0.5
     typesafe_usd_per_mtok: float = 0.042
     typesafe_timeout_s: float = 10.0
     # Tool-name globs the core tool screen covers (chief.screen.SCREENED_TOOLS).
@@ -127,7 +138,7 @@ class Config:
     # transcript nears the model's context window. Threshold = ratio * window;
     # the window is the thread's *current* model's, resolved per turn (config
     # override -> OpenRouter metadata -> default_window fallback).
-    compaction_ratio: float = 0.95
+    compaction_ratio: Ratio = 0.95
     compaction_keep_recent: int = 20
     compaction_default_window: int = 60_000
     compaction_windows: dict[str, int] = field(default_factory=dict)
@@ -136,7 +147,7 @@ class Config:
     compaction_message_budget: int = 90_000
     # Per-channel default stream policy (rich for the imessage/web observer
     # surfaces, coarse elsewhere). A session row's own override beats this; see
-    # chief.policy.resolve. Real default is built in load.py (the dataclass trap).
+    # chief.policy.resolve.
     stream_channel_defaults: dict[str, StreamPolicy] = field(
         default_factory=lambda: dict(DEFAULT_CHANNEL_DEFAULTS)
     )
@@ -153,12 +164,12 @@ class Config:
     # Async subagents (PRD #308): their own turn cap, apart from
     # max_concurrent_sessions so a fan-out can't starve the owner's threads; a
     # slot is held only while a subagent turn runs, never while it sits idle.
-    subagents_max_concurrent: int = 6
-    subagents_idle_timeout_s: int = 1800
+    subagents_max_concurrent: PositiveInt = 6
+    subagents_idle_timeout_s: PositiveInt = 1800
     # Peer messaging loop guard: past this many messages between one pair of
     # sessions inside the rolling window, both sides get a warning (never refused).
-    peers_loop_warn_count: int = 8
-    peers_loop_window_s: int = 600
+    peers_loop_warn_count: PositiveInt = 8
+    peers_loop_window_s: PositiveInt = 600
 
     @property
     def default_model(self) -> str:
