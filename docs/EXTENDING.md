@@ -4,12 +4,12 @@ Each recipe names the files to touch, the pattern to mirror, and the test to add
 Every one ends the same way: run the done-check.
 
 ```
-uv run pytest && uv run ruff check . && uv run mypy .
+uv run pytest && uv run ruff format --check . && uv run ruff check . && uv run mypy .
 ```
 
 Two repo-wide constraints that shape every recipe:
 
-- **Production files stay under 200 lines — hard cap, CI-enforced** by
+- **Production files stay at or under 300 lines — CI-enforced** by
   `tests/test_styleguide.py`. Exceed it only with a
   `# styleguide: file-length — <justification>` comment in the first 5 lines.
 - **Tool handlers return error strings; they never raise.**

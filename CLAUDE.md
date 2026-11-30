@@ -63,6 +63,7 @@ must pass before any task is "done":
 
 ```
 uv run pytest
+uv run ruff format --check .
 uv run ruff check .
 uv run mypy .
 ```

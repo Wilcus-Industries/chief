@@ -23,6 +23,9 @@ jobs:
       - name: pytest
         run: uv run pytest
 
+      - name: ruff format
+        run: uv run ruff format --check .
+
       - name: ruff
         run: uv run ruff check .
 

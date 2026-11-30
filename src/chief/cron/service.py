@@ -1,7 +1,4 @@
 """Cron service: persists schedules and wakes the agent when they fire."""
-# styleguide: file-length — one cohesive schedule service; the persistence CRUD
-# and the fire loop share _factory/_wake/_quiet/_anchor state, so splitting them
-# scatters the lifecycle across files for no real gain.
 
 import asyncio
 import logging

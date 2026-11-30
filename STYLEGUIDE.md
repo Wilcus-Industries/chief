@@ -9,10 +9,12 @@ workflow; this file covers how code is written.
   descriptive names over abbreviations (`order_count`, not `ordc`). All names, comments,
   and docs in English.
 - **Function length:** keep functions short (~50 lines). If one grows past that, extract a helper.
-- **File length (STRICT):** production files stay **under 200 lines — hard cap**; aim for
-  **under 100**. The cap is CI-enforced by the done-check; tests are exempt. A file may
-  exceed 200 only when splitting is genuinely worse, and must carry a
-  `# styleguide: file-length — <justification>` comment at the top to pass the check.
+- **File length:** 300 lines max per production file. Split by responsibility before
+  reaching it. A file may exceed the limit only when splitting would make it worse (one
+  cohesive state machine, a schema that reads as a unit), and must then carry a
+  `# styleguide: file-length — <justification>` comment in its first 5 lines. Exceptions
+  are rare: the default answer is to split. Tests are exempt.
+  `tests/test_styleguide.py` enforces this in the done-check.
 - **Files:** keep modules short and single-responsibility. A file should have one clear
   reason to exist; split when it accumulates unrelated concerns.
 - **Self-documenting code:** prefer clear names and small functions over explanatory
@@ -39,8 +41,9 @@ workflow; this file covers how code is written.
   hide it. Don't silently ignore a caught error — handle it, re-raise, or log with context.
 - **Logging:** use the project's logger, not stray prints. Log errors with enough context
   to debug (what operation, what inputs, what failed).
-- **Idiomatic & lint-clean:** write code that passes `uv run ruff check .` and the formatter
-  without manual fixups. Aim for code that's already clean as written.
+- **Formatting:** `ruff format` owns layout (88 columns, 4-space indent); never
+  hand-align. `uv run ruff format --check .` and `uv run ruff check .` are both in the
+  done-check.
 
 ## Testing
 

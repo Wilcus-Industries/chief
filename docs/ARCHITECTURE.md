@@ -162,8 +162,8 @@ red checks in a row — is in the `self-edit` skill. Load it before a self-chang
 ## Definition of done
 
 ```
-uv run pytest && uv run ruff check . && uv run mypy .
+uv run pytest && uv run ruff format --check . && uv run ruff check . && uv run mypy .
 ```
 
-Production files stay **under 200 lines** — a hard, CI-enforced cap. See
+Production files stay **at or under 300 lines** — a CI-enforced cap. See
 [TESTING.md](./TESTING.md) for the meta-tests that guard this doc set itself.
