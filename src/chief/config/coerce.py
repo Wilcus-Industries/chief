@@ -18,6 +18,14 @@ IMESSAGE_MODES = ("self", "dedicated")
 
 
 def read_secret(path: Path) -> str:
+    """Read a secret file.
+
+    Args:
+        path: The secret file.
+
+    Returns:
+        Its stripped contents, or ``""`` when the file is absent.
+    """
     return path.read_text().strip() if path.exists() else ""
 
 
@@ -25,12 +33,16 @@ def as_handles(value: Any) -> tuple[str, ...]:
     """Coerce ``imessage.owner_handles`` into a tuple of strings.
 
     A single quoted string becomes a one-element tuple; a list/tuple becomes
-    per-element strings; missing/empty becomes ``()``. A **bare numeric scalar**
-    (``owner_handles: +15551234567`` → YAML parses it as the int
-    ``15551234567``, silently dropping the ``+``) is rejected with a clear
-    ``ConfigError``: coercing it would scope to the wrong chat and fail
-    silently, and raising turns the mini boot-loop (``tuple(int)`` TypeError
-    deep in boot) into an actionable error. A mapping is likewise rejected.
+    per-element strings; missing/empty becomes ``()``.
+
+    Args:
+        value: The raw config value.
+
+    Returns:
+        The handles as strings.
+
+    Raises:
+        ConfigError: If ``value`` is a bare numeric scalar or a mapping.
     """
     if value is None or value == "":
         return ()
@@ -38,6 +50,10 @@ def as_handles(value: Any) -> tuple[str, ...]:
         return (value,)
     if isinstance(value, list | tuple):
         return tuple(str(v) for v in value)
+    # A bare ``+15551234567`` parses as the int 15551234567, silently dropping the
+    # "+"; coercing it would scope to the wrong chat and fail silently. Raising
+    # also turns a ``tuple(int)`` TypeError deep in boot (a boot loop) into an
+    # actionable error.
     raise ConfigError(
         "imessage.owner_handles must be a quoted handle or a list of quoted "
         f'handles (e.g. ["+15551234567"]), got {type(value).__name__} '
@@ -48,15 +64,21 @@ def as_handles(value: Any) -> tuple[str, ...]:
 def autonomy(value: Any) -> str:
     """Coerce ``update.autonomy``; reject anything outside the three values.
 
-    A typo must not read as permission — nor as a silent ``off``. Left to
-    coerce, an unknown value would decide unattended conflict resolution by
-    accident, so it fails the restart gate instead.
+    Args:
+        value: The raw config value.
 
-    YAML reads a bare ``off`` as the boolean ``False``, which is exactly what
-    the owner meant, so that one is accepted. A bare ``on``/``true`` names no
-    autonomy level at all and is refused rather than guessed at.
+    Returns:
+        One of ``off``, ``clean-only`` or ``full``.
+
+    Raises:
+        ConfigError: If ``value`` is not one of those levels.
     """
+    # A typo must not read as permission, nor as a silent ``off``: an unknown
+    # value would decide unattended conflict resolution by accident, so it fails
+    # the restart gate instead.
     if isinstance(value, bool):
+        # YAML reads a bare ``off`` as False, which is what the owner meant.
+        # A bare ``on``/``true`` names no level and is refused, not guessed at.
         if not value:
             return "off"
         raise ConfigError(
@@ -74,11 +96,19 @@ def autonomy(value: Any) -> str:
 def imessage_mode(value: Any) -> str:
     """Coerce ``imessage.mode``; refuse anything outside the two postures.
 
-    A typo silently reading as ``self`` would leave the echo machinery on for
-    a chief that has its own Apple ID — replies stamped 🤖 and a scope that
-    can't see them — so it fails the boot instead.
+    Args:
+        value: The raw config value.
+
+    Returns:
+        ``self`` or ``dedicated``.
+
+    Raises:
+        ConfigError: If ``value`` is neither.
     """
     parsed = str(value).strip()
+    # A typo silently reading as ``self`` would leave the echo machinery on for a
+    # chief with its own Apple ID (replies stamped 🤖, a scope that can't see
+    # them), so it fails the boot instead.
     if parsed not in IMESSAGE_MODES:
         raise ConfigError(
             f"imessage.mode must be {' or '.join(IMESSAGE_MODES)} — got {parsed!r}"
@@ -91,7 +121,17 @@ BACKEND_KINDS = {"openai": None, "anthropic": "https://api.anthropic.com/v1"}
 
 
 def backends(raw: dict[str, Any]) -> dict[str, BackendSpec]:
-    """Coerce ``provider_backends``; an unknown kind or missing URL fails boot."""
+    """Coerce ``provider_backends`` into typed backend specs.
+
+    Args:
+        raw: The raw ``provider_backends`` mapping.
+
+    Returns:
+        The specs by backend name.
+
+    Raises:
+        ConfigError: If a backend has an unknown kind or no base URL.
+    """
     out: dict[str, BackendSpec] = {}
     for name, spec in raw.items():
         kind = str(spec.get("kind", "openai"))
@@ -120,6 +160,14 @@ def _backend_key(spec: dict[str, Any]) -> str:
 
 
 def aliases(raw: dict[str, Any]) -> dict[str, AliasSpec]:
+    """Coerce ``provider_aliases`` into typed alias specs.
+
+    Args:
+        raw: The raw ``provider_aliases`` mapping.
+
+    Returns:
+        The specs by typed model name.
+    """
     return {
         name: AliasSpec(backend=str(spec["backend"]), model=str(spec["model"]))
         for name, spec in raw.items()
@@ -127,7 +175,14 @@ def aliases(raw: dict[str, Any]) -> dict[str, AliasSpec]:
 
 
 def windows(raw: dict[str, Any]) -> dict[str, int]:
-    """Coerce the ``compaction.windows`` override map to ``model-name -> tokens``."""
+    """Coerce the ``compaction.windows`` override map to ``model-name -> tokens``.
+
+    Args:
+        raw: The raw ``compaction.windows`` mapping.
+
+    Returns:
+        Token windows by model name.
+    """
     return {str(name): int(tokens) for name, tokens in raw.items()}
 
 
@@ -135,8 +190,17 @@ def stream_channel_defaults(raw: Any) -> dict[str, StreamPolicy]:
     """Coerce ``stream.channel_defaults`` to ``channel -> StreamPolicy``.
 
     Empty/missing keeps the shipped defaults (imessage + web rich). Each spec
-    fills unlisted fields from the policy defaults (off). A bad ``results`` mode
-    is refused at boot — named — rather than silently killing live results.
+    fills unlisted fields from the policy defaults (off).
+
+    Args:
+        raw: The raw ``stream.channel_defaults`` mapping.
+
+    Returns:
+        The policy by channel name.
+
+    Raises:
+        ConfigError: If a channel's spec is invalid, such as a bad ``results``
+            mode, which is named rather than silently killing live results.
     """
     if not raw:
         return dict(DEFAULT_CHANNEL_DEFAULTS)
@@ -150,13 +214,22 @@ def stream_channel_defaults(raw: Any) -> dict[str, StreamPolicy]:
 
 
 def ratio(raw: Any, key: str = "compaction.ratio") -> float:
-    """Coerce a ratio key and clamp it to ``(0, 1]``.
+    """Coerce a ratio key, requiring it to lie in ``(0, 1]``.
 
-    For ``compaction.ratio``, ``0`` would fire compaction every turn and ``>1``
-    silently disable it; for ``typesafe.screen_threshold``, ``0`` flags
-    everything and ``>1`` nothing — foot-guns, so reject at boot instead.
+    Args:
+        raw: The raw config value.
+        key: The config key, named in the error.
+
+    Returns:
+        The ratio as a float.
+
+    Raises:
+        ConfigError: If the ratio is outside ``(0, 1]``.
     """
     parsed = float(raw)
+    # Foot-guns, so rejected at boot: for compaction.ratio, 0 fires compaction
+    # every turn and >1 silently disables it; for typesafe.screen_threshold, 0
+    # flags everything and >1 nothing.
     if not 0 < parsed <= 1:
         raise ConfigError(f"{key} must be in (0, 1], got {parsed}")
     return parsed
@@ -165,9 +238,18 @@ def ratio(raw: Any, key: str = "compaction.ratio") -> float:
 def positive_int(raw: Any, key: str) -> int:
     """Coerce a count/seconds key that must be a positive integer.
 
-    ``0`` would mean "no subagent may run" or "warn on every message" — never
-    what a typo meant — and a float or string is refused rather than truncated.
+    Args:
+        raw: The raw config value.
+        key: The config key, named in the error.
+
+    Returns:
+        The integer.
+
+    Raises:
+        ConfigError: If ``raw`` is not a positive int.
     """
+    # 0 would mean "no subagent may run" or "warn on every message" — never what a
+    # typo meant — and a float or string is refused rather than truncated.
     if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
         raise ConfigError(f"{key} must be a positive integer, got {raw!r}")
     return raw

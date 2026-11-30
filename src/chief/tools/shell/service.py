@@ -1,6 +1,6 @@
-"""The owner's ``shell`` tool: the registry-facing surface over the persistent
-host shell (:mod:`chief.tools.shell.host`).
+"""The owner's ``shell`` tool: the registry-facing surface over the host shell.
 
+The persistent shell itself is :mod:`chief.tools.shell.host`.
 ``register_shell_tool`` wires a single ``shell`` tool with ``wants_context=True`` so one
 registered tool routes each call to its own thread's persistent shell by ``thread_key``.
 ``shell`` mutates the host and so is not read-only — the gate (:mod:`chief.gate`) raises
@@ -23,8 +23,13 @@ from chief.tools.shell.prompt import HOST_SHELL_CONTRACT
 def format_shell_result(result: dict[str, Any]) -> str:
     """Render a shell result dict as the model-visible string the tool returns.
 
-    Mirrors the file tools' plain-string style: stdout first, then ``[stderr]`` /
-    ``[exit code N]`` / ``[output truncated]`` sections only when they carry signal.
+    Args:
+        result: A shell result dict (``stdout``, ``stderr``, ``exit_code``,
+            ``truncated``).
+
+    Returns:
+        stdout first, then ``[stderr]`` / ``[exit code N]`` / ``[output
+        truncated]`` sections only when they carry signal.
     """
     stdout = str(result.get("stdout", ""))
     stderr = str(result.get("stderr", ""))
@@ -68,10 +73,17 @@ class ShellService:
     async def run(
         self, thread_key: str, command: str, timeout: float | None = None
     ) -> dict[str, Any]:
-        """Run one command on ``thread_key``'s persistent shell; return its dict.
+        """Run one command on a thread's persistent shell.
 
-        ``timeout`` overrides :attr:`timeout_seconds` for this one call (the agent
-        passes it for genuinely slow work); ``None`` uses the configured default.
+        Args:
+            thread_key: The thread whose shell runs the command.
+            command: The command line.
+            timeout: Overrides :attr:`timeout_seconds` for this call; None uses
+                the configured default.
+
+        Returns:
+            The result as a dict (``stdout``, ``stderr``, ``exit_code``,
+            ``truncated``).
         """
         result = await self._ensure_host().execute(thread_key, command, timeout=timeout)
         return result.as_dict()
@@ -122,7 +134,15 @@ GUARD_REFUSED_EXIT_CODE = 126
 
 
 def refuse(guards: Sequence[ShellGuard], command: str) -> str | None:
-    """First guard refusal for ``command``, or ``None`` when all of them pass."""
+    """Find the first guard that refuses a command.
+
+    Args:
+        guards: The guards to consult, in order.
+        command: The raw command string.
+
+    Returns:
+        The first refusal message, or None when every guard passes.
+    """
     for guard in guards:
         refusal = guard(command)
         if refusal is not None:
@@ -133,14 +153,20 @@ def refuse(guards: Sequence[ShellGuard], command: str) -> str | None:
 def guarded_runner(
     service: "ShellService", guards: Sequence[ShellGuard] = ()
 ) -> Callable[[str, str], Awaitable[dict[str, Any]]]:
-    """Wrap :meth:`ShellService.run` so an *unattended* caller gets the guards too.
+    """Wrap :meth:`ShellService.run` so an unattended caller gets the guards too.
 
-    The guards are wired into the ``shell`` tool, so a caller that reaches
-    ``ShellService.run`` directly (cron's command schedules) would otherwise
-    bypass seatbelts like the iMessage owner-handle echo loop — and do it with
-    nobody watching. A refusal returns a normal result dict, never a raise.
+    Args:
+        service: The shell service to run commands on.
+        guards: The guards a command must pass first.
+
+    Returns:
+        A ``(thread_key, command)`` runner whose refusal is a normal result dict
+        (exit code 126), never a raise.
     """
 
+    # The guards are wired into the shell tool only, so a caller reaching
+    # ShellService.run directly (cron's command schedules) would otherwise bypass
+    # seatbelts like the iMessage owner-handle echo loop, with nobody watching.
     async def run(thread_key: str, command: str) -> dict[str, Any]:
         refusal = refuse(guards, command)
         if refusal is not None:
@@ -160,13 +186,18 @@ def register_shell_tool(
     service: ShellService,
     guards: Sequence[ShellGuard] = (),
 ) -> None:
-    """Expose the single ``shell`` tool, routing each call to its thread's shell.
+    """Register the single ``shell`` tool, routing each call to its thread's shell.
 
-    ``wants_context=True`` delivers the calling :class:`ToolContext` so one registered
-    tool addresses every thread's own persistent shell by ``thread_key``. A spawn
-    failure surfaces as an error string, never a raise.
+    A spawn failure surfaces as an error string, never a raise.
+
+    Args:
+        registry: The registry to add the tool to.
+        service: Owns the persistent shells.
+        guards: Guards a command must pass before it runs.
     """
 
+    # wants_context delivers the calling ToolContext so one registered tool
+    # addresses every thread's own persistent shell by thread_key.
     async def shell(
         command: str,
         timeout: float | None = None,

@@ -20,7 +20,14 @@ __all__ = ["CREATE", "DECLINED", "EXISTING", "Answers", "ask"]
 
 @dataclass(frozen=True)
 class Answers:
-    """What the owner chose. ``password`` is empty unless creating."""
+    """What the owner chose in the account questions.
+
+    Attributes:
+        choice: Create, existing or declined.
+        password: The new account's login password; empty unless creating.
+        read: Directories chief may read.
+        write: Directories chief may read and write.
+    """
 
     choice: str
     user: str = DEFAULT_USER
@@ -67,7 +74,15 @@ def _dirs(io: WizardIO, verb: str, home: Path) -> tuple[Path, ...]:
 
 
 def ask(io: WizardIO, *, home: Path) -> Answers:
-    """Walk the three account cases, then the two file-grant questions."""
+    """Walk the three account cases, then the two file-grant questions.
+
+    Args:
+        io: The wizard's terminal surface.
+        home: The owner's home directory, used to vet granted directories.
+
+    Returns:
+        The owner's answers.
+    """
     io.say(
         "chief can run as its own system user, with its own Apple ID — you "
         "text it as an ordinary contact instead of texting yourself."

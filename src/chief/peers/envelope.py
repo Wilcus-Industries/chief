@@ -25,17 +25,32 @@ class PeerMessage:
 
 
 def new_id() -> str:
-    """A fresh message id, ``m-<8 hex>``."""
+    """Mint a fresh message id of the form ``m-<8 hex>``."""
     return f"m-{secrets.token_hex(4)}"
 
 
 def session_label(thread_key: str) -> str:
-    """How a session sender is named in the header."""
+    """Name a session sender for the message header.
+
+    Args:
+        thread_key: The sending session's thread_key.
+
+    Returns:
+        The header label.
+    """
     return f"session {thread_key}"
 
 
 def subagent_label(run_id: str, agent_name: str) -> str:
-    """How a subagent sender is named in the header."""
+    """Name a subagent sender for the message header.
+
+    Args:
+        run_id: The subagent's run id.
+        agent_name: The subagent's agent name.
+
+    Returns:
+        The header label.
+    """
     return f"subagent {run_id} ({agent_name})"
 
 
@@ -45,16 +60,23 @@ def render(
     warning: str | None = None,
     untrusted: bool = False,
 ) -> str:
-    """The text the receiver gets as its turn input or injected message:
-    ``[message m-… from <label> re m-…]``, the body, ``[end message m-…]``,
-    then any loop warning (code's, so outside the frame).
+    """Render the text a receiver gets as its turn input or injected message.
 
-    The close marker carries the id, minted after the sender wrote its text,
-    so a body can't fake its end and forge a second header. ``untrusted``
-    (a sender whose thread reaches a non-owner, so may carry injected text)
-    also wraps the body in the nonce frame a monitor wake gets.
+    Args:
+        message: The message to render.
+        label: The sender's header label.
+        warning: Loop warning to append after the frame, if any.
+        untrusted: Whether the sender's thread reaches a non-owner, so the body
+            may carry injected text; wraps it in the nonce frame a monitor
+            wake gets.
+
+    Returns:
+        ``[message m-… from <label> re m-…]``, the body, ``[end message m-…]``,
+        then any warning (code's, so outside the frame).
     """
     regarding = f" re {message.reply_to}" if message.reply_to else ""
+    # The close marker carries the id, minted after the sender wrote its text,
+    # so a body can't fake its end and forge a second header.
     body = frame_untrusted(message.text) if untrusted else message.text
     text = (
         f"[message {message.id} from {label}{regarding}]\n{body}\n"

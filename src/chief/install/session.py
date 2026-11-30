@@ -39,7 +39,13 @@ __all__ = [
 
 @dataclass(frozen=True)
 class SessionPlan:
-    """How chief gets a graphical session, and what stays on the human."""
+    """How chief gets a graphical session, and what stays on the human.
+
+    Attributes:
+        mechanism: ``auto-login``, ``screen-sharing`` or ``none``.
+        steps: Commands the installer runs.
+        manual: Notes on what the human must still do.
+    """
 
     mechanism: str
     steps: tuple[Step, ...]
@@ -47,11 +53,16 @@ class SessionPlan:
 
 
 def disk_encrypted(platform: str, runner: Runner = default_runner) -> bool | None:
-    """MacOS disk-encryption state from ``fdesetup status``.
+    """Read the macOS disk-encryption state from ``fdesetup status``.
 
-    ``None`` means unknown — a failed call, unparseable output, or a platform
-    where the question does not apply. Callers must treat it as encrypted:
-    automatic login on an encrypted disk silently does nothing.
+    Args:
+        platform: ``sys.platform`` value; anything but ``"darwin"`` is unknown.
+        runner: Runs the probe command; replaceable in tests.
+
+    Returns:
+        Whether the disk is encrypted, or ``None`` when unknown (a failed call,
+        unparseable output, or another platform). Callers must treat ``None`` as
+        encrypted: automatic login on an encrypted disk silently does nothing.
     """
     if platform != "darwin":
         return None
@@ -66,7 +77,15 @@ def disk_encrypted(platform: str, runner: Runner = default_runner) -> bool | Non
 
 
 def password_conflict(login_password: str, apple_id_password: str) -> str | None:
-    """MacOS refuses automatic login when the two passwords match."""
+    """Flag matching login and Apple ID passwords, which break automatic login.
+
+    Args:
+        login_password: Chief's login password.
+        apple_id_password: Chief's Apple ID password; empty when not given.
+
+    Returns:
+        An explanation when they match, otherwise ``None``.
+    """
     if login_password and login_password == apple_id_password:
         return (
             "chief's login password must differ from its Apple ID password — "
@@ -82,10 +101,20 @@ def session_plan(
     user: str,
     password: str | None = None,
 ) -> SessionPlan:
-    """The session mechanism for this machine, with its steps and human notes.
+    """Choose the session mechanism for this machine.
 
-    Raises ``ValueError`` if the automatic-login branch is asked for without
-    chief's login password.
+    Args:
+        platform: ``sys.platform`` value: ``"darwin"`` or ``"linux"``.
+        encrypted: Disk-encryption state; ``None`` (unknown) counts as encrypted.
+        user: Chief's account name.
+        password: Chief's login password; required for automatic login.
+
+    Returns:
+        The mechanism with its steps and human notes.
+
+    Raises:
+        ValueError: The platform is unsupported, or automatic login is chosen
+            without a password.
     """
     if platform not in ("darwin", "linux"):
         raise ValueError(f"unsupported platform: {platform!r}")

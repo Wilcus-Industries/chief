@@ -15,9 +15,19 @@ class StrangerLog:
     """Records who tried to reach the agent; never what they said."""
 
     def __init__(self, factory: SessionFactory) -> None:
+        """Create a log over the stranger table.
+
+        Args:
+            factory: Opens database sessions.
+        """
         self._factory = factory
 
     async def log(self, message: Message) -> None:
+        """Record that an unknown sender reached out, without its content.
+
+        Args:
+            message: The inbound message; only channel, sender and thread are kept.
+        """
         logger.info(
             "stranger message on %s from %s (logged, not answered)",
             message.channel,
@@ -34,6 +44,14 @@ class StrangerLog:
             await db.commit()
 
     async def list_recent(self, limit: int = 50) -> list[StrangerRow]:
+        """Fetch the most recently logged strangers.
+
+        Args:
+            limit: Maximum rows to return.
+
+        Returns:
+            The rows, newest first.
+        """
         async with self._factory() as db:
             rows = await db.scalars(
                 select(StrangerRow).order_by(StrangerRow.id.desc()).limit(limit)

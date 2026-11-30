@@ -23,11 +23,10 @@ logger = logging.getLogger(__name__)
 
 
 class _LabelSafeLoader(yaml.SafeLoader):  # type: ignore[misc]
-    """SafeLoader that keeps unquoted YAML 1.1 booleans (``labels: [YES, NO]``)
-    as label strings: the bool resolver is cut down to true/false only.
-    """
+    """Load YAML with unquoted ``YES``/``NO`` kept as label strings."""
 
 
+# Cut the bool resolver down to true/false so ``labels: [YES, NO]`` stays strings.
 _LabelSafeLoader.yaml_implicit_resolvers = {
     ch: [(tag, rx) for tag, rx in resolvers if tag != "tag:yaml.org,2002:bool"]
     for ch, resolvers in _LabelSafeLoader.yaml_implicit_resolvers.items()
@@ -41,6 +40,8 @@ _LabelSafeLoader.add_implicit_resolver(
 
 @dataclass(frozen=True)
 class ClassifierDef:
+    """One parsed classifier definition file."""
+
     name: str
     description: str
     labels: tuple[str, ...]
@@ -56,12 +57,31 @@ class ClassifierRegistry:
     """Scans the classifiers dir for definitions."""
 
     def __init__(self, root: Path) -> None:
+        """Point the registry at a classifiers directory.
+
+        Args:
+            root: Directory holding the ``*.md`` definitions.
+        """
         self._root = root
 
     def scan(self) -> list[ClassifierDef]:
+        """Parse every definition file in the directory.
+
+        Returns:
+            The definitions, sorted by file name; files without frontmatter are
+            skipped.
+        """
         return [d for f in sorted(self._root.glob("*.md")) if (d := _parse(f))]
 
     def get(self, name: str) -> ClassifierDef | None:
+        """Look up a definition by name.
+
+        Args:
+            name: The classifier's name.
+
+        Returns:
+            The definition, or None when no file declares that name.
+        """
         return next((d for d in self.scan() if d.name == name), None)
 
 
@@ -91,6 +111,15 @@ class Classifier:
         *,
         typesafe: Asker | None = None,
     ) -> None:
+        """Create a classifier over the model seam.
+
+        Args:
+            provider: Runs the fallback model turns.
+            registry: Source of classifier definitions.
+            default_model: Model used when neither the call nor the definition
+                names one.
+            typesafe: TypeSafe client tried first when set.
+        """
         self._provider = provider
         self._registry = registry
         self._default_model = default_model
@@ -104,9 +133,25 @@ class Classifier:
         model: str | None = None,
         typesafe: bool = True,
     ) -> str:
-        """One declared label. TypeSafe answers first when configured (a typed
-        Choice — no free-text parse); on its failure, or with ``typesafe=False``,
-        a model turn on ``model`` (else the definition's, else the default).
+        """Classify text into one of the definition's declared labels.
+
+        TypeSafe answers first when configured (a typed Choice, no free-text
+        parse); on its failure, or with ``typesafe=False``, a model turn runs,
+        retried up to three times in all.
+
+        Args:
+            name: Which classifier definition to run.
+            text: The text to classify.
+            model: Model for the fallback turn; else the definition's, else the
+                default.
+            typesafe: False skips TypeSafe and goes straight to the model.
+
+        Returns:
+            One of the definition's declared labels.
+
+        Raises:
+            ClassifierError: If no classifier has that name, or the model never
+                returns a valid label.
         """
         definition = self._registry.get(name)
         if definition is None:
@@ -140,6 +185,14 @@ class Classifier:
         raise ClassifierError(f"classifier '{name}' returned no valid label")
 
     def definition(self, name: str) -> ClassifierDef | None:
+        """Look up a definition by name.
+
+        Args:
+            name: The classifier's name.
+
+        Returns:
+            The definition, or None when no file declares that name.
+        """
         return self._registry.get(name)
 
 
@@ -167,12 +220,16 @@ def _match_label(reply: str, labels: tuple[str, ...]) -> str | None:
 
 
 def validate(root: Path) -> list[str]:
-    """Return the well-formedness problems of every classifier def under root.
+    """Check the well-formedness of every classifier definition under a directory.
 
-    Empty means each ``*.md`` has YAML frontmatter with a non-empty name,
-    description, and labels list, plus a non-empty body. The self-edit
-    done-check calls this, so a bogus write is rolled back rather than merged.
+    Args:
+        root: Directory of ``*.md`` definitions; ``README.md`` is skipped.
+
+    Returns:
+        One message per problem; empty means each file has YAML frontmatter with
+        a non-empty name, description and labels list, plus a non-empty body.
     """
+    # The self-edit done-check calls this, so a bogus write is rolled back.
     problems: list[str] = []
     for path in sorted(root.glob("*.md")):
         if path.name == "README.md":

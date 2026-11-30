@@ -31,6 +31,21 @@ def map_row(
     case where ``sender`` and ``thread_key`` differ. Groups are never the
     owner's self-chat, so they take the stranger path: published for
     monitors, never answered. Which groups matter is monitor policy.
+
+    Args:
+        channel: Channel name stamped on the Message.
+        sender: The row's handle.
+        text: The row's text.
+        from_me: Whether the row is an ``is_from_me`` send.
+        group_chat: The group's chat identifier, None for a one-to-one chat.
+        in_self: Whether the row is in the owner's self-chat.
+        date: The row's raw ``message.date``.
+        owner_handles: The owner's handles.
+        dedicated: Whether chief has its own Apple ID, so replies carry no prefix.
+
+    Returns:
+        The Message, or None for an empty row, chief's own echo, or a send to
+        someone else.
     """
     if not text:
         return None  # attachment-only row: attributedBody held no text

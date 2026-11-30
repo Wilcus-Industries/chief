@@ -119,11 +119,7 @@ class _Shell:
     async def _drain(
         self, stream: asyncio.StreamReader, acc: _Acc, *, parse_rc: bool
     ) -> _DrainEnd:
-        """Read lines into ``acc`` until the sentinel; report how the stream ended.
-
-        ``parse_rc`` (stdout) pulls ``$?`` off the sentinel line. EOF first means the
-        shell died mid-command — surfaced via ``saw_sentinel=False``.
-        """
+        """Read lines into ``acc`` until the sentinel; report how the stream ended."""
         marker = self._sentinel
         while True:
             line = await stream.readline()
@@ -171,6 +167,15 @@ class ShellHost:
         argv: tuple[str, ...] | None = None,
         sentinel: str | None = None,
     ) -> None:
+        """Configure the host; no shell is spawned until a command runs.
+
+        Args:
+            workdir: Directory each shell starts in; created on first use.
+            timeout: Default seconds a command may run.
+            output_limit: Per-stream cap on captured output.
+            argv: Shell argv to spawn; defaults to :func:`resolve_shell`.
+            sentinel: Output-boundary marker; random per process by default.
+        """
         self._workdir = workdir
         self._timeout = timeout
         self._output_limit = output_limit
@@ -182,6 +187,16 @@ class ShellHost:
     async def execute(
         self, thread_key: str, command: str, *, timeout: float | None = None
     ) -> CommandResult:
+        """Run a command on a thread's persistent shell, spawning it if needed.
+
+        Args:
+            thread_key: The thread whose shell runs the command.
+            command: The command line.
+            timeout: Seconds before the command is killed; None uses the default.
+
+        Returns:
+            The captured output and exit code.
+        """
         Path(self._workdir).mkdir(parents=True, exist_ok=True)
         shell = self._shells.get(thread_key)
         if shell is None:
@@ -194,6 +209,7 @@ class ShellHost:
         )
 
     async def aclose(self) -> None:
+        """Terminate every live shell."""
         for shell in self._shells.values():
             await shell.close()
         self._shells.clear()

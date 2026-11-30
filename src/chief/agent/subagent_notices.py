@@ -1,5 +1,7 @@
-"""Restart notices for subagents: who to tell, after the reboot, that their
-subagent died with the old process (PRD #308).
+"""Restart notices for subagents (PRD #308).
+
+They record who to tell, after the reboot, that their subagent died with the old
+process.
 
 A restart doesn't wait for subagents and they aren't resumable, so just before
 the exec the pool's live runs are written here; the fresh daemon takes the file
@@ -22,7 +24,12 @@ NOTICES_TTL_SECONDS = 300.0
 
 
 def write_notices(data_dir: Path, notices: list[dict[str, Any]]) -> None:
-    """Record ``{parent_key, parent_channel, text}`` entries, stamped now."""
+    """Write the notices file, stamped now; does nothing for an empty list.
+
+    Args:
+        data_dir: Directory holding the file; created if missing.
+        notices: ``{parent_key, parent_channel, text}`` entries.
+    """
     if not notices:
         return
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -31,8 +38,15 @@ def write_notices(data_dir: Path, notices: list[dict[str, Any]]) -> None:
 
 
 def take_notices(data_dir: Path) -> list[dict[str, str]]:
-    """Read and consume the file; empty when absent, stale, or unreadable —
-    never raises, a corrupt file must not block a boot.
+    """Read and consume the notices file, never raising.
+
+    A corrupt file must not block a boot.
+
+    Args:
+        data_dir: Directory holding the file.
+
+    Returns:
+        The notices; empty when the file is absent, stale, or unreadable.
     """
     path = data_dir / NOTICES_FILE
     if not path.exists():

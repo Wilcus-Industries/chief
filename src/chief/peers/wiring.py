@@ -1,6 +1,8 @@
-"""Boot phase for messaging: the router and the subagent pool, wired into the
-manager (orphan cleanup) and the restart controller (restart notices) — kept
-out of ``chief.app`` so that file stays a short table of contents.
+"""Boot phase for messaging: the router and the subagent pool.
+
+Wired into the manager (orphan cleanup) and the restart controller (restart
+notices) — kept out of ``chief.app`` so that file stays a short table of
+contents.
 """
 
 import asyncio
@@ -34,7 +36,7 @@ class Peers:
     pre_restart: Callable[[], None]
 
     async def aclose(self) -> None:
-        """Silently cancel subagents, then in-flight deliveries (shutdown)."""
+        """Silently cancel subagents, then in-flight deliveries, at shutdown."""
         await self.pool.aclose()
         await self.router.aclose()
 
@@ -46,8 +48,23 @@ def build_peers(
     audit: AuditLog,
     provider: Provider,
 ) -> Peers:
-    """The router (waking idle receivers through the real dispatcher) and the
-    pool (each run gated through the parent's tools factory).
+    """Build the router and subagent pool and wire them into the core.
+
+    The router wakes idle receivers through the real dispatcher; the pool gates
+    each run through the parent's tools factory.
+
+    Args:
+        core: The core services to wire into; needs a ``tools_factory``.
+        config: Daemon config.
+        store: Resolves thread channels.
+        audit: Records peer messages.
+        provider: Model provider subagents run on.
+
+    Returns:
+        The messaging services.
+
+    Raises:
+        ValueError: If ``core`` has no ``tools_factory``.
     """
     if core.tools_factory is None:
         raise ValueError("build_peers needs the core's tools_factory")

@@ -1,4 +1,6 @@
-"""Transcript styles: messages, markdown, activity groups (tool calls +
+"""Transcript styles for the web UI.
+
+Messages, markdown, activity groups (tool calls +
 thinking), approval cards, pending sends. Split out of styles.py to keep it
 under the length cap; concatenated into /app.css.
 """

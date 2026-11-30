@@ -66,6 +66,28 @@ class IMessageAdapter(Adapter):
         track: Track | None = None,
         stash: ImageStash | None = None,
     ) -> None:
+        """Wire the adapter to its stores; nothing is read until :meth:`start`.
+
+        Args:
+            on_message: Coroutine run for each inbound message with its record.
+            db_path: Chief's own ``chat.db``.
+            cursor_path: File the rowid cursor is persisted in.
+            owner_handles: The owner's handles.
+            poll_seconds: Delay between polls.
+            run_jxa: Runs a JXA script for sending.
+            restart: Boundary fired after each turn, if a self-edit asked for one.
+            resolve_approval: Returns True when a message answers a pending
+                approval card, consuming it.
+            inject: Offers a message to its thread's running turn.
+            dedicated: Whether chief has its own Apple ID rather than the
+                owner's.
+            owner_db_path: The owner's ``chat.db``, polled read-only so their
+                monitors keep working; None to skip it.
+            self_handles: Chief's own handles, to drop its replies seen from the
+                owner's store.
+            track: Records a message in flight as it is enqueued.
+            stash: Stashes the owner's photos for a model to see.
+        """
         self._on_message = on_message
         self._owner_handles = frozenset(owner_handles)
         self._self_handles = frozenset(self_handles)
@@ -97,6 +119,12 @@ class IMessageAdapter(Adapter):
             )
 
     async def start(self) -> None:
+        """Prime every store's cursor and start the poll loop.
+
+        Raises:
+            Exception: Whatever priming chief's own store raised; an unreadable
+                owner store is dropped instead.
+        """
         for store in list(self._stores):
             try:
                 await asyncio.to_thread(store.prime)
@@ -112,6 +140,7 @@ class IMessageAdapter(Adapter):
         self._task = asyncio.create_task(self._poll_loop())
 
     async def stop(self) -> None:
+        """Stop the poll loop and every thread worker."""
         if self._task is not None:
             self._task.cancel()
             try:
@@ -122,6 +151,12 @@ class IMessageAdapter(Adapter):
         await self._fifo.stop()
 
     async def send(self, thread_key: str, text: str) -> None:
+        """Send a message to a handle, prefixing replies into the owner's self-chat.
+
+        Args:
+            thread_key: Handle to send to.
+            text: Message body.
+        """
         if not self._dedicated and thread_key in self._owner_handles:
             text = BOT_PREFIX + text
         await self._run_jxa(SEND_TEXT_SCRIPT, (thread_key, text))
@@ -135,15 +170,15 @@ class IMessageAdapter(Adapter):
             await asyncio.sleep(self._poll_seconds)
 
     async def poll_once(self) -> None:
-        """One poll tick: enqueue new rows onto their thread's worker, never
-        awaiting a turn — so one slow/hung turn can't stall the poll loop.
+        """Enqueue new rows onto their thread's worker without awaiting a turn.
 
-        The cursor is persisted at READ, before the turn runs: a crash drops
-        that row rather than answering it twice (at-most-once); graceful
-        self-edit restarts drain instead. Dedicated mode polls with an EMPTY
-        scope, so the self-chat clause matches nothing and only real inbound
-        rows qualify.
+        A slow or hung turn therefore cannot stall the poll loop.
         """
+        # The cursor is persisted at READ, before the turn runs: a crash drops
+        # that row rather than answering it twice (at-most-once); graceful
+        # self-edit restarts drain instead. Dedicated mode polls with an EMPTY
+        # scope, so the self-chat clause matches nothing and only real inbound
+        # rows qualify.
         scope = frozenset() if self._dedicated else self._owner_handles
         for store in self._stores:
             rows = await asyncio.to_thread(store.fetch, scope)

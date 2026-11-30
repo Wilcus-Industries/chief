@@ -20,6 +20,13 @@ DEFAULT_UPDATE_SPEC = "0 9 * * *"
 
 
 def write_secret(secrets_dir: Path, name: str, value: str) -> None:
+    """Write a secret file readable only by the owner.
+
+    Args:
+        secrets_dir: Directory holding secrets; created if missing.
+        name: File name of the secret.
+        value: The secret text.
+    """
     secrets_dir.mkdir(parents=True, exist_ok=True)
     path = secrets_dir / name
     path.write_text(value + "\n")
@@ -29,6 +36,17 @@ def write_secret(secrets_dir: Path, name: str, value: str) -> None:
 def password_step(
     secrets_dir: Path, io: WizardIO, *, interactive: bool, env: Mapping[str, str]
 ) -> str:
+    """Set the owner password that guards the web UI.
+
+    Args:
+        secrets_dir: Directory holding secrets.
+        io: The wizard's terminal surface.
+        interactive: Whether a human can be prompted.
+        env: Environment, which may carry ``CHIEF_OWNER_PASSWORD``.
+
+    Returns:
+        ``"set"``, ``"kept"`` or ``"skipped"``.
+    """
     if (secrets_dir / "web_password").exists():
         io.say("owner password: already set — keeping it.")
         return "kept"
@@ -67,6 +85,18 @@ def key_step(
     env: Mapping[str, str],
     validate: KeyValidator,
 ) -> str:
+    """Set the OpenRouter API key used for model calls.
+
+    Args:
+        secrets_dir: Directory holding secrets.
+        io: The wizard's terminal surface.
+        interactive: Whether a human can be prompted.
+        env: Environment, which may carry ``CHIEF_OPENROUTER_KEY``.
+        validate: Checks a key; returns an error message, or ``None`` if it works.
+
+    Returns:
+        ``"set"``, ``"kept"`` or ``"skipped"``.
+    """
     if (secrets_dir / "openrouter_api_key").exists() or env.get("OPENROUTER_API_KEY"):
         io.say("model auth: OpenRouter key found — keeping it.")
         return "kept"
@@ -104,10 +134,16 @@ def key_step(
 def typesafe_step(
     secrets_dir: Path, io: WizardIO, *, interactive: bool, env: Mapping[str, str]
 ) -> str:
-    """Optional TypeSafe key: the classifier backend and main injection screen.
+    """Set the optional TypeSafe key for the classifier and injection screen.
 
-    Skipping is first-class — the screen then runs on ``models.screen_fallback``
-    — but say so, because that fallback is the weaker of the two.
+    Args:
+        secrets_dir: Directory holding secrets.
+        io: The wizard's terminal surface.
+        interactive: Whether a human can be prompted.
+        env: Environment, which may carry ``CHIEF_TYPESAFE_KEY``.
+
+    Returns:
+        ``"set"``, ``"kept"`` or ``"skipped"``.
     """
     if (secrets_dir / "typesafe_api_key").exists() or env.get("TYPESAFE_API_KEY"):
         io.say("injection screen: TypeSafe key found — keeping it.")
@@ -120,6 +156,7 @@ def typesafe_step(
         )
         key = io.prompt_secret("  TypeSafe API key (empty to skip): ").strip()
     if not key:
+        # Skipping is first-class, but say so: the fallback is the weaker screen.
         io.say(
             "injection screen: no TypeSafe key — screening falls back to the "
             "models.screen_fallback model (weaker)."
@@ -133,7 +170,17 @@ def typesafe_step(
 def budget_step(
     config_path: Path, io: WizardIO, *, interactive: bool, env: Mapping[str, str]
 ) -> str:
-    """Set ``budget.cap_usd`` in config.yaml (PRD: the cap is a bootstrap ask)."""
+    """Set ``budget.cap_usd`` in config.yaml.
+
+    Args:
+        config_path: The config file to edit in place.
+        io: The wizard's terminal surface.
+        interactive: Whether a human can be prompted.
+        env: Environment, which may carry ``CHIEF_BUDGET_CAP``.
+
+    Returns:
+        ``"set"``, ``"kept"`` or ``"skipped"``.
+    """
     text = config_path.read_text() if config_path.exists() else ""
     match = re.search(r"^(\s*)cap_usd:\s*([\d.]+)\s*$", text, re.M)
     if match is None:
@@ -167,12 +214,19 @@ def budget_step(
 def update_step(
     config_path: Path, io: WizardIO, *, interactive: bool, env: Mapping[str, str]
 ) -> str:
-    """Offer chief a schedule for keeping itself on the newest core release.
+    """Set the schedule on which chief updates itself to the newest release.
 
-    Only the schedule is asked about. ``update.autonomy`` ships at
-    ``clean-only`` — apply clean updates, ask before resolving a collision —
-    which is the safe default and needs no question at install time.
+    Args:
+        config_path: The config file to edit in place.
+        io: The wizard's terminal surface.
+        interactive: Whether a human can be prompted.
+        env: Environment, which may carry ``CHIEF_UPDATE_SCHEDULE``.
+
+    Returns:
+        ``"set"``, ``"kept"`` or ``"skipped"``.
     """
+    # Only the schedule is asked about: ``update.autonomy`` ships at the safe
+    # ``clean-only`` default (apply clean updates, ask before a collision).
     text = config_path.read_text() if config_path.exists() else ""
     match = re.search(r"^(\s*)schedule:\s*(.*)$", text, re.M)
     if match is None:

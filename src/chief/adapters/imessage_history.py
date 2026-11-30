@@ -45,8 +45,10 @@ HISTORY_QUERY = (
 
 @dataclass(frozen=True)
 class HistoryStore:
-    """One ``chat.db`` and whose its ``is_from_me`` rows are: ``"chief"``,
-    ``"owner"``, or ``"prefixed"`` (chief's when they carry ``prefix``).
+    """One ``chat.db`` and whose its ``is_from_me`` rows are.
+
+    ``from_me`` is ``"chief"``, ``"owner"``, or ``"prefixed"`` (chief's when
+    they carry the reply prefix).
     """
 
     db_path: Path
@@ -63,6 +65,14 @@ class IMessageHistory:
         prefix: str = "",
         stash: ImageStash | None = None,
     ) -> None:
+        """Bind the history reader to its stores.
+
+        Args:
+            stores: The stores that may be read.
+            owner_handles: The owner's handles; the first labels owner rows.
+            prefix: Reply prefix marking chief's rows in a ``prefixed`` store.
+            stash: Stashes the owner's photos, if photos are to be shown.
+        """
         self._stores = tuple(stores)
         self._owner = owner_handles[0] if owner_handles else ""
         self._owners = frozenset(normalize_handle(h) for h in owner_handles)
@@ -72,6 +82,19 @@ class IMessageHistory:
     def recent(
         self, thread_key: str, limit: int, store: str = "", upto: int | None = None
     ) -> tuple[str, list[Line]]:
+        """Read a thread's newest messages from the store its event came from.
+
+        Args:
+            thread_key: The chat identifier to read.
+            limit: Most messages to return.
+            store: Path of the store the event came from; blank tries each store
+                in turn.
+            upto: Newest rowid to include; None for no bound.
+
+        Returns:
+            The store's path and the lines oldest first, or ``("", [])`` when
+            nothing was readable.
+        """
         named = [s for s in self._stores if str(s.db_path) == store]
         for candidate in named or ([] if store else self._stores):
             if lines := self._read(candidate, thread_key, limit, upto):
@@ -79,6 +102,15 @@ class IMessageHistory:
         return "", []
 
     def photos(self, store: str, line: Line) -> tuple[str, ...]:
+        """Stash an owner line's photos.
+
+        Args:
+            store: Path of the store the line came from.
+            line: The line whose photos are wanted.
+
+        Returns:
+            Stashed JPEG paths; empty for a line without owner photos.
+        """
         if self._stash is None or not line.owner_photos:
             return ()
         return self._stash.stash(Path(store), line.id)

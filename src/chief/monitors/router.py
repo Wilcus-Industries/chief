@@ -44,12 +44,25 @@ class MonitorRouter:
         log: WakeLog,
         wake: WakeAgent,
     ) -> None:
+        """Wire the router to its collaborators.
+
+        Args:
+            list_monitors: Returns the monitors to consider for an event.
+            gate: Decides which monitors fire.
+            log: Reads thread history and tracks what each wake has shown.
+            wake: Runs the woken session's turn.
+        """
         self._list = list_monitors
         self._gate = gate
         self._log = log
         self._wake = wake
 
     async def on_event(self, event: Event) -> None:
+        """Wake the monitors an inbound event fires.
+
+        Args:
+            event: A bus event; only non-owner ``message.inbound`` events act.
+        """
         # Inbound only. An outbound event (chief's own reply, published so the
         # web cockpit can mirror it) has an empty sender, which a ``^(?!owner$)``
         # predicate would match — self-wake in a loop.
@@ -110,10 +123,9 @@ class MonitorRouter:
         verdict: Verdict | None,
         screened: set[int],
     ) -> None:
-        """Wake with the thread since this monitor's last wake. Any untrusted
-        line the judge's screen did not cover is screened here first, so no
-        one's words reach the session unscreened.
-        """
+        """Wake a monitor with the thread since its last wake."""
+        # Any untrusted line the judge's screen did not cover is screened here
+        # first, so no one's words reach the session unscreened.
         lines, new_after, clipped = self._log.shown(monitor.id, log)
         unscreened = {line.id for line in lines if not self._log.namer.trusted(line)}
         if unscreened - screened and not (verdict is not None and verdict.withhold):

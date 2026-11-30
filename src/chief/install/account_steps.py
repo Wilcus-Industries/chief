@@ -17,7 +17,12 @@ __all__ = ["Step", "create_steps", "group_steps", "remove_steps"]
 
 @dataclass(frozen=True)
 class Step:
-    """One command the installer runs, and whose authority it needs."""
+    """One command the installer runs, and whose authority it needs.
+
+    Attributes:
+        run_as: Account to run as; ``None`` is the installing owner.
+        stdin: Text piped to the command, if any.
+    """
 
     description: str
     argv: tuple[str, ...]
@@ -26,10 +31,11 @@ class Step:
 
     @property
     def privileged(self) -> bool:
+        """Report whether this step needs root."""
         return self.run_as == "root"
 
     def command(self) -> tuple[str, ...]:
-        """The argv as actually invoked, escalation prefix included."""
+        """Return the argv as actually invoked, escalation prefix included."""
         if self.run_as is None:
             return self.argv
         if self.run_as == "root":
@@ -40,6 +46,17 @@ class Step:
 def create_steps(
     platform: str, user: str, home: Path, password: str
 ) -> tuple[Step, ...]:
+    """Plan the steps that create chief's login account.
+
+    Args:
+        platform: ``sys.platform`` value; ``"darwin"`` selects the macOS commands.
+        user: Name of the account to create.
+        home: Home directory for the account.
+        password: Login password, passed on stdin rather than argv.
+
+    Returns:
+        The steps, in order.
+    """
     if platform == "darwin":
         return (
             Step(
@@ -87,6 +104,17 @@ def create_steps(
 
 
 def group_steps(platform: str, user: str, group: str, owner: str) -> tuple[Step, ...]:
+    """Plan the steps that create the shared group and add both users to it.
+
+    Args:
+        platform: ``sys.platform`` value; ``"darwin"`` selects the macOS commands.
+        user: Chief's account name.
+        group: Name of the shared group.
+        owner: The installing owner's account name.
+
+    Returns:
+        The steps, in order.
+    """
     if platform == "darwin":
         add = (
             Step(
@@ -122,10 +150,17 @@ def group_steps(platform: str, user: str, group: str, owner: str) -> tuple[Step,
 
 
 def remove_steps(platform: str, user: str, group: str) -> tuple[Step, ...]:
-    """Delete chief's account, its home and the shared group.
+    """Plan the steps that delete chief's account, its home and the shared group.
 
-    Destructive and never the default: chief's home holds its message store,
-    which the dedicated Apple ID's whole conversation lives in.
+    Destructive and never the default: chief's home holds its message store.
+
+    Args:
+        platform: ``sys.platform`` value; ``"darwin"`` selects the macOS commands.
+        user: Name of the account to delete.
+        group: Name of the shared group to delete.
+
+    Returns:
+        The steps, in order.
     """
     if platform == "darwin":
         return (

@@ -18,13 +18,10 @@ logger = logging.getLogger(__name__)
 
 
 def _skill_files(root: Path) -> list[Path]:
-    """Every ``<dir>/SKILL.md`` under ``root``, matched case-insensitively.
-
-    ``SKILL.md`` is the convention, but ``Path.glob`` is case-sensitive on
-    Linux — so a stray ``skill.md`` that loads fine on a Mac would silently
-    vanish in production. Match on the lowered name so the filesystem's
-    case-sensitivity never decides whether a skill exists.
-    """
+    """List every ``<dir>/SKILL.md`` under ``root``, matched case-insensitively."""
+    # ``Path.glob`` is case-sensitive on Linux, so a stray ``skill.md`` that loads
+    # on a Mac would silently vanish in production. Match on the lowered name so
+    # the filesystem's case-sensitivity never decides whether a skill exists.
     return sorted(
         path for path in root.glob("*/*.md") if path.name.lower() == "skill.md"
     )
@@ -32,11 +29,18 @@ def _skill_files(root: Path) -> list[Path]:
 
 @dataclass(frozen=True)
 class Skill:
+    """One skill: its name, one-line description, and SKILL.md path."""
+
     name: str
     description: str
     path: Path
 
     def body(self) -> str:
+        """Read the skill's full SKILL.md.
+
+        Returns:
+            The file's text, frontmatter included.
+        """
         return self.path.read_text()
 
 
@@ -44,9 +48,19 @@ class SkillLibrary:
     """Scans skill directories and serves names, one-liners, and bodies."""
 
     def __init__(self, root: Path) -> None:
+        """Point the library at a skills directory.
+
+        Args:
+            root: Directory whose subdirectories each hold a SKILL.md.
+        """
         self._root = root
 
     def scan(self) -> list[Skill]:
+        """Parse every skill under the directory.
+
+        Returns:
+            The skills, sorted by path; files without frontmatter are skipped.
+        """
         skills = []
         for skill_file in _skill_files(self._root):
             skill = _parse(skill_file)
@@ -55,10 +69,22 @@ class SkillLibrary:
         return skills
 
     def get(self, name: str) -> Skill | None:
+        """Look up a skill by name.
+
+        Args:
+            name: The skill's name.
+
+        Returns:
+            The skill, or None when none has that name.
+        """
         return next((s for s in self.scan() if s.name == name), None)
 
     def prompt_lines(self) -> str:
-        """The progressive-disclosure index for the system prompt."""
+        """Build the progressive-disclosure index for the system prompt.
+
+        Returns:
+            One line per skill, or an empty string when there are none.
+        """
         skills = self.scan()
         if not skills:
             return ""
@@ -70,13 +96,17 @@ class SkillLibrary:
 
 
 def validate(root: Path) -> list[str]:
-    """Return the well-formedness problems of every SKILL.md under root.
+    """Check the well-formedness of every SKILL.md under a directory.
 
-    Empty means each SKILL.md has YAML frontmatter with a non-empty name
-    and description, plus a non-empty body. The self-edit done-check calls
-    this, so a bogus write (a placeholder ``...`` body, missing metadata) is
-    rolled back rather than merged (issue #186).
+    Args:
+        root: Directory whose subdirectories each hold a SKILL.md.
+
+    Returns:
+        One message per problem; empty means each SKILL.md has YAML frontmatter
+        with a non-empty name and description, plus a non-empty body.
     """
+    # The self-edit done-check calls this, so a bogus write (a placeholder
+    # ``...`` body, missing metadata) is rolled back rather than merged (#186).
     problems: list[str] = []
     for skill_file in _skill_files(root):
         problems.extend(_validate_skill(skill_file))
@@ -131,7 +161,12 @@ _LOAD_SPEC = ToolSpec(
 
 
 def register_skill_tools(registry: ToolRegistry, library: SkillLibrary) -> None:
-    """Expose load_skill backed by the library."""
+    """Expose load_skill backed by the library.
+
+    Args:
+        registry: Registry the tool is added to.
+        library: Source of the skill bodies.
+    """
 
     async def load_skill(name: str) -> str:
         skill = library.get(name)

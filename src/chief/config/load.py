@@ -16,13 +16,11 @@ from chief.config.schema import Config, ConfigError
 
 
 class _StrictLoader(yaml.SafeLoader):  # type: ignore[misc]  # yaml is untyped
-    """SafeLoader that raises on duplicate mapping keys.
+    """SafeLoader that raises on duplicate mapping keys."""
 
-    PyYAML silently keeps the last duplicate, so a shell-appended second copy
-    of a config block "parses fine" and every check passes — three appended
-    ``obsidian_memory:`` blocks did exactly that in prod. Rejecting the
-    duplicate makes the *second* append fail loudly at the restart gate.
-    """
+    # PyYAML silently keeps the last duplicate, so a shell-appended second copy of
+    # a config block parses fine and every check passes. Rejecting it makes the
+    # second append fail loudly at the restart gate.
 
 
 def _no_duplicates(loader: _StrictLoader, node: yaml.MappingNode) -> dict[Any, Any]:
@@ -45,12 +43,19 @@ _StrictLoader.add_constructor(
 
 
 def load_raw(path: Path = Path("config.yaml")) -> dict[str, Any]:
-    """Parse config.yaml into a raw mapping (``{}`` when the file is absent).
+    """Parse config.yaml into a raw mapping.
 
     The single yaml read the loader and the hooks phase both go through, so a
     package's ``config_keys`` are sliced from the exact same source of truth.
-    Duplicate top-level or nested keys raise :class:`ConfigError` (see
-    :class:`_StrictLoader`).
+
+    Args:
+        path: The config file.
+
+    Returns:
+        The raw mapping, ``{}`` when the file is absent.
+
+    Raises:
+        ConfigError: On a duplicate top-level or nested key.
     """
     if path.exists():
         return yaml.load(path.read_text(), Loader=_StrictLoader) or {}
@@ -58,7 +63,18 @@ def load_raw(path: Path = Path("config.yaml")) -> dict[str, Any]:
 
 
 def load_config(path: Path = Path("config.yaml")) -> Config:
-    """Load config.yaml (if present), then apply env overrides."""
+    """Load config.yaml (if present), then apply env overrides.
+
+    Args:
+        path: The config file.
+
+    Returns:
+        The typed config.
+
+    Raises:
+        ConfigError: If a value is the wrong shape, or ``imessage.owner_db_path``
+            is set without ``imessage.self_handles``.
+    """
     raw = load_raw(path)
     raw_models = dict(raw.get("models") or {})
     temperature = float(raw_models.pop("temperature", 0.0))

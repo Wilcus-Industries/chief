@@ -1,4 +1,6 @@
-"""JS for the transcript's live stream: the SSE client, the history re-render,
+"""JS for the transcript's live stream.
+
+Covers the SSE client, the history re-render,
 client-only (ephemeral) rows, and scroll-follow.
 
 The transcript is rebuilt from stored history only on a buffer switch or an

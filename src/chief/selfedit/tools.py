@@ -48,7 +48,12 @@ _REVERT_SPEC = ToolSpec(
 
 
 def register_restart_tool(registry: ToolRegistry, pipeline: SelfEditPipeline) -> None:
-    """Expose the ``restart`` + ``revert_edits`` tools backed by the pipeline."""
+    """Register the ``restart`` and ``revert_edits`` tools.
+
+    Args:
+        registry: The tool registry to add them to.
+        pipeline: The self-edit pipeline that backs both tools.
+    """
 
     async def restart(
         rationale: str, confirm: bool = False, context: ToolContext | None = None

@@ -1,5 +1,7 @@
-"""One MCP server's connection: open it, register its tools, reconnect with
-backoff when it dies, and park on a login wall.
+"""One MCP server's connection.
+
+Open it, register its tools, reconnect with backoff when it dies, and park on a
+login wall.
 
 An ``auth: oauth`` server that hits a real auth failure is parked as
 ``needs_auth`` until the owner asks to log in, and the next connect is that login
@@ -38,6 +40,13 @@ class Supervisor:
         register_tools: RegisterTools,
         broker: "OAuthBroker | None" = None,
     ) -> None:
+        """Create a supervisor for one server; nothing connects until ``supervise``.
+
+        Args:
+            config: The server to keep connected.
+            register_tools: Hands the discovered tools to the registry's owner.
+            broker: OAuth broker; used only when ``config.auth`` is ``oauth``.
+        """
         self.config = config
         self._register_tools = register_tools
         self._broker = broker if config.auth == "oauth" else None
@@ -47,9 +56,11 @@ class Supervisor:
         self._retrying = False
 
     async def supervise(self, ready: asyncio.Future[int]) -> None:
-        """Run until cancelled: connect, hold, and recover. ``ready`` resolves
-        with the tool count on the first connect (0 when parked on a login) or
-        fails if the server cannot start.
+        """Run until cancelled: connect, hold, and recover.
+
+        Args:
+            ready: Resolved with the tool count on the first connect (0 when
+                parked on a login), or failed if the server cannot start.
         """
         attempt: LoginAttempt | None = None
         try:
@@ -69,20 +80,18 @@ class Supervisor:
     def _honor_pending_cancel(self) -> None:
         task = asyncio.current_task()
         if task is not None and task.cancelling():
-            # A cancel delivered mid-teardown can surface as an
-            # ordinary exception instead of CancelledError itself —
-            # e.g. a stdio transport's task group wraps a sibling's
-            # BrokenResourceError around the very cancellation that
-            # caused it. Honor the pending cancel rather than
-            # treating this as a connection failure to retry, or the
-            # retry loop spins up a fresh, uncancellable subprocess
-            # (connect()'s single task.cancel() is already spent).
+            # A cancel delivered mid-teardown can surface as an ordinary
+            # exception instead of CancelledError itself, e.g. a stdio
+            # transport's task group wraps a sibling's BrokenResourceError around
+            # the very cancellation that caused it. Honor the pending cancel
+            # rather than retry, or the retry loop spins up a fresh, uncancellable
+            # subprocess (connect()'s single task.cancel() is already spent).
             raise asyncio.CancelledError() from None
 
     async def _after_failure(
         self, exc: Exception, ready: asyncio.Future[int], attempt: LoginAttempt | None
     ) -> tuple[LoginAttempt | None, bool]:
-        """What a dead connection earns: ``(next login attempt, stop)``."""
+        """Handle a dead connection; return ``(next login attempt, stop)``."""
         broker, name = self._broker, self.config.name
         if broker is not None:
             if attempt is not None and not attempt.connected:
@@ -110,12 +119,11 @@ class Supervisor:
         return None, False
 
     def _retry_with_refresh(self, broker: "OAuthBroker") -> bool:
-        """Before parking on a login wall nobody asked for: True when the stored
-        refresh token gets one try. The access token may only have been turned
-        away early, or never named an expiry; a refresh the server refuses meets
-        the same wall and parks. The dead connection is not dropped, so a call in
-        flight on it waits for the outcome and learns which.
-        """
+        """Give the stored refresh token one try before parking on a login wall."""
+        # The access token may only have been turned away early, or never named
+        # an expiry; a refresh the server refuses meets the same wall and parks.
+        # The dead connection is not dropped, so a call in flight on it waits for
+        # the outcome and learns which.
         name = self.config.name
         if self._retrying or not broker.force_refresh(name):
             return False
@@ -127,7 +135,7 @@ class Supervisor:
     async def _await_login(
         self, ready: asyncio.Future[int], broker: "OAuthBroker"
     ) -> LoginAttempt:
-        """Park on the login wall; returns the ``/login`` that lifts it."""
+        """Park on the login wall; return the ``/login`` that lifts it."""
         name = self.config.name
         notify = broker.needs_login(name)
         logger.info("mcp server %s needs login; waiting for the owner", name)
@@ -170,7 +178,16 @@ class Supervisor:
         arguments: dict[str, Any],
         meta: dict[str, Any] | None = None,
     ) -> str:
-        """Run one tool and flatten its text content; failures are strings."""
+        """Run one tool and return its text; failures come back as ``error:`` text.
+
+        Args:
+            tool_name: The server's own name for the tool.
+            arguments: Arguments to pass to the tool.
+            meta: Sent on the request as ``_meta``.
+
+        Returns:
+            The tool's text, or an ``error: ...`` string when it cannot be run.
+        """
         live = self._live
         if live is None or self._retrying or self._needs_login():
             return self._unavailable()

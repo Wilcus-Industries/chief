@@ -41,7 +41,15 @@ Convert = Callable[[Path, Path], bool]
 
 
 def sips_convert(src: Path, dst: Path) -> bool:
-    """``src`` as a JPEG at ``dst``, long edge capped at :data:`MAX_EDGE`."""
+    """Convert an image to a JPEG with its long edge capped at :data:`MAX_EDGE`.
+
+    Args:
+        src: The source image.
+        dst: Where to write the JPEG.
+
+    Returns:
+        True if ``dst`` was written, False if ``sips`` failed or timed out.
+    """
     command = [
         "sips",
         "-s",
@@ -63,8 +71,10 @@ def sips_convert(src: Path, dst: Path) -> bool:
 
 @dataclass(frozen=True)
 class Labelled:
-    """A row's text with its photos labelled. ``owner_photos``: it has photos
-    to stash; ``fingerprint`` names them stably across a row's twin copies.
+    """A row's text with its photos labelled.
+
+    ``owner_photos``: it has photos to stash; ``fingerprint`` names them stably
+    across a row's twin copies.
     """
 
     text: str
@@ -81,6 +91,13 @@ class ImageStash:
         convert: Convert = sips_convert,
         wait: float = DOWNLOAD_WAIT_SECONDS,
     ) -> None:
+        """Set up a stash with no failures recorded.
+
+        Args:
+            folder: Directory the converted JPEGs are written to.
+            convert: Converts a source image to a JPEG at a destination.
+            wait: Seconds to wait for an incoming photo's file to finish.
+        """
         self._folder = folder
         self._convert = convert
         self._wait = wait
@@ -88,8 +105,16 @@ class ImageStash:
         self._failed: set[Path] = set()
 
     def label(self, db_path: Path, rowid: int, text: str, owner: bool) -> Labelled:
-        """``text`` with attachment marks turned into a label. Nothing is
-        opened or converted here. Text without a mark passes through.
+        """Turn a row's attachment marks into a label; nothing is opened here.
+
+        Args:
+            db_path: The ``chat.db`` the row is in.
+            rowid: The row's id.
+            text: The row's text; text without a mark passes through.
+            owner: Whether the row is the owner's, whose photos may be shown.
+
+        Returns:
+            The labelled text, with a fingerprint of its photos.
         """
         if OBJECT_MARK not in text:
             return Labelled(text)
@@ -102,8 +127,14 @@ class ImageStash:
         return Labelled(" ".join([label, said]).strip(), owner, fingerprint)
 
     def stash(self, db_path: Path, rowid: int) -> tuple[str, ...]:
-        """The row's photos as stashed JPEG paths. Call it for the owner's
-        rows only (the caller knows who sent it).
+        """Stash a row's photos as JPEGs; call for the owner's rows only.
+
+        Args:
+            db_path: The ``chat.db`` the row is in.
+            rowid: The row's id.
+
+        Returns:
+            Paths of the photos that stashed; the rest are skipped.
         """
         sources = [src for src, _, _ in self._images(db_path, rowid)]
         return tuple(
@@ -113,7 +144,15 @@ class ImageStash:
         )
 
     def attach(self, message: Message) -> Message:
-        """An owner photo turn with its row's photos stashed onto it."""
+        """Stash an owner photo turn's photos onto it.
+
+        Args:
+            message: The owner's photo message.
+
+        Returns:
+            The message with ``attachments`` set, its photo mark replaced by
+            :data:`UNREADABLE` if none stashed.
+        """
         images = self.stash(Path(message.store), message.rowid)
         text = message.text if images else message.text.replace(PHOTO, UNREADABLE, 1)
         return replace(message, text=text, attachments=images)
@@ -164,9 +203,8 @@ class ImageStash:
 
 
 def _downloaded(src: Path, wait: float) -> bool:
-    """Whether ``src`` is there and done growing, waiting up to ``wait``
-    seconds: an incoming photo's row lands before its file finishes.
-    """
+    """Return whether ``src`` exists and has stopped growing, within ``wait``."""
+    # An incoming photo's row lands before its file finishes downloading.
     deadline = time.monotonic() + wait
     last = -1
     while True:

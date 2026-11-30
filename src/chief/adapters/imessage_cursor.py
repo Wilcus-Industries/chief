@@ -18,14 +18,29 @@ class RowCursor:
     """The persisted rowid cursor; saving at read is the at-most-once contract."""
 
     def __init__(self, path: Path) -> None:
+        """Bind the cursor to its file.
+
+        Args:
+            path: File the rowid is persisted in.
+        """
         self._path = path
 
     def load(self) -> int:
+        """Read the saved rowid.
+
+        Returns:
+            The saved rowid, or 0 when none has been saved yet.
+        """
         if self._path.exists():
             return int(self._path.read_text().strip() or 0)
         return 0
 
     def save(self, value: int) -> None:
+        """Persist a rowid, creating the file's directory if needed.
+
+        Args:
+            value: Rowid to store.
+        """
         self._path.parent.mkdir(parents=True, exist_ok=True)
         self._path.write_text(str(value))
 
@@ -51,8 +66,21 @@ class Store:
         self.cursor.save(self.position)
 
     def fetch(self, scope: frozenset[str]) -> list[PolledRow]:
+        """Read the rows past the current position.
+
+        Args:
+            scope: Handles whose rows are of interest.
+
+        Returns:
+            The new rows, oldest first.
+        """
         return fetch_rows(self.db_path, scope, self.position)
 
     def advance(self, rowid: int) -> None:
+        """Move the position forward and persist it.
+
+        Args:
+            rowid: The new position.
+        """
         self.position = rowid
         self.cursor.save(rowid)

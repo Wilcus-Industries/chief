@@ -35,7 +35,12 @@ STANDING_REMINDER = (
 
 
 def register(context: HookContext, hooks: PackageHookRegistrar) -> None:
-    """Wire the ambient recall pre_turn hook and the session-start reminder."""
+    """Wire the ambient recall pre_turn hook and the session-start reminder.
+
+    Args:
+        context: Boot context carrying the config, data dir and classifier.
+        hooks: Registrar the hooks are attached to.
+    """
     settings = MemorySettings.from_config(context.config.get("obsidian_memory"))
     index_home = index_home_for(context.data_dir)
     counters: dict[str, int] = {}

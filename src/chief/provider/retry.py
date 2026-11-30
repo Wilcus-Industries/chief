@@ -15,14 +15,26 @@ async def stream_with_retry(
 ) -> AsyncIterator[ProviderEvent]:
     """Run ``attempt`` and retry transport failures that struck before any data.
 
-    ``attempt`` flips ``progressed[0]`` on the first real stream chunk. The guard
-    is "did any data arrive", not "did we yield text": a tool-call-only turn
-    accumulates fragments without yielding, and retrying after those arrived
-    would make the model re-generate the whole turn (extra cost against the
-    budget cap), not merely reconnect. Once bytes have arrived a drop fails
-    loud, naming the underlying exception (a dropped stream is a ``ReadError``,
-    not literally "unreachable").
+    Args:
+        attempt: Makes one streaming attempt; flips ``progressed[0]`` on the
+            first real stream chunk.
+        max_retries: Retries allowed after the first attempt.
+        backoff: Seconds to wait between attempts.
+        where: Backend and model, for the error message.
+
+    Yields:
+        The events of the attempt that succeeds.
+
+    Raises:
+        ProviderError: If the transport fails after data arrived, or on the
+            last retry.
     """
+    # The guard is "did any data arrive", not "did we yield text": a
+    # tool-call-only turn accumulates fragments without yielding, and retrying
+    # after those arrived would make the model re-generate the whole turn (extra
+    # cost against the budget cap), not merely reconnect. Once bytes have
+    # arrived a drop fails loud, naming the underlying exception (a dropped
+    # stream is a ``ReadError``, not literally "unreachable").
     for attempt_number in range(max_retries + 1):
         progressed = [False]
         try:

@@ -65,25 +65,52 @@ _COMPLETE = ToolSpec(
 class Sender(Protocol):
     """What the broker needs of the dispatcher: an adapter per channel."""
 
-    def adapter(self, channel: str) -> Adapter: ...
+    def adapter(self, channel: str) -> Adapter:
+        """Return the adapter that serves ``channel``.
+
+        Args:
+            channel: Channel name, such as ``imessage``.
+
+        Returns:
+            The adapter for that channel.
+        """
+        ...
 
 
 class CommandRegistry(Protocol):
-    def register(self, name: str, handler: CommandHandler) -> None: ...
+    """Where slash commands are registered."""
+
+    def register(self, name: str, handler: CommandHandler) -> None:
+        """Register ``handler`` as the slash command ``name``.
+
+        Args:
+            name: Command name, without the slash.
+            handler: Coroutine that runs the command.
+        """
+        ...
 
 
 def build_broker(config: Config, dispatcher: Sender, audit: AuditLog) -> OAuthBroker:
-    """The broker for ``config``: links and notices go out through the
-    dispatcher's adapters, the redirect points back at the web UI's callback.
+    """Build the OAuth broker for ``config``.
 
-    Nothing is auto-sent to a non-owner audience, whoever triggered the turn
-    (PRD #308), and a login link is no exception: asked for in a thread whose
-    surface reaches a non-owner, it goes to the owner's primary surface instead,
-    naming the thread.
+    Links and notices go out through the dispatcher's adapters; the redirect
+    points back at the web UI's callback.
+
+    Args:
+        config: Daemon config (owner handles, web port, database path).
+        dispatcher: Source of the adapter for each channel.
+        audit: Log that records each login step.
+
+    Returns:
+        A broker wired to send through ``dispatcher``.
     """
     primary = primary_target(config)
 
     async def send(surface: Surface, text: str) -> None:
+        # Nothing is auto-sent to a non-owner audience, whoever triggered the
+        # turn (PRD #308), and a login link is no exception: asked for where the
+        # surface reaches a non-owner, it goes to the owner's primary surface,
+        # naming the thread.
         channel, thread = surface
         if not owner_audience(channel, thread, config.imessage_owner_handles):
             text = f"{text}\n\n[asked in thread {thread}]"
@@ -106,7 +133,14 @@ def register_auth_surface(
     commands: CommandRegistry,
     hooks: HookRegistry,
 ) -> None:
-    """Expose ``broker`` as tools, slash commands and a pre-turn hint."""
+    """Expose ``broker`` as tools, slash commands and a pre-turn hint.
+
+    Args:
+        broker: The OAuth broker the tools and commands drive.
+        registry: Tool registry that gets ``server_login`` and its completion.
+        commands: Registry that gets ``/login`` and ``/logout``.
+        hooks: Registry that gets the pre-turn hint naming waiting servers.
+    """
 
     async def server_login(server: str, context: ToolContext | None = None) -> str:
         if context is None:

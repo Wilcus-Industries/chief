@@ -51,18 +51,29 @@ def register_native_tools(
     owner_handles: tuple[str, ...] = (),
     primary: tuple[str, str] | None = None,
 ) -> None:
-    """Register the always-on native tool set onto ``registry`` at boot.
+    """Register the always-on native tool set onto a registry at boot.
 
-    ``root`` is the repo root the file tools resolve relative paths against;
-    ``agents_dir`` seeds the subagent registry for ``spawn_agent``;
-    ``shell_service`` owns the host shells the ``shell`` tool drives;
-    ``model_aliases`` are the configured ``provider_aliases`` keys that
-    ``switch_model`` validates against; ``ask`` is the approval-card path the
-    ``schedule`` tool raises for command schedules (without it, creating one is
-    refused); ``router`` backs ``send_msg`` and ``pool`` runs ``spawn_agent``'s
-    subagents (each absent in unit wiring that builds no messaging);
-    ``owner_handles`` and ``primary`` let ``session list`` mark the owner's
-    threads and the one a forward to the owner goes to.
+    Args:
+        registry: The registry to add the tools to.
+        manager: Session manager the session and model tools drive.
+        monitor_service: Backs the ``monitor`` tool.
+        cron_service: Backs the ``schedule`` tool.
+        selfedit_pipeline: Backs the guarded ``restart`` tool.
+        skills: Library the skill tools load from.
+        shell_service: Owns the host shells the ``shell`` tool drives.
+        agents_dir: Seeds the subagent registry for ``spawn_agent``.
+        root: Repo root the file tools resolve relative paths against.
+        shell_guards: Guards the ``shell`` tool consults.
+        model_aliases: Configured ``provider_aliases`` keys that
+            ``switch_model`` validates against.
+        ask: Approval-card path the ``schedule`` tool raises for command
+            schedules; without it, creating one is refused.
+        router: Backs ``send_msg``; absent in unit wiring with no messaging.
+        pool: Runs ``spawn_agent``'s subagents; absent in unit wiring with no
+            messaging.
+        owner_handles: Lets ``session list`` mark the owner's threads.
+        primary: The thread a forward to the owner goes to, for
+            ``session list``.
     """
     register_session_tools(
         registry, manager, owner_handles=owner_handles, primary=primary

@@ -27,6 +27,17 @@ def build_status_routes(
     is_authed: Callable[[Request], bool],
     unauthorized: Unauthorized,
 ) -> list[Route]:
+    """Build the read-only ``/monitors`` and ``/posture`` routes.
+
+    Args:
+        monitors: Source of the monitor list.
+        is_authed: Whether a request carries a valid session.
+        unauthorized: Builds the response for an unauthenticated request.
+
+    Returns:
+        The two status routes.
+    """
+
     async def monitor_list(request: Request) -> Response:
         if not is_authed(request):
             return unauthorized()

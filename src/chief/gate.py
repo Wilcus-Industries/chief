@@ -26,6 +26,8 @@ logger = logging.getLogger(__name__)
 
 
 class Decision(Enum):
+    """What the gate does with a tool call."""
+
     NEVER = "never"
     APPROVED = "approved"
     ASK = "ask"
@@ -52,6 +54,14 @@ class GatePolicy:
     approved: set[str] = field(default_factory=set)
 
     def decide(self, tool_name: str) -> Decision:
+        """Classify a tool by the lists; ``never`` wins over every approval.
+
+        Args:
+            tool_name: Name of the tool being called.
+
+        Returns:
+            ``NEVER``, ``APPROVED``, or ``ASK`` when on neither list.
+        """
         if tool_name in self.never:
             return Decision.NEVER
         if tool_name in CORE_APPROVED:
@@ -61,6 +71,11 @@ class GatePolicy:
         return Decision.ASK
 
     def allow_always(self, tool_name: str) -> None:
+        """Add a tool to the approved set for the rest of the process.
+
+        Args:
+            tool_name: Tool the owner chose to stop being asked about.
+        """
         self.approved.add(tool_name)
 
 
@@ -70,14 +85,26 @@ Announce = Callable[[ToolContext, str], Awaitable[None]]
 
 
 def load_approved(path: Path) -> set[str]:
-    """Read the persisted "always allow" tool names (empty if absent)."""
+    """Read the persisted "always allow" tool names.
+
+    Args:
+        path: JSON file written by ``save_approved``.
+
+    Returns:
+        The tool names; empty when the file does not exist.
+    """
     if not path.exists():
         return set()
     return set(json.loads(path.read_text()))
 
 
 def save_approved(names: set[str], path: Path) -> None:
-    """Persist the "always allow" tool names, sorted for a stable file."""
+    """Persist the "always allow" tool names, sorted for a stable file.
+
+    Args:
+        names: Tool names to store.
+        path: JSON file to write; its directory is created if missing.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(sorted(names)))
 
@@ -96,6 +123,17 @@ class GatedTools:
         on_always: AllowAlways | None = None,
         announce: Announce | None = None,
     ) -> None:
+        """Wrap a shared registry for one session.
+
+        Args:
+            registry: The tool dispatcher the gate guards.
+            policy: The never/approved lists.
+            audit: Log every call is recorded in.
+            context: The session's thread, channel and subagent identity.
+            ask: Raises an approval card and returns the owner's answer.
+            on_always: Called with the tool name on an "always allow" answer.
+            announce: Tells the owner's surface a call is starting; None is silent.
+        """
         self._registry = registry
         self._policy = policy
         self._audit = audit
@@ -105,9 +143,23 @@ class GatedTools:
         self._announce = announce
 
     def specs(self) -> list[ToolSpec]:
+        """List the underlying registry's tool specs.
+
+        Returns:
+            The specs of every registered tool.
+        """
         return self._registry.specs()
 
     async def dispatch(self, call: ToolCall, context: ToolContext | None = None) -> str:
+        """Gate one tool call, then run it if allowed.
+
+        Args:
+            call: The tool call the model made.
+            context: Ignored; the session's own context is always used.
+
+        Returns:
+            The tool's result, or an error string for an unknown or denied tool.
+        """
         if call.name not in {spec.name for spec in self._registry.specs()}:
             # A hallucinated tool name must never interrupt the owner with an
             # approval card (or worse, persist an "always" for a name that
@@ -133,14 +185,11 @@ class GatedTools:
         return await self._registry.dispatch(call, self._context)
 
     async def _announce_call(self, call: ToolCall, *, denied: bool) -> None:
-        """Tell the owner's channel a call is starting (best effort).
-
-        Sent *before* the tool runs — the point is visibility into work in
-        flight, not a result summary. A dead channel must never break the
-        call, so a failure here is logged and swallowed.
-        """
+        """Tell the owner's channel a call is starting (best effort)."""
         if self._announce is None:
             return
+        # Sent before the tool runs: the point is visibility into work in flight.
+        # A dead channel must never break the call, so failures are swallowed.
         try:
             await self._announce(self._context, announce_text(call, denied=denied))
         except Exception:

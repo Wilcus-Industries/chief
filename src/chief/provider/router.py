@@ -25,6 +25,13 @@ class RouterProvider:
         backends: dict[str, Provider],
         aliases: dict[str, tuple[str, str]],
     ) -> None:
+        """Create a router over named backends.
+
+        Args:
+            default: Backend that gets every model not in ``aliases``.
+            backends: Named backends that aliases point at.
+            aliases: ``{alias: (backend name, real model id)}``.
+        """
         self._default = default
         self._backends = backends
         self._aliases = aliases
@@ -36,7 +43,13 @@ class RouterProvider:
         messages: list[dict[str, Any]],
         tools: list[ToolSpec],
     ) -> AsyncIterator[ProviderEvent]:
-        """Route by model name, rewriting the model id for aliased backends."""
+        """Route by model name, rewriting the model id for aliased backends.
+
+        Args:
+            model: Model id to request.
+            messages: Transcript in the OpenAI dict shape.
+            tools: Tools the model may call.
+        """
         provider, real_model = self._route(model)
         async for event in provider.stream(
             model=real_model, messages=messages, tools=tools

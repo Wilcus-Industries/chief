@@ -1,6 +1,8 @@
-"""The web UI client, served at /app.js. Core helpers, status bar, readline
-completion, boot; the sidebar lives in script_buffers.py, send and its pending
-list in script_send.py, the SSE stream client in script_stream.py, activity
+"""The web UI client, served at /app.js.
+
+Core helpers, status bar, readline completion, boot; the sidebar lives in
+script_buffers.py, send and its pending list in script_send.py, the SSE stream
+client in script_stream.py, activity
 groups + approval cards in script_tools.py, the markdown renderer in
 script_markdown.py (concatenated).
 """

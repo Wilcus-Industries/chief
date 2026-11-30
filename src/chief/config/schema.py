@@ -20,8 +20,7 @@ class ConfigError(ValueError):
     """A config.yaml value is the wrong shape and can't be coerced.
 
     Raised instead of letting a bad value crash deep in the boot path with an
-    opaque ``TypeError`` (the mini boot-loop: a bare ``owner_handles`` scalar
-    hit ``tuple(int)``).
+    opaque ``TypeError``.
     """
 
 
@@ -135,16 +134,16 @@ class Config:
     # Threads reaching more than the owner (groups, friends' 1:1s) also compact
     # once their messages alone pass this many tokens; 0 turns it off.
     compaction_message_budget: int = 90_000
-    # What a *scheduled* self-update may do with nobody present: off = manual
-    # only, clean-only = apply clean updates and ask on a collision, full =
-    # resolve collisions unattended and report afterwards. The owner asking
-    # chief directly is always allowed, whatever this says.
     # Per-channel default stream policy (rich for the imessage/web observer
     # surfaces, coarse elsewhere). A session row's own override beats this; see
     # chief.policy.resolve. Real default is built in load.py (the dataclass trap).
     stream_channel_defaults: dict[str, StreamPolicy] = field(
         default_factory=lambda: dict(DEFAULT_CHANNEL_DEFAULTS)
     )
+    # What a *scheduled* self-update may do with nobody present: off = manual
+    # only, clean-only = apply clean updates and ask on a collision, full =
+    # resolve collisions unattended and report afterwards. The owner asking
+    # chief directly is always allowed, whatever this says.
     update_autonomy: str = "clean-only"
     # Cron spec for chief's own update schedule ("" = none). Config is the
     # source of truth — chief creates the schedule from this and re-creates it
@@ -163,15 +162,16 @@ class Config:
 
     @property
     def default_model(self) -> str:
+        """The model of the ``default`` role."""
         return self.models["default"]
 
     @property
     def imessage_dedicated(self) -> bool:
+        """Whether chief speaks as its own Apple ID."""
         return self.imessage_mode == "dedicated"
 
     @property
     def echo_guarded_handles(self) -> tuple[str, ...]:
-        """Handles the out-of-band send guard covers — none in dedicated mode,
-        where texting the owner is an ordinary send that never polls back.
-        """
+        """The handles the out-of-band send guard covers; none in dedicated mode."""
+        # Dedicated: texting the owner is an ordinary send that never polls back.
         return () if self.imessage_dedicated else self.imessage_owner_handles

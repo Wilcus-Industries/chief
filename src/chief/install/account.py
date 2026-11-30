@@ -37,7 +37,12 @@ __all__ = [
 
 @dataclass(frozen=True)
 class AccountPlan:
-    """The account chief will run as, and every step to get there."""
+    """The account chief will run as, and every step to get there.
+
+    Attributes:
+        tree: The chief checkout the permission steps cover.
+        steps: Every command to run, in order.
+    """
 
     user: str
     group: str
@@ -47,6 +52,15 @@ class AccountPlan:
 
 
 def default_home(platform: str, user: str) -> Path:
+    """Guess where an account's home directory lives.
+
+    Args:
+        platform: ``sys.platform`` value; ``"darwin"`` uses ``/Users``.
+        user: The account name.
+
+    Returns:
+        ``/Users/<user>`` on macOS, otherwise ``/home/<user>``.
+    """
     return Path("/Users" if platform == "darwin" else "/home") / user
 
 
@@ -97,7 +111,15 @@ def _git_steps(tree: Path, user: str, email: str) -> tuple[Step, ...]:
 
 
 def grant_reason(path: Path, home: Path) -> str | None:
-    """Why this directory may not be granted, or ``None`` if it may."""
+    """Vet a directory the owner offers to grant chief.
+
+    Args:
+        path: The directory.
+        home: The owner's home directory.
+
+    Returns:
+        Why it may not be granted, or ``None`` if it may.
+    """
     if not path.is_absolute():
         return f"{path} is not an absolute path"
     if path in (home, Path("/")):
@@ -111,10 +133,18 @@ def grant_steps(
     read: Sequence[Path] = (),
     write: Sequence[Path] = (),
 ) -> tuple[Step, ...]:
-    """Group permissions for the owner directories chief may reach.
+    """Plan the group permissions for the owner directories chief may reach.
 
     Read grants stop at ``g+rX``; write grants add ``g+w`` and the setgid bit
     so files chief creates stay in the shared group.
+
+    Args:
+        group: The shared group to grant to.
+        read: Directories chief may read.
+        write: Directories chief may read and write.
+
+    Returns:
+        The steps, in order.
     """
     steps: list[Step] = []
     for path, mode, verb in (
@@ -158,11 +188,24 @@ def account_plan(
     home: Path | None = None,
     email: str = DEFAULT_EMAIL,
 ) -> AccountPlan:
-    """Every step to stand chief up as its own user, in order.
+    """Plan every step to stand chief up as its own user.
 
-    ``create=False`` installs into an account that already exists: creation is
-    skipped, the rest still runs. Raises ``ValueError`` on an unsupported
-    platform or a creating plan with no password.
+    Args:
+        platform: ``sys.platform`` value: ``"darwin"`` or ``"linux"``.
+        owner: The installing owner's account name.
+        create: Create the account; ``False`` installs into one that exists.
+        password: Login password for the new account; required when creating.
+        user: Chief's account name.
+        group: The shared group.
+        tree: The chief checkout the account takes over.
+        home: The account's home; defaults to the platform's usual place.
+        email: Git email for chief's commits.
+
+    Returns:
+        The plan, with its steps in order.
+
+    Raises:
+        ValueError: The platform is unsupported, or creating with no password.
     """
     if platform not in ("darwin", "linux"):
         raise ValueError(f"unsupported platform: {platform!r}")

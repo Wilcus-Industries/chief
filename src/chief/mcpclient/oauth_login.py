@@ -1,5 +1,7 @@
-"""The owner-driven half of a login: start one, finish it from the address the
-owner's browser ended up on, and end it (logout).
+"""The owner-driven half of a login.
+
+Start one, finish it from the address the owner's browser ended up on, and end
+it (logout).
 """
 
 import asyncio
@@ -33,8 +35,16 @@ _UNAVAILABLE = {
 
 
 async def start(record: ServerAuth, surface: Surface) -> str:
-    """Arm an interactive attempt for ``record`` (replacing an open one) and
-    wait for its link to reach ``surface`` — or for the attempt to end first.
+    """Arm an interactive login for ``record`` and wait for its link to go out.
+
+    Replaces any open attempt; returns early if the attempt ends first.
+
+    Args:
+        record: Auth state of the server to log in to.
+        surface: Where the login link is sent.
+
+    Returns:
+        Text for the asker: the outcome, or an error.
     """
     name = record.config.name
     if record.state != "needs_auth":
@@ -67,10 +77,19 @@ async def complete(
 ) -> LoginResult:
     """Finish the login the pasted ``callback_url`` answers, if any is open.
 
-    The link's ``state`` is the only thing that ties an address to a login, so
-    it is matched in constant time against the open links and nothing else is
-    believed: an unknown state completes nothing.
+    Args:
+        records: Auth state of every OAuth server.
+        callback_url: The address the owner's browser ended up on.
+        server: Server the owner named, or None to match by the address alone.
+        clock: Monotonic time source.
+        ttl: Seconds a login link stays valid.
+
+    Returns:
+        Whether the login succeeded, and a message for the owner.
     """
+    # The link's ``state`` is the only thing that ties an address to a login, so
+    # it is matched in constant time against the open links and nothing else is
+    # believed: an unknown state completes nothing.
     params = callback_params(callback_url)
     unknown = LoginResult(
         False, f"flow expired or not recognized — /login {server or '<server>'} again"
@@ -96,8 +115,17 @@ async def complete(
 
 
 async def logout(record: ServerAuth, storage: FileTokenStorage) -> LoginResult:
-    """Forget ``record``'s login: revoke it where the server allows, delete the
-    stored tokens, and end the live connection so it cannot outlive them.
+    """Forget ``record``'s login.
+
+    Revokes it where the server allows, deletes the stored tokens, and ends the
+    live connection so it cannot outlive them.
+
+    Args:
+        record: Auth state of the server to log out of.
+        storage: Its token store.
+
+    Returns:
+        Whether the logout happened, and a message for the owner.
     """
     name = record.config.name
     if record.state == "connecting":
@@ -130,9 +158,7 @@ def _match(
 
 
 async def _revoke(storage: FileTokenStorage) -> None:
-    """Tell the authorization server to drop the tokens (RFC 7009), if it has a
-    revocation endpoint; best effort, a failure never blocks a logout.
-    """
+    """Ask the server to revoke the tokens (RFC 7009); a failure never blocks."""
     endpoint, tokens = storage.revocation_endpoint(), await storage.get_tokens()
     if not endpoint or tokens is None:
         return

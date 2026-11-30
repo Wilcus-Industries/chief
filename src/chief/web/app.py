@@ -52,17 +52,28 @@ def build_web_app(
 ) -> Starlette:
     """Assemble the routes around the shared core services.
 
-    ``inject`` offers an interrupt-send to the thread's running turn
-    (``Dispatcher.try_inject``); ``palette`` yields the current ``/command``
-    names for input completion;
-    ``store`` backs the session list and per-thread transcript history;
-    ``manager`` deletes buffers (row + live session) for the sidebar × control;
-    ``approvals`` is the same broker the gate's cards run on — ``/approve``
-    resolves it directly, so a dashboard answer and an origin-channel answer
-    race for the identical pending future (#267); ``channel_defaults`` is the
-    same map ``Dispatcher`` resolves against, so ``/policy`` reports the exact
-    provenance (override vs channel default) a turn will stream under (#265);
-    ``oauth`` mounts the password-free ``/oauth/callback`` an MCP login ends on.
+    Args:
+        auth: Owner-password check and session cookie.
+        adapter: The web channel adapter; names the default channel.
+        hub: Fans frames out to watching browsers.
+        handle: Runs a queued message as a turn.
+        inject: Offers an interrupt-send to a thread's running turn
+            (``Dispatcher.try_inject``).
+        monitors: Source of the statusbar monitor list.
+        store: Backs the session list and per-thread transcript history.
+        palette: Yields the current ``/command`` names for input completion.
+        manager: Deletes buffers (row and live session) for the sidebar.
+        approvals: The broker the gate's cards run on; ``/approve`` resolves
+            it directly, so a dashboard and an origin-channel answer race for
+            the same pending future (#267).
+        channel_defaults: The map ``Dispatcher`` resolves against, so
+            ``/policy`` reports the provenance a turn will stream under (#265).
+        owner_handles: The owner's handles, for the send-guard audience.
+        oauth: Mounts the password-free ``/oauth/callback`` an MCP login ends
+            on; omitted when there is no broker.
+
+    Returns:
+        The ASGI app.
     """
 
     def unauthorized() -> Response:
@@ -114,9 +125,7 @@ def build_web_app(
         return JSONResponse(render_transcript(await store.load(thread)))
 
     async def history_tool(request: Request) -> Response:
-        """One tool call's args + result, fetched lazily off a row's click —
-        never in the ``history`` payload above.
-        """
+        """Return one tool call's args and result, fetched on a row click."""
         if not auth.is_authed(request):
             return unauthorized()
         thread = request.query_params.get("thread", "")

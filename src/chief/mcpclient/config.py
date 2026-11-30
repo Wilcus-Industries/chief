@@ -80,10 +80,17 @@ def _matches(tool: str, patterns: tuple[str, ...]) -> bool:
 
 
 def server_config_from_entry(name: str, entry: dict[str, Any]) -> ServerConfig | None:
-    """Build a ``ServerConfig`` from a ``config.yaml`` entry; ``None`` (logged)
-    on a malformed ``timeout``, ``headers``, ``auth``, ``scopes`` or tool
-    filter, so a typo or a missing secret confines its damage to this one
-    server, not the whole daemon boot.
+    """Build a ``ServerConfig`` from a ``config.yaml`` entry.
+
+    A malformed ``timeout``, ``headers``, ``auth``, ``scopes`` or tool filter is
+    logged and skips only this server, not the whole daemon boot.
+
+    Args:
+        name: The server's key under ``mcp_servers``.
+        entry: Its raw config mapping.
+
+    Returns:
+        The parsed config, or ``None`` when the entry is malformed.
     """
     try:
         timeout = _timeout(entry)

@@ -68,6 +68,11 @@ def _flatten_issue_or_release(item):
 
 
 def main() -> int:
+    """Poll GitHub and print the new items as Markdown.
+
+    Returns:
+        The process exit code: 0 on success, 2 on bad arguments or a failed fetch.
+    """
     p = argparse.ArgumentParser(
         description="Watch GitHub issues / pulls / releases / commits."
     )

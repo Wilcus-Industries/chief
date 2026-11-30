@@ -1,4 +1,6 @@
-"""The web UI stylesheet, served at /app.css. A gruvbox terminal console.
+"""The web UI stylesheet, served at /app.css.
+
+A gruvbox terminal console.
 Transcript rules live in styles_chat.py (concatenated).
 """
 

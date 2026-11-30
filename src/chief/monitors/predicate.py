@@ -17,31 +17,51 @@ MATCHABLE_FIELDS = ("text", "sender", "thread_key")
 
 
 def scope_values(scope: Any) -> dict[str, str]:
-    """The usable scope entries — non-empty ``sender``/``thread_key`` only.
+    """Extract the usable scope entries: non-empty ``sender``/``thread_key`` only.
 
-    One source of truth for "does this row have a scope", so the boot sweep and
-    the runtime check can't disagree about an empty or malformed one.
+    Args:
+        scope: A predicate's raw ``scope`` value; anything but a dict is empty.
+
+    Returns:
+        The usable entries by field name.
     """
+    # One source of truth for "does this row have a scope", so the boot sweep
+    # and the runtime check can't disagree about an empty or malformed one.
     if not isinstance(scope, dict):
         return {}
     return {f: str(scope[f]) for f in ("sender", "thread_key") if scope.get(f)}
 
 
 def is_unscoped_classifier(predicate: dict[str, Any]) -> bool:
-    """A classifier predicate with no usable scope — the leak #285 closes."""
+    """Report whether a predicate is a classifier with no usable scope.
+
+    Args:
+        predicate: The monitor's predicate.
+
+    Returns:
+        True for an unscoped classifier, which would feed any sender to a model.
+    """
     kind_is_classifier = predicate.get("kind") == "classifier"
     return kind_is_classifier and not scope_values(predicate.get("scope"))
 
 
 def in_scope(predicate: dict[str, Any], payload: dict[str, Any]) -> bool:
-    """Whether this event is one the monitor is allowed to read (#285).
+    """Report whether an event is one the monitor is allowed to read.
 
-    A classifier predicate without a usable scope matches nothing — fail
-    closed, so a row written before this rule (or by any other path) can't leak
-    while it waits to be disabled at load. Two scope fields at once is likewise
-    dead: creation forbids it, so such a row was hand-written and honouring
-    either half would silently drop the other constraint.
+    A classifier predicate without a usable scope matches nothing, and a code
+    predicate with no scope matches anything.
+
+    Args:
+        predicate: The monitor's predicate.
+        payload: The event payload.
+
+    Returns:
+        True if the event's scoped field equals the scope value, ignoring case.
     """
+    # Fail closed: a row written before the scope rule (or by any other path)
+    # can't leak while it waits to be disabled at load. Two scope fields at
+    # once is likewise dead: creation forbids it, so such a row was
+    # hand-written and honouring either half would silently drop the other.
     wanted = scope_values(predicate.get("scope"))
     if len(wanted) != 1:
         # No scope at all is fine for a local regex, and only for that.
@@ -60,16 +80,29 @@ def build_predicate(
     scope_sender: str | None = None,
     scope_thread: str | None = None,
 ) -> dict[str, Any] | str:
-    """The predicate dict, or an ``error: ...`` string if the forms are invalid.
+    """Build a monitor's predicate from the tool's creation forms.
 
     Exactly one of pattern/instruction/classifier must be given; ``field`` only
     applies to the pattern form; a named classifier needs a declared fire_label.
+    A classifier form must also be scoped to one sender or one thread; a pattern
+    takes no scope.
 
-    A classifier form must also be scoped to one sender or one thread (#285):
-    matching it sends the event payload to a model, so an unscoped one feeds
-    every stranger's words to the judge. A pattern is local regex over one
-    field — nothing leaves the machine — so it needs no scope.
+    Args:
+        pattern: Regex to search ``field`` for.
+        instruction: Yes/no judgment for the built-in wake-judge classifier.
+        classifier: Name of a categorical classifier.
+        fire_label: The classifier label that fires the monitor.
+        field: Event field ``pattern`` matches; defaults to ``text``.
+        classifier_def: Looks a classifier up by name.
+        scope_sender: The one sender a classifier monitor may read.
+        scope_thread: The one thread_key a classifier monitor may read.
+
+    Returns:
+        The predicate dict, or an ``error: ...`` string if the forms are invalid.
     """
+    # A classifier sends the event payload to a model, so an unscoped one would
+    # feed every stranger's words to the judge. A pattern is local regex over
+    # one field — nothing leaves the machine — so it needs no scope.
     forms = [pattern, instruction, classifier]
     if sum(form is not None for form in forms) != 1:
         return "error: give exactly one of pattern, instruction, or classifier"

@@ -11,7 +11,14 @@ _MODEL_CACHE: dict[str, Any] = {}
 
 
 def load_model(name: str) -> Any:
-    """Return the cached static model for ``name``, loading it on first use."""
+    """Return the cached static model, loading it on first use.
+
+    Args:
+        name: The model2vec model name.
+
+    Returns:
+        The loaded model, shared by every caller.
+    """
     if name not in _MODEL_CACHE:
         from model2vec import StaticModel
 
@@ -20,5 +27,13 @@ def load_model(name: str) -> Any:
 
 
 def embed(model: Any, texts: list[str]) -> list[list[float]]:
-    """Embed ``texts`` into plain float lists chromadb accepts."""
+    """Embed texts into plain float lists chromadb accepts.
+
+    Args:
+        model: A model from :func:`load_model`.
+        texts: The texts to embed.
+
+    Returns:
+        One vector per text.
+    """
     return [vector.tolist() for vector in model.encode(texts)]

@@ -12,6 +12,11 @@ class MessageStore:
     """Reads and writes session transcripts, one commit per operation."""
 
     def __init__(self, session_factory: SessionFactory) -> None:
+        """Bind the store to a session factory.
+
+        Args:
+            session_factory: Opens one database session per operation.
+        """
         self._factory = session_factory
 
     async def ensure_session(
@@ -22,10 +27,15 @@ class MessageStore:
     ) -> bool:
         """Create the session row if this thread has never been seen.
 
-        ``stream_policy`` seeds the per-thread override at creation only — an
-        existing row keeps whatever policy it already has. Returns ``True`` when
-        a new row was created, ``False`` when the thread already existed (so a
-        caller can tell the agent its policy was not applied).
+        Args:
+            thread_key: The thread's key.
+            channel: The thread's origin channel.
+            stream_policy: Seeds the per-thread override at creation only; an
+                existing row keeps whatever policy it already has.
+
+        Returns:
+            True when a new row was created, False when the thread already
+            existed (so a caller can tell the agent its policy was not applied).
         """
         async with self._factory() as db:
             if await db.get(SessionRow, thread_key) is None:
@@ -41,16 +51,17 @@ class MessageStore:
             return False
 
     async def has_sessions(self) -> bool:
-        """Whether any thread has ever existed (false = fresh install)."""
+        """Report whether any thread has ever existed; False means a fresh install."""
         async with self._factory() as db:
             row = await db.scalar(select(SessionRow.thread_key).limit(1))
             return row is not None
 
     async def list_sessions(self) -> list[dict[str, Any]]:
-        """Every thread with its channel, model, message count and last activity.
+        """List every thread with its channel, model, message count and activity.
 
-        Newest activity first — the web cockpit's buffer list. A thread with no
-        messages yet falls back to its own creation time so it still sorts.
+        Returns:
+            One dict per thread, newest activity first; a thread with no
+            messages yet falls back to its creation time so it still sorts.
         """
         async with self._factory() as db:
             rows = await db.execute(
@@ -79,7 +90,14 @@ class MessageStore:
         return sessions
 
     async def channel(self, thread_key: str) -> str | None:
-        """The thread's origin channel — the first device that spoke on it."""
+        """Look up a thread's origin channel, the first device that spoke on it.
+
+        Args:
+            thread_key: The thread's key.
+
+        Returns:
+            The channel, or None if the thread has no session row.
+        """
         async with self._factory() as db:
             row = await db.get(SessionRow, thread_key)
             return row.channel if row else None
@@ -91,10 +109,19 @@ class MessageStore:
 
         No target means the caller's own thread. A named target must already be
         a known session; its own channel is used, so the wake routes to the
-        adapter that owns it. Returns ``None`` if the target names no existing
-        session — the caller turns that into an error rather than silently
-        creating a new (possibly external) recipient.
+        adapter that owns it.
+
+        Args:
+            target: The named wake target, if any.
+            default_channel: The caller's channel, used when there is no target.
+            default_thread: The caller's thread, used when there is no target.
+
+        Returns:
+            The ``(channel, thread)`` pair, or None if the target names no
+            existing session.
         """
+        # None lets the caller report an error rather than silently creating a
+        # new (possibly external) recipient.
         if not target:
             return default_channel, default_thread
         channel = await self.channel(target)
@@ -103,13 +130,25 @@ class MessageStore:
         return channel, target
 
     async def model_override(self, thread_key: str) -> str | None:
-        """The owner's per-thread model override, if any."""
+        """Look up the owner's per-thread model override.
+
+        Args:
+            thread_key: The thread's key.
+
+        Returns:
+            The override, or None if there is none.
+        """
         async with self._factory() as db:
             row = await db.get(SessionRow, thread_key)
             return row.model_override if row else None
 
     async def set_model_override(self, thread_key: str, model: str) -> None:
-        """Persist the owner's per-thread model override."""
+        """Persist the owner's per-thread model override.
+
+        Args:
+            thread_key: The thread's key; a thread with no row is ignored.
+            model: The model to use for the thread.
+        """
         async with self._factory() as db:
             row = await db.get(SessionRow, thread_key)
             if row is not None:
@@ -117,7 +156,14 @@ class MessageStore:
                 await db.commit()
 
     async def stream_policy(self, thread_key: str) -> dict[str, Any] | None:
-        """The thread's persisted stream-policy override, if any."""
+        """Look up a thread's persisted stream-policy override.
+
+        Args:
+            thread_key: The thread's key.
+
+        Returns:
+            The override, or None if there is none.
+        """
         async with self._factory() as db:
             row = await db.get(SessionRow, thread_key)
             return row.stream_policy if row else None
@@ -125,7 +171,12 @@ class MessageStore:
     async def set_stream_policy(
         self, thread_key: str, policy: dict[str, Any] | None
     ) -> None:
-        """Persist (or clear) the thread's stream-policy override."""
+        """Persist or clear a thread's stream-policy override.
+
+        Args:
+            thread_key: The thread's key; a thread with no row is ignored.
+            policy: The override, or None to clear it.
+        """
         async with self._factory() as db:
             row = await db.get(SessionRow, thread_key)
             if row is not None:
@@ -133,14 +184,24 @@ class MessageStore:
                 await db.commit()
 
     async def append(self, thread_key: str, messages: list[dict[str, Any]]) -> None:
-        """Persist new transcript entries for a thread."""
+        """Persist new transcript entries for a thread.
+
+        Args:
+            thread_key: The thread's key.
+            messages: The wire messages to append, in order.
+        """
         async with self._factory() as db:
             for message in messages:
                 db.add(MessageRow(thread_key=thread_key, message=message))
             await db.commit()
 
     async def replace(self, thread_key: str, messages: list[dict[str, Any]]) -> None:
-        """Swap a thread's whole persisted transcript (compaction), one commit."""
+        """Swap a thread's whole persisted transcript in one commit.
+
+        Args:
+            thread_key: The thread's key.
+            messages: The wire messages that become the whole transcript.
+        """
         async with self._factory() as db:
             await db.execute(
                 delete(MessageRow).where(MessageRow.thread_key == thread_key)
@@ -150,11 +211,19 @@ class MessageStore:
             await db.commit()
 
     async def clear(self, thread_key: str) -> None:
-        """Wipe a thread's transcript but keep its session row (``/clear``)."""
+        """Wipe a thread's transcript but keep its session row.
+
+        Args:
+            thread_key: The thread's key.
+        """
         await self.replace(thread_key, [])
 
     async def delete_session(self, thread_key: str) -> None:
-        """Delete a thread's session row and its whole transcript (prune)."""
+        """Delete a thread's session row and its whole transcript.
+
+        Args:
+            thread_key: The thread's key.
+        """
         async with self._factory() as db:
             await db.execute(
                 delete(MessageRow).where(MessageRow.thread_key == thread_key)
@@ -165,7 +234,14 @@ class MessageStore:
             await db.commit()
 
     async def load(self, thread_key: str) -> list[dict[str, Any]]:
-        """Reload a thread's transcript in insertion order (restart resume)."""
+        """Reload a thread's transcript in insertion order.
+
+        Args:
+            thread_key: The thread's key.
+
+        Returns:
+            The wire messages, oldest first.
+        """
         async with self._factory() as db:
             rows = await db.scalars(
                 select(MessageRow)

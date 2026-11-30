@@ -44,6 +44,15 @@ class Watermark:
     """Per-watcher state. Persisted to <state_dir>/<name>.json."""
 
     def __init__(self, name: str, *, max_seen: int = 500) -> None:
+        """Create an empty first-run watermark.
+
+        Args:
+            name: Watcher name, alphanumeric plus ``-`` / ``_``; names the file.
+            max_seen: Most IDs kept; older ones are dropped first.
+
+        Raises:
+            ValueError: If the name has other characters.
+        """
         if not name or not name.replace("-", "").replace("_", "").isalnum():
             raise ValueError(
                 f"watermark name must be alphanumeric + '-'/'_' (got {name!r})"
@@ -55,6 +64,17 @@ class Watermark:
 
     @classmethod
     def load(cls, name: str, *, max_seen: int = 500) -> "Watermark":
+        """Load a watcher's saved state, or start a first run.
+
+        A corrupt state file is treated as a first run, not a crash.
+
+        Args:
+            name: Watcher name.
+            max_seen: Most IDs kept; older ones are dropped first.
+
+        Returns:
+            The watermark.
+        """
         wm = cls(name, max_seen=max_seen)
         if wm._path.exists():
             try:
@@ -68,20 +88,29 @@ class Watermark:
 
     @property
     def is_first_run(self) -> bool:
+        """Whether no earlier run has recorded a baseline."""
         return bool(self._data.get("first_run", True))
 
     @property
     def seen(self) -> List[str]:
+        """The IDs recorded so far, oldest first."""
         return list(self._data.get("seen_ids", []))
 
     def filter_new(
         self, items: Iterable[Dict[str, Any]], *, id_key: str = "id"
     ) -> List[Dict[str, Any]]:
-        """Return items whose id isn't in the stored set.
+        """Pick out the items whose id isn't in the stored set.
 
-        Side effect: updates the in-memory seen set with every id in the
-        batch (so save() persists the full new watermark).  On first run,
-        records every id but returns an empty list (baseline, no replay).
+        Updates the in-memory seen set with every id in the batch, so ``save``
+        persists the full new watermark. On first run it records every id but
+        returns nothing (baseline, no replay).
+
+        Args:
+            items: The fetched batch.
+            id_key: Key holding each item's id; items without one are skipped.
+
+        Returns:
+            The new items, in batch order.
         """
         existing = set(str(x) for x in self._data.get("seen_ids", []))
         was_first_run = self.is_first_run
@@ -108,6 +137,7 @@ class Watermark:
         return new_items
 
     def save(self) -> None:
+        """Write the state atomically (temp file, then rename)."""
         self._path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self._path.with_suffix(".tmp")
         tmp.write_text(
@@ -127,9 +157,18 @@ def format_items_as_markdown(
 ) -> str:
     """Render a list of items as Markdown for cron delivery.
 
-    One heading per item + its URL + optional snippet of body.  Output is
-    empty string when items is empty — cron will then treat stdout as
-    silent and skip delivery (existing behavior).
+    One heading per item, its URL, and an optional snippet of body.
+
+    Args:
+        items: The items to render.
+        title_key: Key holding each item's title.
+        url_key: Key holding each item's URL.
+        body_key: Key holding a body to snippet under each item; None omits it.
+        max_body_chars: Longest body snippet before it is cut with an ellipsis.
+
+    Returns:
+        The Markdown; an empty string when there are no items, which cron treats
+        as silent and skips delivery.
     """
     if not items:
         return ""

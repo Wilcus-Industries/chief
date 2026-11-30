@@ -8,13 +8,21 @@ from chief.provider.router import RouterProvider
 
 
 def build_provider(config: Config) -> Provider:
-    """The LLM provider: a RouterProvider over named backends when any are
-    configured, else the single legacy OpenRouter/default backend.
+    """Build the LLM provider from ``config``.
 
-    Each backend is an ``OpenRouterProvider`` (``kind: openai``, any
-    OpenAI-compatible endpoint) or an ``AnthropicProvider`` (``kind:
-    anthropic``), with its own base_url + key. Fails LOUD at boot (not on the
-    first turn) if an alias names a backend that was never assembled.
+    A ``RouterProvider`` over the named backends when any are configured, else
+    the single legacy OpenRouter/default backend. Each backend is an
+    ``OpenRouterProvider`` (``kind: openai``, any OpenAI-compatible endpoint) or
+    an ``AnthropicProvider`` (``kind: anthropic``), with its own base_url + key.
+
+    Args:
+        config: Daemon config holding the backends, aliases and keys.
+
+    Returns:
+        The provider to run turns on.
+
+    Raises:
+        ValueError: At boot, if an alias names a backend that was never assembled.
     """
     backends = {
         name: _backend(spec, config.temperature)

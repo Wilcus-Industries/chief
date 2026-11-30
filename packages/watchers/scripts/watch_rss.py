@@ -32,10 +32,7 @@ def _strip_ns(tag: str) -> str:
 
 
 def _parse_feed(xml_bytes: bytes):
-    """Return a list of {id, title, url, summary} dicts.
-
-    Handles both RSS 2.0 ``<item>`` and Atom ``<entry>``.
-    """
+    """Parse RSS 2.0 ``<item>`` and Atom ``<entry>`` into id/title/url/summary dicts."""
     try:
         root = ET.fromstring(xml_bytes)
     except ET.ParseError as e:
@@ -76,6 +73,11 @@ def _parse_feed(xml_bytes: bytes):
 
 
 def main() -> int:
+    """Poll a feed and print the new items as Markdown.
+
+    Returns:
+        The process exit code: 0 on success, 2 on a failed fetch.
+    """
     p = argparse.ArgumentParser(description="Watch an RSS/Atom feed.")
     p.add_argument("--name", required=True, help="Watcher name (used for state file)")
     p.add_argument("--url", required=True, help="Feed URL")

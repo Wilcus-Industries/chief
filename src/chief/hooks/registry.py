@@ -33,33 +33,62 @@ class HookRegistry:
     """Central store of every installed package's hook registrations."""
 
     def __init__(self) -> None:
+        """Start with no hooks registered."""
         self._pre_turn: list[tuple[str, PreTurnHook]] = []
         self._session_start: list[tuple[str, SessionStartHook]] = []
         self._post_turn: list[tuple[str, PostTurnHook]] = []
         self._post_tool: list[tuple[str, PostToolHook]] = []
 
     def register_pre_turn(self, package: str, fn: PreTurnHook) -> None:
+        """Register a ``pre_turn`` hook.
+
+        Args:
+            package: Name of the contributing package.
+            fn: The hook callable.
+        """
         self._pre_turn.append((package, fn))
 
     def register_session_start(self, package: str, fn: SessionStartHook) -> None:
+        """Register a ``session_start`` hook.
+
+        Args:
+            package: Name of the contributing package.
+            fn: The hook callable.
+        """
         self._session_start.append((package, fn))
 
     def register_post_turn(self, package: str, fn: PostTurnHook) -> None:
+        """Register a ``post_turn`` hook.
+
+        Args:
+            package: Name of the contributing package.
+            fn: The hook callable.
+        """
         self._post_turn.append((package, fn))
 
     def register_post_tool(self, package: str, fn: PostToolHook) -> None:
+        """Register a ``post_tool`` hook.
+
+        Args:
+            package: Name of the contributing package.
+            fn: The hook callable.
+        """
         self._post_tool.append((package, fn))
 
     def pre_turn(self) -> list[tuple[str, PreTurnHook]]:
+        """Return the ``pre_turn`` hooks as ``(package, hook)``, by package name."""
         return sorted(self._pre_turn, key=lambda entry: entry[0])
 
     def session_start(self) -> list[tuple[str, SessionStartHook]]:
+        """Return the ``session_start`` hooks as ``(package, hook)``, by package."""
         return sorted(self._session_start, key=lambda entry: entry[0])
 
     def post_turn(self) -> list[tuple[str, PostTurnHook]]:
+        """Return the ``post_turn`` hooks as ``(package, hook)``, by package name."""
         return sorted(self._post_turn, key=lambda entry: entry[0])
 
     def post_tool(self) -> list[tuple[str, PostToolHook]]:
+        """Return the ``post_tool`` hooks as ``(package, hook)``, by package name."""
         return sorted(self._post_tool, key=lambda entry: entry[0])
 
 
@@ -72,21 +101,59 @@ class PackageHookRegistrar:
     """
 
     def __init__(self, registry: HookRegistry, package: str) -> None:
+        """Bind the facade to a registry and a package name.
+
+        Args:
+            registry: The central registry to register into.
+            package: Name every registration is tagged with.
+        """
         self._registry = registry
         self._package = package
 
     def pre_turn(self, fn: PreTurnHook) -> PreTurnHook:
+        """Register a ``pre_turn`` hook under this package.
+
+        Args:
+            fn: The hook callable.
+
+        Returns:
+            ``fn`` unchanged, so this works as a decorator.
+        """
         self._registry.register_pre_turn(self._package, fn)
         return fn
 
     def session_start(self, fn: SessionStartHook) -> SessionStartHook:
+        """Register a ``session_start`` hook under this package.
+
+        Args:
+            fn: The hook callable.
+
+        Returns:
+            ``fn`` unchanged, so this works as a decorator.
+        """
         self._registry.register_session_start(self._package, fn)
         return fn
 
     def post_turn(self, fn: PostTurnHook) -> PostTurnHook:
+        """Register a ``post_turn`` hook under this package.
+
+        Args:
+            fn: The hook callable.
+
+        Returns:
+            ``fn`` unchanged, so this works as a decorator.
+        """
         self._registry.register_post_turn(self._package, fn)
         return fn
 
     def post_tool(self, fn: PostToolHook) -> PostToolHook:
+        """Register a ``post_tool`` hook under this package.
+
+        Args:
+            fn: The hook callable.
+
+        Returns:
+            ``fn`` unchanged, so this works as a decorator.
+        """
         self._registry.register_post_tool(self._package, fn)
         return fn

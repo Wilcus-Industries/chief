@@ -42,6 +42,16 @@ class WindowResolver:
         api_key: str,
         client: httpx.AsyncClient | None = None,
     ) -> None:
+        """Set up the three resolution tiers.
+
+        Args:
+            windows: Config overrides, ``model-name -> tokens``.
+            default_window: Fallback for anything unknown.
+            aliases: Model aliases that route to a named non-OpenRouter backend.
+            base_url: OpenRouter API base URL.
+            api_key: OpenRouter API key.
+            client: HTTP client to reuse; one is made per fetch when omitted.
+        """
         self._windows = dict(windows)
         self._default = default_window
         self._aliases = set(aliases)
@@ -52,7 +62,14 @@ class WindowResolver:
         self._lock = asyncio.Lock()
 
     async def resolve(self, model: str) -> int:
-        """Return ``model``'s context window (tokens), falling back to default."""
+        """Return a model's context window, falling back to the default.
+
+        Args:
+            model: Model name to look up.
+
+        Returns:
+            The window in tokens.
+        """
         if model in self._windows:
             return self._windows[model]
         # An alias routes to a named backend (a local proxy), whose window can't

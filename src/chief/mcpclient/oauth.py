@@ -55,6 +55,18 @@ class OAuthBroker:
         clock: Callable[[], float] = time.monotonic,
         flow_ttl: float = FLOW_TTL_SECONDS,
     ) -> None:
+        """Create a broker with no servers registered.
+
+        Args:
+            send: Delivers a login link or notice to a surface.
+            audit: Log that records each login step.
+            notice_to: Surface that gets the "needs a login" notices.
+            redirect_uri: Address the browser ends up on after approving.
+            token_dir: Directory holding each server's token file.
+            notified_path: File remembering which servers' notices were sent.
+            clock: Monotonic time source (injectable for tests).
+            flow_ttl: Seconds a login link stays valid.
+        """
         self._send = send
         self._audit = audit
         self._redirect_uri = redirect_uri
@@ -67,14 +79,25 @@ class OAuthBroker:
     # -- what the supervisor drives -----------------------------------------
 
     def register(self, config: ServerConfig) -> None:
-        """Start tracking an ``auth: oauth`` server (``McpManager.connect`` does)."""
+        """Start tracking an ``auth: oauth`` server.
+
+        Args:
+            config: The server's config.
+        """
         self._servers[config.name] = ServerAuth(config)
 
     def provider_for(
         self, config: ServerConfig, attempt: LoginAttempt | None
     ) -> OAuthClientProvider:
-        """A fresh SDK provider for one connection attempt (``attempt`` is the
-        ``/login`` driving it, or None for a passive boot/reconnect).
+        """Build a fresh SDK provider for one connection attempt.
+
+        Args:
+            config: The server being connected.
+            attempt: The ``/login`` driving it, or None for a passive boot or
+                reconnect.
+
+        Returns:
+            A provider bound to the server's token store and login flow.
         """
         record = self._servers[config.name]
         flow = LoginFlow(record, attempt, self._send, self._clock, self._ttl)
@@ -82,7 +105,14 @@ class OAuthBroker:
         return new_provider(config, storage, flow, self._redirect_uri, self._ttl)
 
     def needs_login(self, server: str) -> bool:
-        """Park ``server`` on a login; True when the owner has not been told."""
+        """Park ``server`` on a login.
+
+        Args:
+            server: Name of the server that hit a login wall.
+
+        Returns:
+            True when the owner has not yet been told.
+        """
         record = self._servers[server]
         if record.state != "needs_auth":  # a failed login is already parked
             self._audit_best_effort("mcp_auth_needed", server, "no_login")
@@ -90,16 +120,31 @@ class OAuthBroker:
         return self._notices.due(server)
 
     async def send_notice(self, server: str) -> None:
-        """Tell the owner ``server`` needs a login (best effort, once per wall)."""
+        """Tell the owner ``server`` needs a login, once per wall, best effort.
+
+        Args:
+            server: Name of the parked server.
+        """
         await self._notices.send(server)
 
     async def next_login(self, server: str) -> LoginAttempt:
-        """Wait until the owner asks to log in to ``server``."""
+        """Wait until the owner asks to log in to ``server``.
+
+        Args:
+            server: Name of the parked server.
+
+        Returns:
+            The ``/login`` attempt that woke it.
+        """
         return await attempts.next_attempt(self._servers[server])
 
     def connected(self, server: str, count: int, attempt: LoginAttempt | None) -> None:
-        """``server`` is up: clear its notice, and end the login(s) that got it
-        here; ``attempt`` is the ``/login`` the connection was made for.
+        """Mark ``server`` up, clear its notice and end the logins that got it here.
+
+        Args:
+            server: Name of the connected server.
+            count: Number of tools it registered.
+            attempt: The ``/login`` the connection was made for, if any.
         """
         record = self._servers[server]
         record.state = "connected"
@@ -109,28 +154,50 @@ class OAuthBroker:
             self._audit_best_effort("mcp_auth_complete", server, "connected")
 
     def disconnected(self, server: str) -> None:
-        """A connected ``server`` dropped for a reason that is not a login wall."""
+        """Note that a connected ``server`` dropped, not for a login wall.
+
+        Args:
+            server: Name of the dropped server.
+        """
         if self._servers[server].state == "connected":
             self._servers[server].state = "connecting"
 
     def force_refresh(self, server: str) -> bool:
-        """Have ``server``'s next connection refresh its stored access token
-        instead of sending it; False when no refresh token is stored.
+        """Make ``server``'s next connection refresh its stored access token.
+
+        Args:
+            server: Name of the server.
+
+        Returns:
+            False when no refresh token is stored.
         """
         return self._storage(self._servers[server]).force_refresh()
 
     def disabled(self, server: str) -> None:
-        """``server`` failed to start and is no longer being retried."""
+        """Mark ``server`` as failed to start and no longer retried.
+
+        Args:
+            server: Name of the server.
+        """
         self._servers[server].state = "disabled"
 
     def login_failed(self, attempt: LoginAttempt, exc: BaseException) -> None:
-        """End ``attempt`` with the reason; the server stays parked."""
+        """End ``attempt`` with the reason; the server stays parked.
+
+        Args:
+            attempt: The ``/login`` that failed.
+            exc: Why it failed.
+        """
         record = self._servers[attempt.server]
         reason = attempts.failed(record, attempt, exc)
         self._audit_best_effort("mcp_auth_fail", attempt.server, reason)
 
     async def logged_out(self, server: str) -> None:
-        """Wait for ``logout`` to ask the live connection to end."""
+        """Wait for ``logout`` to ask the live connection to end.
+
+        Args:
+            server: Name of the connected server.
+        """
         record = self._servers[server]
         await record.dropped.wait()
         record.dropped.clear()
@@ -138,16 +205,31 @@ class OAuthBroker:
     # -- what the owner drives ----------------------------------------------
 
     def state(self, server: str) -> AuthState:
-        """``server``'s login state; ``disabled`` for one this broker does not run."""
+        """Return ``server``'s login state.
+
+        Args:
+            server: Name of the server.
+
+        Returns:
+            Its state, or ``disabled`` for one this broker does not run.
+        """
         record = self._servers.get(server)
         return record.state if record else "disabled"
 
     def needs_auth(self) -> list[str]:
-        """The servers waiting on a login, sorted."""
+        """Return the names of servers waiting on a login, sorted."""
         return sorted(n for n, r in self._servers.items() if r.state == "needs_auth")
 
     async def start_login(self, server: str, surface: Surface) -> str:
-        """Send ``surface`` a login link for ``server``; replaces any open one."""
+        """Send ``surface`` a login link for ``server``, replacing any open one.
+
+        Args:
+            server: Name of the server to log in to.
+            surface: Where the link is sent.
+
+        Returns:
+            Text for the asker: what was sent, or an error.
+        """
         record = self._servers.get(server)
         if record is None:
             return _unknown(server)
@@ -158,13 +240,28 @@ class OAuthBroker:
     async def complete_login(
         self, callback_url: str, server: str | None = None
     ) -> LoginResult:
-        """Finish a login from the address the owner's browser ended up on."""
+        """Finish a login from the address the owner's browser ended up on.
+
+        Args:
+            callback_url: The address the browser ended up on.
+            server: Server the owner named, or None to match by the address.
+
+        Returns:
+            Whether the login succeeded, and a message for the owner.
+        """
         records = self._servers.values()
         clock, ttl = self._clock, self._ttl
         return await login.complete(records, callback_url, server, clock, ttl)
 
     async def logout(self, server: str) -> str:
-        """Forget ``server``'s login; the owner is not told it needs one again."""
+        """Forget ``server``'s login without telling the owner it needs one again.
+
+        Args:
+            server: Name of the server to log out of.
+
+        Returns:
+            Text for the asker: the outcome, or an error.
+        """
         record = self._servers.get(server)
         if record is None:
             return _unknown(server)
@@ -175,18 +272,16 @@ class OAuthBroker:
         return result.message
 
     def _audit_best_effort(self, kind: str, server: str, reason: str) -> None:
-        """The supervisor audits mid-failure and mid-connect, where a log that
-        cannot be written must cost the line, not the supervisor.
-        """
+        """Write an audit record, logging instead of raising on OSError."""
+        # The supervisor audits mid-failure and mid-connect, where a log that
+        # cannot be written must cost the line, not the supervisor.
         try:
             self._audit.record(kind, server=server, reason=reason)
         except OSError:
             logger.warning("could not audit %s for %s", kind, server, exc_info=True)
 
     def _storage(self, record: ServerAuth) -> FileTokenStorage:
-        """A token store that stops writing once a logout bumps the generation
-        it was built in.
-        """
+        """Build a token store that stops writing after a logout."""
         config, generation = record.config, record.generation
         assert config.url is not None
         return FileTokenStorage(

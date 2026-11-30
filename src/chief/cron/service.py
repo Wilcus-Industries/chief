@@ -36,6 +36,15 @@ class CronService:
         poll_seconds: float = DEFAULT_POLL_SECONDS,
         run_command: RunCommand | None = None,
     ) -> None:
+        """Set up the service; nothing runs until :meth:`start`.
+
+        Args:
+            factory: Database session factory.
+            wake: Runs the woken session's turn.
+            quiet: Quiet hours that defer prompt schedules; None for none.
+            poll_seconds: Longest the loop sleeps before re-reading schedules.
+            run_command: Runs a command schedule; without it none can fire.
+        """
         self._factory = factory
         self.store = MessageStore(factory)  # the tool resolves wake targets here
         self._wake = wake
@@ -48,9 +57,11 @@ class CronService:
         self._anchor: dict[int, datetime] = {}
 
     def start(self) -> None:
+        """Start the schedule loop."""
         self._task = asyncio.create_task(self._loop())
 
     async def stop(self) -> None:
+        """Cancel the schedule loop and wait for it to end."""
         if self._task is not None:
             self._task.cancel()
             try:
@@ -68,6 +79,22 @@ class CronService:
         prompt: str = "",
         command: str | None = None,
     ) -> int:
+        """Persist a new schedule.
+
+        Args:
+            description: What the schedule is for.
+            spec: A 5-field cron spec or ``@every <seconds>``.
+            wake_channel: Channel of the session a prompt schedule wakes.
+            wake_thread: Thread of the session a prompt schedule wakes.
+            prompt: What to do each time it fires.
+            command: Shell command to run instead of waking a session.
+
+        Returns:
+            The new schedule's id.
+
+        Raises:
+            ValueError: If ``spec`` cannot be scheduled.
+        """
         validate_spec(spec)
         async with self._factory() as db:
             row = ScheduleRow(
@@ -89,9 +116,20 @@ class CronService:
         default_channel: str,
         default_thread: str,
     ) -> tuple[str, str]:
-        """Re-point a schedule's wake. Returns (status, wake_thread), status
-        ``ok`` | ``missing`` | ``command`` | ``unknown-target``. Resolve runs
-        only after the checks, so a rejected retarget writes nothing.
+        """Re-point a prompt schedule's wake.
+
+        The target is resolved only after the other checks, so a rejected
+        retarget writes nothing.
+
+        Args:
+            schedule_id: The schedule to re-point.
+            target: Thread key of the session to wake; None for the default.
+            default_channel: Channel used when ``target`` is None.
+            default_thread: Thread used when ``target`` is None.
+
+        Returns:
+            The status, ``"ok"``, ``"missing"``, ``"command"`` or
+            ``"unknown-target"``, and the new wake thread (empty unless ``"ok"``).
         """
         async with self._factory() as db:
             row = await db.get(ScheduleRow, schedule_id)
@@ -109,6 +147,11 @@ class CronService:
             return "ok", resolved[1]
 
     async def list_enabled(self) -> list[ScheduleRow]:
+        """List the enabled schedules in id order.
+
+        Returns:
+            The schedule rows.
+        """
         async with self._factory() as db:
             rows = await db.scalars(
                 select(ScheduleRow).where(ScheduleRow.enabled).order_by(ScheduleRow.id)
@@ -116,6 +159,14 @@ class CronService:
             return list(rows)
 
     async def delete(self, schedule_id: int) -> bool:
+        """Delete a schedule.
+
+        Args:
+            schedule_id: The schedule to delete.
+
+        Returns:
+            True if it existed.
+        """
         async with self._factory() as db:
             row = await db.get(ScheduleRow, schedule_id)
             if row is None:
@@ -185,11 +236,9 @@ class CronService:
         )
 
     async def _run_scheduled_command(self, schedule_id: int, command: str) -> None:
-        """Run a command row on its own shell thread, ``cron:<id>``.
-
-        The dedicated thread keeps scheduled work from mutating a
-        conversation's persistent shell (cwd, environment).
-        """
+        """Run a command row on its own shell thread, ``cron:<id>``."""
+        # The dedicated thread keeps scheduled work from mutating a
+        # conversation's persistent shell (cwd, environment).
         if self._run_command is None:
             logger.error(
                 "schedule %s has a command but no shell runner is wired", schedule_id

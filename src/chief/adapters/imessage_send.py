@@ -22,7 +22,15 @@ _OUT_OF_BAND_SENDERS = ("imsg", "osascript")
 def owner_send_guard(
     owner_handles: tuple[str, ...],
 ) -> Callable[[str], str | None]:
-    """A shell-tool guard refusing out-of-band sends to an owner handle."""
+    """Build a shell-tool guard refusing out-of-band sends to an owner handle.
+
+    Args:
+        owner_handles: The owner's handles; blank entries are ignored.
+
+    Returns:
+        A guard taking a shell command and returning an error message when it
+        sends to an owner handle out of band, else None.
+    """
     # Lowercased for matching: Apple-ID email handles are case-insensitive,
     # so `Owner@iCloud.com` must block `imsg send --to owner@icloud.com`.
     handles = tuple(h.strip().lstrip("+").lower() for h in owner_handles if h.strip())
@@ -66,7 +74,18 @@ SEND_TEXT_SCRIPT = (
 
 
 async def run_jxa_subprocess(script: str, argv: tuple[str, ...]) -> str:
-    """Run a JXA script via ``osascript``; script and argv never spliced."""
+    """Run a JXA script via ``osascript``; script and argv are never spliced.
+
+    Args:
+        script: The JXA source.
+        argv: Arguments passed to the script's ``run``.
+
+    Returns:
+        The script's stripped stdout.
+
+    Raises:
+        RuntimeError: If ``osascript`` exits non-zero.
+    """
     proc = await asyncio.create_subprocess_exec(
         "osascript",
         "-l",

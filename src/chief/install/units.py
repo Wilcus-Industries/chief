@@ -17,6 +17,14 @@ Runner = Callable[[Sequence[str]], "subprocess.CompletedProcess[str]"]
 
 
 def default_runner(argv: Sequence[str]) -> "subprocess.CompletedProcess[str]":
+    """Run one command, capturing output without raising on failure.
+
+    Args:
+        argv: The command and its arguments.
+
+    Returns:
+        The finished process; a missing binary yields exit code 127.
+    """
     try:
         return subprocess.run(list(argv), capture_output=True, text=True, check=False)
     except FileNotFoundError:
@@ -26,7 +34,14 @@ def default_runner(argv: Sequence[str]) -> "subprocess.CompletedProcess[str]":
 
 
 def default_path_env(launcher: Path) -> str:
-    """A PATH that reaches the launcher, uv, and Homebrew from a service."""
+    """Build a PATH that reaches the launcher, uv and Homebrew from a service.
+
+    Args:
+        launcher: The launcher script; its directory comes first.
+
+    Returns:
+        The de-duplicated, colon-joined PATH.
+    """
     candidates = [
         str(launcher.parent),
         str(Path.home() / ".local" / "bin"),
@@ -43,6 +58,16 @@ def default_path_env(launcher: Path) -> str:
 
 
 def systemd_unit(*, launcher: Path, repo_dir: Path, path_env: str) -> str:
+    """Render the systemd unit that runs the daemon.
+
+    Args:
+        launcher: The launcher script the unit executes.
+        repo_dir: Working directory for the daemon.
+        path_env: The ``PATH`` the service runs with.
+
+    Returns:
+        The unit file text.
+    """
     return (
         "[Unit]\n"
         "Description=chief — personal AI agent (host-native daemon)\n"
@@ -67,6 +92,16 @@ LAUNCHD_SHELL = "/bin/bash"
 
 
 def launchd_plist(*, launcher: Path, repo_dir: Path, path_env: str) -> str:
+    """Render the launchd plist that runs the daemon.
+
+    Args:
+        launcher: The launcher script the job executes.
+        repo_dir: Working directory for the daemon, and home of its log.
+        path_env: The ``PATH`` the service runs with.
+
+    Returns:
+        The plist XML text.
+    """
     payload = {
         "Label": LAUNCHD_LABEL,
         "ProgramArguments": [LAUNCHD_SHELL, str(launcher), "run"],

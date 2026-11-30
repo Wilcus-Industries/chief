@@ -21,9 +21,18 @@ class UnknownModelError(ValueError):
 def validate_model_name(
     model: str, *, aliases: frozenset[str], default_model: str
 ) -> str:
-    """Return ``model`` unchanged, or raise :class:`UnknownModelError`.
+    """Check that ``model`` could route to a backend.
 
-    ``aliases`` are the configured ``provider_aliases`` keys.
+    Args:
+        model: The name the owner typed.
+        aliases: The configured ``provider_aliases`` keys.
+        default_model: The default backend's model id.
+
+    Returns:
+        The name, stripped of surrounding whitespace.
+
+    Raises:
+        UnknownModelError: If the name is empty or matches nothing.
     """
     name = model.strip()
     if not name:

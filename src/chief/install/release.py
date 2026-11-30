@@ -33,7 +33,18 @@ def cut_release(
     publish: Publish | None = None,
     say: Callable[[str], None] = print,
 ) -> int:
-    """Bump, tag, push, and publish. Returns the process exit code."""
+    """Bump the version, tag, push and publish a release.
+
+    Args:
+        repo_dir: The upstream checkout to release from.
+        part: Which version part to bump: ``major``, ``minor`` or ``patch``.
+        checks: Done-check commands that must all pass before tagging.
+        publish: Publishes the GitHub Release; defaults to ``gh``.
+        say: Sink for progress and error lines.
+
+    Returns:
+        The process exit code: ``0`` released, ``1`` refused or failed.
+    """
     try:
         current = releases.read_project_version(repo_dir / "pyproject.toml")
         next_version = current.bump(part)
@@ -91,9 +102,7 @@ def _publish(
 
 
 def _notes(repo_dir: Path, *, since: releases.Release | None) -> str:
-    """Subject lines since the previous release — what the release command
-    can generate on its own, no more.
-    """
+    """List commit subjects since the previous release."""
     span = f"{since.tag}..HEAD" if since is not None else "HEAD"
     log = _git(repo_dir, "log", "--no-merges", "--format=- %s", span)
     return log.strip() or "No changes recorded."

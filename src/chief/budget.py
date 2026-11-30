@@ -15,6 +15,8 @@ from chief.persistence.models import SpendRow
 
 
 class BudgetState(Enum):
+    """Where spend stands against the cap."""
+
     OK = "ok"
     WARN = "warn"
     EXHAUSTED = "exhausted"
@@ -22,6 +24,8 @@ class BudgetState(Enum):
 
 @dataclass(frozen=True)
 class BudgetStatus:
+    """A snapshot of this cycle's spend against the cap."""
+
     state: BudgetState
     spent: float
     cap: float
@@ -38,12 +42,23 @@ class Budget:
     def __init__(
         self, factory: SessionFactory, cap_usd: float, warn_ratio: float = 0.8
     ) -> None:
+        """Create a budget over persisted spend.
+
+        Args:
+            factory: Opens database sessions for the spend table.
+            cap_usd: Monthly cap in dollars; 0 means unlimited.
+            warn_ratio: Fraction of the cap at which the state turns WARN.
+        """
         self._factory = factory
         self._cap = cap_usd
         self._warn_ratio = warn_ratio
 
     async def status(self) -> BudgetStatus:
-        """Where this cycle's spend stands against the cap."""
+        """Report where this cycle's spend stands against the cap.
+
+        Returns:
+            The state with the spend so far and the cap.
+        """
         spent = await self._spent_since(_cycle_start())
         if self._cap <= 0:
             return BudgetStatus(BudgetState.OK, spent, self._cap)
@@ -54,7 +69,12 @@ class Budget:
         return BudgetStatus(BudgetState.OK, spent, self._cap)
 
     async def record(self, thread_key: str, cost: float) -> None:
-        """Persist one turn's dollar cost."""
+        """Persist one turn's dollar cost; a non-positive cost is ignored.
+
+        Args:
+            thread_key: Thread the turn ran on.
+            cost: Dollars the turn cost.
+        """
         if cost <= 0:
             return
         async with self._factory() as db:

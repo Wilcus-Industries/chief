@@ -28,12 +28,21 @@ DeliverToSession = Callable[[str, str, str], None]
 
 
 def new_run_id(parent_key: str) -> str:
-    """A subagent address, ``sub:<parent>:<6 hex>``."""
+    """Make a subagent address, ``sub:<parent>:<6 hex>``.
+
+    Args:
+        parent_key: Thread key of the parent.
+    """
     return f"sub:{parent_key}:{secrets.token_hex(3)}"
 
 
 def interrupt_text(run_id: str, question: str) -> str:
-    """What a ``wait=true`` spawn returns when its subagent asks something."""
+    """Build what a ``wait=true`` spawn returns when its subagent asks something.
+
+    Args:
+        run_id: Address of the asking subagent.
+        question: The subagent's question.
+    """
     return (
         f"subagent {run_id} asks: {question} — still running, reply with "
         f"send_msg(to={run_id})"
@@ -51,6 +60,16 @@ class SubagentPool:
         audit: AuditLog,
         idle_timeout: float,
     ) -> None:
+        """Create an empty pool.
+
+        Args:
+            deps: Dependencies shared by every run.
+            tools_factory: Builds a run's gated tool dispatcher.
+            deliver: Injects into a parent session or wakes it.
+            audit: Audit log for cancellations.
+            idle_timeout: Seconds a run may sit idle before it is killed; may
+                be retuned later.
+        """
         self._deps = deps
         self._tools_factory = tools_factory
         self._deliver = deliver
@@ -67,8 +86,18 @@ class SubagentPool:
         task: str,
         wait: bool = False,
     ) -> str:
-        """Start a run. Returns at once, unless ``wait`` — then with the result,
-        or early with the run's first question (after which it carries on async).
+        """Start a subagent run.
+
+        Args:
+            parent_key: Thread key of the parent.
+            parent_channel: Channel of the parent thread.
+            agent: Definition of the subagent to run.
+            task: The task handed to it.
+            wait: Block for the outcome instead of returning at once.
+
+        Returns:
+            A spawn notice at once or, with ``wait``, the run's result, or
+            early its first question (after which it carries on async).
         """
         run = SubagentRun(
             id=new_run_id(parent_key),
@@ -100,19 +129,33 @@ class SubagentPool:
         return await waiter
 
     def get(self, run_id: str) -> SubagentRun | None:
+        """Return the live run with this id, or None."""
         return self._runs.get(run_id)
 
     def live(self, parent: str | None = None) -> list[SubagentRun]:
-        """Live runs, oldest first; only ``parent``'s children when given."""
+        """List live runs, oldest first.
+
+        Args:
+            parent: Thread key; only its children are listed when given.
+        """
         return [r for r in self._runs.values() if parent in (None, r.parent_key)]
 
     def describe(self, parent: str | None = None) -> str:
-        """The ``/tasks`` / ``action=list`` listing of :meth:`live`."""
+        """Render the ``/tasks`` / ``action=list`` listing of :meth:`live`.
+
+        Args:
+            parent: Thread key; only its children are listed when given.
+        """
         return describe_all(self.live(parent))
 
     def deliver(self, run_id: str, text: str) -> None:
-        """A message for a run: drained at its next tool step, or wakes it idle.
-        It is stamped now, as it arrives, whichever of the two picks it up.
+        """Hand a message to a run, stamped now as it arrives.
+
+        The run drains it at its next tool step, or wakes if idle.
+
+        Args:
+            run_id: Address of the run; an unknown id is ignored.
+            text: The message text.
         """
         run = self._runs.get(run_id)
         if run is not None:
@@ -122,7 +165,13 @@ class SubagentPool:
     def report_to_parent(
         self, run_id: str, message: PeerMessage, warning: str | None
     ) -> None:
-        """A run's own ``send_msg`` (a question) on its way to the parent."""
+        """Pass a run's own ``send_msg`` (a question) on to its parent.
+
+        Args:
+            run_id: Address of the sending run; an unknown id is ignored.
+            message: The message to forward.
+            warning: Warning to render with it, if any.
+        """
         run = self._runs.get(run_id)
         if run is None:
             return
@@ -133,8 +182,16 @@ class SubagentPool:
         self._deliver(run.parent_key, run.parent_channel, rendered)
 
     async def cancel(self, run_id: str, by: str) -> bool:
-        """Cancel a run and wait for it to wind down; the parent is told
-        ``cancelled by <by>``. False when no such run is live.
+        """Cancel a run and wait for it to wind down.
+
+        The parent is told ``cancelled by <by>``.
+
+        Args:
+            run_id: Address of the run.
+            by: Who cancelled it.
+
+        Returns:
+            False when no such run is live, else True.
         """
         job = self._tasks.get(run_id)
         run = self._runs.get(run_id)
@@ -146,7 +203,11 @@ class SubagentPool:
         return True
 
     def cancel_children(self, parent_key: str) -> None:
-        """Silently cancel a wiped parent's runs (orphans have no one to tell)."""
+        """Silently cancel a wiped parent's runs (orphans have no one to tell).
+
+        Args:
+            parent_key: Thread key of the wiped parent.
+        """
         for run in self.live(parent_key):
             self._audit.record(
                 "subagent_cancelled",
@@ -157,7 +218,7 @@ class SubagentPool:
             self._tasks[run.id].cancel()
 
     def snapshot_for_restart(self) -> list[dict[str, Any]]:
-        """One notice per live run, for each parent to hear after the reboot."""
+        """Build one notice per live run, for each parent to hear after a reboot."""
         return [
             {
                 "parent_key": run.parent_key,
@@ -189,9 +250,8 @@ class SubagentPool:
 
     @staticmethod
     def _interrupt(run: SubagentRun, text: str) -> bool:
-        """Hand ``text`` to a parent blocked in ``wait=true``, if there is one;
-        that unblocks it for good — later messages arrive as messages.
-        """
+        """Hand ``text`` to a parent blocked in ``wait=true``, if there is one."""
+        # That unblocks it for good; later messages arrive as ordinary messages.
         waiter, run.waiter = run.waiter, None
         if waiter is None or waiter.done():
             return False

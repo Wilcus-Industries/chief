@@ -58,18 +58,22 @@ async def run_post_tool(
     timeout: float,
     logger: logging.Logger,
 ) -> str:
-    """The text that actually reaches the model for this tool result.
+    """Screen a tool result through the post_tool hooks.
 
     Hooks run in the registry's (package-name-sorted) order under ``timeout``.
     A raise, a timeout, or any non-verdict return value leaves the result
     untouched. The first :class:`Veto` returns immediately.
 
-    The payload is a tool result — attacker-influenced by definition — so it
-    carries the same anti-forgery invariant as a contribution: its
-    ``<hook``/``</hook`` sequences are neutralized before it is joined below
-    the annotation blocks. Without that, a fetched page could ship its own
-    ``<hook source="screener">`` and impersonate the very screener that is
-    meant to flag it. Every other byte passes through verbatim.
+    Args:
+        entries: The ``(package, hook)`` pairs to run.
+        call: The tool call that produced ``result``.
+        result: The tool's output.
+        timeout: Seconds each hook may take.
+        logger: Where failed hooks are logged.
+
+    Returns:
+        The text that reaches the model: annotation blocks above the result,
+        or just the veto block.
     """
     notes: list[tuple[str, str]] = []
     for name, fn in entries:
@@ -83,14 +87,25 @@ async def run_post_tool(
         if isinstance(verdict, Annotate):
             notes.append((name, verdict.note))
     blocks = [render_block(name, note).lstrip() for name, note in notes]
+    # The payload is attacker-influenced, so its <hook delimiters are neutralized
+    # before joining; otherwise a fetched page could forge <hook source="screener">
+    # and impersonate the very screener meant to flag it. Other bytes pass through.
     return "\n\n".join([*blocks, neutralize_hook_tags(result)])
 
 
 def tool_screener(
     hooks: "HookRegistry | None", timeout: float, logger: logging.Logger
 ) -> PostTool | None:
-    """The ``post_tool`` callable :func:`chief.agent.loop.run_turn` takes, or
-    ``None`` when nothing is registered (the loop then skips the seam).
+    """Build the ``post_tool`` callable :func:`chief.agent.loop.run_turn` takes.
+
+    Args:
+        hooks: Registry to read post_tool hooks from, or None.
+        timeout: Seconds each hook may take.
+        logger: Where failed hooks are logged.
+
+    Returns:
+        The screening callable, or None when there is no registry (the loop
+        then skips the seam).
     """
     if hooks is None:
         return None

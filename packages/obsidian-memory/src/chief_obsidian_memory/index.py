@@ -21,8 +21,10 @@ from chief_obsidian_memory.storelock import StoreLock
 
 
 class SearchHit(NamedTuple):
-    """One search result: the note it came from, its heading, the chunk text,
-    and a cosine similarity in ``[0, 1]`` (higher is closer).
+    """One search result.
+
+    The note it came from, its heading, the chunk text, and a cosine similarity
+    in ``[0, 1]`` (higher is closer).
     """
 
     note_path: str
@@ -46,12 +48,20 @@ class VaultIndex:
         model: Any | None = None,
         now: Callable[[], float] | None = None,
     ) -> None:
+        """Create an index handle; nothing is opened until first use.
+
+        Args:
+            vault: The vault root.
+            index_home: Directory holding the chroma store, outside the vault.
+            settings: Embedding model, scope and refresh policy.
+            model: A loaded model to use, else one is loaded and cached lazily.
+            now: Clock behind the refresh throttle; tests inject one so they
+                need not sleep.
+        """
         self._vault = Path(vault)
         self._index_home = Path(index_home)
         self._settings = settings
         self._model = model
-        # Clock behind the refresh throttle; injectable so tests drive it
-        # without sleeping.
         self._now = now or time.time
         self._client: Any | None = None
         self._collection: Any | None = None
@@ -61,11 +71,17 @@ class VaultIndex:
         self._lock = StoreLock(self._index_home)
 
     def build(self) -> int:
-        """(Re)build the whole index from the vault; returns the chunk count.
+        """(Re)build the whole index from the vault.
 
         The collection is dropped and recreated so removed notes and headings
-        don't linger. Raises ``FileNotFoundError`` if the vault path is missing,
-        so a misconfigured vault fails loudly instead of yielding empty recall.
+        don't linger.
+
+        Returns:
+            The number of chunks indexed.
+
+        Raises:
+            FileNotFoundError: If the vault path is missing, so a misconfigured
+                vault fails loudly instead of yielding empty recall.
         """
         if not self._vault.is_dir():
             raise FileNotFoundError(f"vault path does not exist: {self._vault}")
@@ -77,14 +93,24 @@ class VaultIndex:
             return count
 
     def search(self, query: str, k: int) -> list[SearchHit]:
-        """Return the ``k`` chunks most similar to ``query``, closest first.
+        """Find the chunks most similar to a query.
 
         Self-heals a missing/emptied index by building it, then runs the cheap
         mtime-gated sweep (:meth:`refresh`) so new, edited, and deleted notes are
-        reconciled before the query — recall never needs a manual reindex, and
+        reconciled before the query: recall never needs a manual reindex, and
         never serves stale or empty results silently. The sweep is skippable via
-        ``auto_refresh`` and rate-limited by ``refresh_min_interval_s``. A
-        missing vault surfaces loudly from :meth:`build`.
+        ``auto_refresh`` and rate-limited by ``refresh_min_interval_s``.
+
+        Args:
+            query: The text to search for.
+            k: Maximum number of chunks to return.
+
+        Returns:
+            The hits, closest first.
+
+        Raises:
+            FileNotFoundError: If the vault is missing and the index must be
+                built.
         """
         with self._lock:
             self._ensure()
@@ -95,20 +121,22 @@ class VaultIndex:
             return self._query(query, k)
 
     def refresh(self) -> int:
-        """Re-embed only the notes whose mtime advanced and bytes changed, index
-        new notes, and drop deleted ones; returns how many notes were touched.
-        The manual counterpart to the in-search sweep — always runs, ignoring
-        ``auto_refresh``/throttle. Cheap: an untouched note costs one ``stat``.
+        """Reconcile the index with the vault.
+
+        Re-embeds only the notes whose mtime advanced and bytes changed, indexes
+        new notes, and drops deleted ones. The manual counterpart to the
+        in-search sweep: it always runs, ignoring ``auto_refresh`` and the
+        throttle. Cheap, since an untouched note costs one ``stat``.
+
+        Returns:
+            How many notes were touched.
         """
         with self._lock:
             return self._sweep_now()
 
     def _maybe_sweep(self) -> None:
-        """Run the sweep on the search read-path, honoring the config policy:
-        ``auto_refresh`` off skips it; a positive ``refresh_min_interval_s``
-        skips it when the last sweep is within the window. Assumes the store
-        lock is held (search holds it).
-        """
+        """Sweep on the search read-path unless config or the throttle skips it."""
+        # Assumes the store lock is held (search holds it).
         if not self._settings.auto_refresh or self._throttled():
             return
         self._sweep_now()
@@ -118,7 +146,7 @@ class VaultIndex:
         self._stamp_path().write_text(repr(self._now()))
 
     def _sweep_now(self) -> int:
-        """The mtime-gated reconcile itself; assumes the store lock is held."""
+        """Run the mtime-gated reconcile; the store lock must be held."""
         collection = self._ensure()
         to_reindex, to_delete = heal.sweep_plan(
             self._vault, self._settings, heal.indexed_meta(collection)
@@ -162,9 +190,7 @@ class VaultIndex:
         ]
 
     def _ensure(self) -> Any:
-        """Open the collection, building the whole index if it is empty or was
-        dropped/corrupted — the self-heal path.
-        """
+        """Open the collection, building the index if it is empty (self-heal)."""
         collection = self._open()
         if collection.count() == 0:
             self.build()

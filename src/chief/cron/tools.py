@@ -74,17 +74,20 @@ def _row_line(row: ScheduleRow) -> str:
 def register_cron_tools(
     registry: ToolRegistry, service: CronService, ask: AskApproval | None = None
 ) -> None:
-    """Expose the schedule tool (create/list/delete) backed by the service.
+    """Register the schedule tool (create/list/delete/retarget).
 
-    ``ask`` is the approval-card path; without it, command schedules cannot be
-    created at all.
+    Args:
+        registry: The tool registry to add it to.
+        service: The cron service the tool acts through.
+        ask: The approval-card path; without it, command schedules cannot be
+            created at all.
     """
 
     async def _approve_command(context: ToolContext, spec: str, command: str) -> bool:
-        """Ask the owner before a command schedule exists — a command runs with
-        nobody present, so creation is the only control point; no asker wired
-        means refuse, rather than let a missing control read as permission.
-        """
+        """Ask the owner to approve a command schedule."""
+        # A command runs with nobody present, so creation is the only control
+        # point; no asker wired means refuse, rather than let a missing control
+        # read as permission.
         if ask is None:
             return False
         # json.dumps escapes newlines, so neither field can draw its own

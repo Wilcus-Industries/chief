@@ -30,6 +30,14 @@ def _nest(dotted: str, value: Any) -> dict[str, Any]:
 
 
 def main(argv: list[str]) -> None:
+    """Merge each ``dotted.key=value`` argument into config.yaml.
+
+    Args:
+        argv: Settings whose value parses as YAML.
+
+    Raises:
+        SystemExit: If an argument has no ``=``.
+    """
     for arg in argv:
         if "=" not in arg:
             raise SystemExit(f"bad setting (need dotted.key=value): {arg}")

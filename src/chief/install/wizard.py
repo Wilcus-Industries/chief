@@ -25,7 +25,14 @@ __all__ = ["MIN_PASSWORD_LENGTH", "WizardIO", "WizardResult", "run_wizard"]
 
 
 def validate_openrouter_key(key: str) -> str | None:
-    """One real key-status call against OpenRouter."""
+    """Check a key with one real key-status call against OpenRouter.
+
+    Args:
+        key: The OpenRouter API key.
+
+    Returns:
+        An error message, or ``None`` when the key works.
+    """
     try:
         response = httpx.get(
             KEY_STATUS_URL, headers={"Authorization": f"Bearer {key}"}, timeout=10
@@ -37,7 +44,15 @@ def validate_openrouter_key(key: str) -> str | None:
 
 @dataclass(frozen=True)
 class WizardResult:
-    """What each step did: ``set`` / ``kept`` / ``skipped``."""
+    """What each step did: ``set`` / ``kept`` / ``skipped``.
+
+    Attributes:
+        password: Outcome of the owner-password step.
+        model_auth: Outcome of the OpenRouter-key step.
+        screen: Outcome of the TypeSafe-key step.
+        budget: Outcome of the budget-cap step.
+        auto_update: Outcome of the update-schedule step.
+    """
 
     password: str
     model_auth: str
@@ -55,9 +70,22 @@ def run_wizard(
     env: Mapping[str, str],
     validate: KeyValidator = validate_openrouter_key,
 ) -> WizardResult:
-    """Run the five steps; headless installs drive them via env vars
-    (CHIEF_OWNER_PASSWORD, CHIEF_OPENROUTER_KEY, CHIEF_TYPESAFE_KEY,
-    CHIEF_BUDGET_CAP, CHIEF_UPDATE_SCHEDULE).
+    """Run the five wizard steps in order.
+
+    Headless installs drive them via ``CHIEF_OWNER_PASSWORD``,
+    ``CHIEF_OPENROUTER_KEY``, ``CHIEF_TYPESAFE_KEY``, ``CHIEF_BUDGET_CAP`` and
+    ``CHIEF_UPDATE_SCHEDULE``.
+
+    Args:
+        secrets_dir: Directory holding secrets.
+        config_path: The config file to edit in place.
+        io: The wizard's terminal surface.
+        interactive: Whether a human can be prompted.
+        env: Environment carrying the headless variables.
+        validate: Checks an OpenRouter key.
+
+    Returns:
+        What each step did.
     """
     return WizardResult(
         password=wizard_steps.password_step(

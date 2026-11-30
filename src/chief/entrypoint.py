@@ -25,11 +25,13 @@ logger = logging.getLogger(__name__)
 async def report_restart(app: "App", repo_root: Path) -> None:
     """Tell the thread that asked for the restart that chief is back.
 
-    Runs once the adapters are serving, so the owner does not have to poke
-    the thread to find out whether the daemon returned. A thread whose surface
-    reaches a non-owner never gets it (PRD #308: nothing auto-sends there);
-    the owner's primary surface does, naming the thread. Best effort: a
-    missing channel or a dead adapter must not take the fresh boot down.
+    A thread whose surface reaches a non-owner never gets the notice; the
+    owner's primary surface does instead, naming the thread. Best effort: a
+    send failure is logged, never raised.
+
+    Args:
+        app: The running daemon, whose adapters carry the notice.
+        repo_root: Repo root where the restart notice was left.
     """
     from chief.owner import primary_target  # inside the boot seatbelt
     from chief.policy import owner_audience
@@ -39,6 +41,7 @@ async def report_restart(app: "App", repo_root: Path) -> None:
         return
     channel, thread, text = notice.channel, notice.thread_key, notice.text()
     handles = app.config.imessage_owner_handles
+    # PRD #308: nothing auto-sends to a non-owner surface.
     if not owner_audience(channel, thread, owner_handles=handles):
         channel, thread = primary_target(app.config)
         text = f"{text} [asked in thread {notice.thread_key}]"
@@ -49,11 +52,14 @@ async def report_restart(app: "App", repo_root: Path) -> None:
 
 
 async def deliver_subagent_notices(app: "App", data_dir: Path) -> None:
-    """Tell each parent whose subagent died with the old process (PRD #308).
+    """Tell each parent whose subagent died with the old process.
 
-    Each notice reaches the parent like any peer message — injected or waking
-    it — so the parent decides whether to respawn. Never raises: a bad notice
-    file must not take the fresh boot down.
+    Each notice reaches the parent like any peer message, injected or waking
+    it, so the parent decides whether to respawn.
+
+    Args:
+        app: The running daemon, whose peer router delivers the notices.
+        data_dir: Directory the dead subagents' notices were left in.
     """
     if app.peers is None:
         return
@@ -64,17 +70,17 @@ async def deliver_subagent_notices(app: "App", data_dir: Path) -> None:
 
 
 def record_config(config_path: Path, data_dir: Path) -> None:
-    """Keep a copy of the config this boot came up on (best effort).
+    """Keep a copy of the config this boot came up on; failures are logged only.
 
-    Called only once the boot is proven, so the history holds configs that
-    actually came up — the previous entry is what a bad config write gets
-    restored from, since git cannot roll back a file it does not track.
-
-    Swallowed because a full disk must not crash-loop an otherwise healthy
-    box. Note the marker is already cleared by this point and the rollback
-    handler is lexically above, so an escape here would *not* be mistaken for
-    a bad self-edit — it would simply be a crash the supervisor restarts into.
+    Args:
+        config_path: The live ``config.yaml``.
+        data_dir: Directory holding the ``config-history`` copies.
     """
+    # Call only once the boot is proven: the previous entry is what a bad config
+    # write is restored from, since git cannot roll back an untracked file.
+    # OSError is swallowed because a full disk must not crash-loop a healthy
+    # box; the marker is already cleared and the rollback handler is lexically
+    # above, so an escape here would not be mistaken for a bad self-edit.
     try:
         written = snapshot(config_path, data_dir / "config-history", datetime.now(UTC))
     except OSError:
@@ -156,6 +162,7 @@ async def amain() -> None:
 
 
 def main() -> None:
+    """Run the daemon until it is signalled to stop."""
     asyncio.run(amain())
 
 

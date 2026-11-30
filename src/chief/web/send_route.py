@@ -36,9 +36,23 @@ def build_send_route(
     is_authed: Callable[[Request], bool],
     unauthorized: Callable[[], Response],
 ) -> Route:
-    """``interrupt: true`` hands the text to the thread's in-flight turn (seen
-    at its next tool boundary); without a running turn — or without the flag —
-    it queues as an ordinary turn behind whatever is running.
+    """Build the ``POST /send`` route.
+
+    ``interrupt: true`` hands the text to the thread's in-flight turn (seen at
+    its next tool boundary); without a running turn, or without the flag, it
+    queues as an ordinary turn behind whatever is running.
+
+    Args:
+        store: Resolves a thread's owning channel.
+        default_channel: Channel for a thread the store does not know.
+        handle: Runs a queued message as a turn.
+        inject: Offers text to a thread's running turn.
+        approvals: Broker whose pending card a reply may answer.
+        is_authed: Whether a request carries a valid session.
+        unauthorized: Builds the response for an unauthenticated request.
+
+    Returns:
+        The ``/send`` route.
     """
 
     async def send(request: Request) -> Response:

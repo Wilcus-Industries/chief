@@ -56,7 +56,14 @@ _FIELDS = {
 
 @dataclass(frozen=True)
 class Interrupted:
-    """One message the previous process died holding, and when it arrived."""
+    """One message the previous process died holding, and when it arrived.
+
+    Attributes:
+        turn_id: Id to pass to :meth:`InflightLog.adopt` or ``forget``.
+        started: Whether its user message reached the transcript.
+        at: Unix time the message arrived.
+        attachments: Photo paths that came with it.
+    """
 
     turn_id: str
     thread_key: str
@@ -85,6 +92,11 @@ class InflightLog:
     """The durable list of messages chief holds unanswered."""
 
     def __init__(self, data_dir: Path) -> None:
+        """Load the on-disk record and note the previous process's leftovers.
+
+        Args:
+            data_dir: Directory holding the record file.
+        """
         self._path = data_dir / INFLIGHT_FILE
         self._entries = self._load()
         self._leftovers = list(self._entries)
@@ -98,8 +110,18 @@ class InflightLog:
         at: float | None = None,
         attachments: tuple[str, ...] = (),
     ) -> _Ticket:
-        """Record a held message; ``at`` is when it arrived (now by default),
-        ``attachments`` its photo paths.
+        """Record a held message.
+
+        Args:
+            thread_key: The thread the message belongs to.
+            channel: The channel it arrived on.
+            sender: Who sent it.
+            text: The message text.
+            at: When it arrived; defaults to now.
+            attachments: Its photo paths.
+
+        Returns:
+            A ticket to mark the message started and done.
         """
         turn_id = uuid.uuid4().hex
         now = time.time()
@@ -118,8 +140,12 @@ class InflightLog:
         return _Ticket(self, turn_id)
 
     def take_interrupted(self) -> list[Interrupted]:
-        """The previous process's unfinished messages, oldest first; once.
+        """Hand over the previous process's unfinished messages, once.
+
         They stay recorded until ``adopt``ed and ended, or ``forget``-ten.
+
+        Returns:
+            The leftovers, oldest first; empty on every later call.
         """
         taken = [(i, self._entries[i]) for i in self._leftovers if i in self._entries]
         self._leftovers = []
@@ -138,13 +164,25 @@ class InflightLog:
         ]
 
     def adopt(self, turn_id: str) -> _Ticket:
-        """Take over a leftover for its resume, keeping its arrival time. The
-        attempt counts only once the resumed turn starts: one held at the gate
-        by a restart never ran, so dying there is no strike against it.
+        """Take over a leftover for its resume, keeping its arrival time.
+
+        The attempt counts only once the resumed turn starts: one held at the
+        gate by a restart never ran, so dying there is no strike against it.
+
+        Args:
+            turn_id: The leftover's id, from :meth:`take_interrupted`.
+
+        Returns:
+            A ticket to mark the resume started and done.
         """
         return _Ticket(self, turn_id, resumed=True)
 
     def forget(self, turn_id: str) -> None:
+        """Drop a record; unknown ids are ignored.
+
+        Args:
+            turn_id: The record's id.
+        """
         if self._entries.pop(turn_id, None) is not None:
             self._save()
 
@@ -155,7 +193,7 @@ class InflightLog:
             self._save()
 
     def _load(self) -> dict[str, dict[str, Any]]:
-        """Never raises: a bad record is dropped, never allowed to block a boot."""
+        """Load the record file, dropping bad or stale entries; never raises."""
         try:
             data = json.loads(self._path.read_text())
             if not isinstance(data, dict):
@@ -184,7 +222,7 @@ class InflightLog:
         return kept
 
     def _save(self) -> None:
-        """Atomic replace; a full disk is logged, never raised into a turn."""
+        """Replace the record file atomically; log, never raise, on a full disk."""
         tmp = self._path.with_suffix(".tmp")
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
@@ -211,7 +249,7 @@ def _well_formed(entry: object) -> bool:
 
 
 def _paths(raw: object) -> tuple[str, ...]:
-    """A record's photo paths; anything malformed reads as none."""
+    """Return a record's photo paths; anything malformed reads as none."""
     if not isinstance(raw, list):
         return ()
     return tuple(p for p in raw if isinstance(p, str))

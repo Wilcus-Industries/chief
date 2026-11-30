@@ -86,7 +86,12 @@ _SPEC = ToolSpec(
 
 
 def register_monitor_tools(registry: ToolRegistry, service: MonitorService) -> None:
-    """Expose the monitor tool (create/list/delete) backed by the service."""
+    """Register the monitor tool (create/list/delete/retarget).
+
+    Args:
+        registry: The tool registry to add it to.
+        service: The monitor service the tool acts through.
+    """
 
     async def _create(
         context: ToolContext | None,

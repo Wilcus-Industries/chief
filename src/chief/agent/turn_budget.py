@@ -17,9 +17,18 @@ Commit = Callable[[list[dict[str, Any]]], Awaitable[None]]
 async def refuse_over_budget(
     commit: Commit, user: dict[str, Any], status: BudgetStatus
 ) -> TurnResult:
-    """Record the owner's message (``user``, already built and stamped like any
-    turn's) and the refusal, and return it when the budget is spent and no
-    downgrade model is configured — the turn never reaches the provider.
+    """Record the owner's message and a refusal, for a spent budget.
+
+    Used when no downgrade model is configured; the turn never reaches the
+    provider.
+
+    Args:
+        commit: Persists messages to the transcript.
+        user: The owner's message, already built and stamped like any turn's.
+        status: The exhausted budget status, quoted in the refusal.
+
+    Returns:
+        The refusal as a turn result.
     """
     text = (
         f"budget exhausted (${status.spent:.2f} of ${status.cap:.2f} this "
@@ -35,7 +44,17 @@ async def settle_budget(
     result: TurnResult,
     before: BudgetStatus | None,
 ) -> TurnResult:
-    """Record the turn's cost and attach a threshold-crossing notice, if any."""
+    """Record the turn's cost and attach a threshold-crossing notice, if any.
+
+    Args:
+        budget: Spend budget; None skips recording.
+        thread_key: Thread the cost is charged to.
+        result: The finished turn.
+        before: Budget status before the turn; None skips recording.
+
+    Returns:
+        ``result``, with a notice when the turn crossed a budget threshold.
+    """
     if budget is None or before is None:
         return result
     await budget.record(thread_key, result.usage.cost)

@@ -15,11 +15,16 @@ from chief.wiring import Core
 
 
 def build_mcp_configs(config: Config) -> tuple[ServerConfig, ...]:
-    """The ``mcp_servers`` entries as server configs. An entry with a malformed
-    ``timeout``, ``headers``, ``auth``, ``scopes`` or tool filter
-    (``include_tools`` / ``exclude_tools``) — or a ``${secret:}`` that
-    resolves to nothing — is dropped (logged, not raised) by
-    ``server_config_from_entry``: see there for why.
+    """Parse the ``mcp_servers`` entries into server configs.
+
+    A malformed entry, or one whose ``${secret:}`` resolves to nothing, is
+    dropped and logged by ``server_config_from_entry``, not raised.
+
+    Args:
+        config: Daemon config holding ``mcp_servers``.
+
+    Returns:
+        One config per well-formed entry.
     """
     return tuple(
         sc
@@ -31,13 +36,23 @@ def build_mcp_configs(config: Config) -> tuple[ServerConfig, ...]:
 def build_mcp(
     config: Config, core: Core, commands: CommandSet, audit: AuditLog
 ) -> tuple[McpManager, tuple[ServerConfig, ...], OAuthBroker]:
-    """MCP servers are pure config: the agent adds one by editing the
-    ``mcp_servers`` key (then ``restart``), and it connects on the next boot.
+    """Build the MCP manager, its server configs and the OAuth broker.
 
+    MCP servers are pure config: the agent adds one by editing the
+    ``mcp_servers`` key (then ``restart``), and it connects on the next boot.
     An ``auth: oauth`` server logs in through the broker built here. Its
     ``server_login`` tools, ``/login`` ``/logout`` commands and "needs login"
-    hint are registered on the core's registry, commands and hooks only when some
-    server needs them — an install without one keeps its toolset as it was.
+    hint are registered only when some server needs them, so an install without
+    one keeps its toolset as it was.
+
+    Args:
+        config: Daemon config.
+        core: Core wiring whose registry, dispatcher and hooks are used.
+        commands: Slash-command set that gets ``/login`` and ``/logout``.
+        audit: Log that records each login step.
+
+    Returns:
+        The manager, the parsed server configs and the broker.
     """
     broker = build_broker(config, core.dispatcher, audit)
     mcp_configs = build_mcp_configs(config)

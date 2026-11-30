@@ -31,9 +31,10 @@ _UNSAFE = re.compile(r"[^\w@+.:;\-]")
 
 @dataclass(frozen=True)
 class ThreadLog:
-    """An event's thread as lines; ``event`` indexes the event's own line.
-    ``store`` names the record they came from; ``tracked`` means they came
-    from one at all, so cursors apply.
+    """An event's thread as lines.
+
+    ``event`` indexes the event's own line. ``store`` names the record they
+    came from; ``tracked`` means they came from one at all, so cursors apply.
     """
 
     thread_key: str
@@ -44,7 +45,7 @@ class ThreadLog:
 
     @property
     def key(self) -> str:
-        """The cursor key: line ids are only comparable within one store's thread."""
+        """Return the cursor key; line ids only compare within one store's thread."""
         return f"{self.store}\x00{self.thread_key}"
 
 
@@ -58,12 +59,30 @@ class WakeLog:
         cursors: SeenCursors,
         clock: Callable[[], float] = time.time,
     ) -> None:
+        """Bind the log to its record sources and cursors.
+
+        Args:
+            histories: Each channel's thread record, by channel name.
+            namer: Labels the speakers.
+            cursors: What each monitor's last wake showed.
+            clock: Supplies the current time.
+        """
         self._histories = histories
         self.namer = namer
         self._cursors = cursors
         self._clock = clock
 
     async def read(self, channel: str, payload: dict[str, Any]) -> ThreadLog:
+        """Read an event's thread, falling back to the event alone.
+
+        Args:
+            channel: The event's channel.
+            payload: The event payload.
+
+        Returns:
+            The thread's lines with the event located, untracked when the
+            channel has no record.
+        """
         thread = str(payload.get("thread_key", ""))
         source = self._histories.get(channel)
         store, lines = "", list[Line]()
@@ -87,14 +106,30 @@ class WakeLog:
         return ThreadLog(thread, store, lines, _event_index(lines, payload), True)
 
     def already_shown(self, monitor_id: int, log: ThreadLog) -> bool:
-        """This monitor's last wake in the thread already carried the event (a
-        burst read in one go): waking again would repeat it.
+        """Report whether a monitor's last wake already carried the event.
+
+        Waking again would repeat it, as when a burst is read in one go.
+
+        Args:
+            monitor_id: The monitor.
+            log: The event's thread.
+
+        Returns:
+            True if the event's line was already shown.
         """
         seen = self._cursors.get(monitor_id, log.key) if log.tracked else None
         return seen is not None and seen >= log.lines[log.event].id
 
     def judged(self, log: ThreadLog, monitor: MonitorRow) -> list[Line]:
-        """The event and the earlier lines this monitor's scope admits."""
+        """Pick the event and the earlier lines a monitor's scope admits.
+
+        Args:
+            log: The event's thread.
+            monitor: The monitor judging.
+
+        Returns:
+            Up to :data:`JUDGE_CONTEXT` earlier lines and the event, oldest first.
+        """
         window = log.lines[max(0, log.event - JUDGE_CONTEXT) : log.event + 1]
         if monitor.predicate.get("kind") != "classifier":
             return window
@@ -109,6 +144,14 @@ class WakeLog:
         ]
 
     def judge_text(self, lines: list[Line]) -> str:
+        """Render lines as a judge's chat log, the last one marked new.
+
+        Args:
+            lines: The lines a judge reads.
+
+        Returns:
+            The chat log text.
+        """
         return render(
             lines,
             self.namer,
@@ -117,8 +160,15 @@ class WakeLog:
         )
 
     def shown(self, monitor_id: int, log: ThreadLog) -> tuple[list[Line], int, bool]:
-        """``(lines, new_after, clipped)`` for this monitor's wake; ``clipped``
-        when more was said since its last wake than one wake carries.
+        """Pick the lines a monitor's wake carries.
+
+        Args:
+            monitor_id: The monitor.
+            log: The event's thread.
+
+        Returns:
+            The lines, the id after which they count as new, and whether more
+            was said since its last wake than one wake carries.
         """
         seen = self._cursors.get(monitor_id, log.key) if log.tracked else None
         if seen is not None:
@@ -135,8 +185,15 @@ class WakeLog:
     async def with_photos(
         self, channel: str, log: ThreadLog, lines: list[Line]
     ) -> list[Line]:
-        """``lines`` with the owner's photos stashed — only for lines a wake
-        actually shows, never for every line read.
+        """Stash the owner's photos on the lines a wake actually shows.
+
+        Args:
+            channel: The event's channel.
+            log: The event's thread.
+            lines: The lines the wake shows.
+
+        Returns:
+            The lines, with ``images`` set where photos stashed.
         """
         source = self._histories.get(channel)
         if source is None or not log.tracked:
@@ -150,6 +207,12 @@ class WakeLog:
         return out
 
     def mark_seen(self, monitor: MonitorRow, log: ThreadLog) -> None:
+        """Record that a monitor's wake has shown the thread up to its newest line.
+
+        Args:
+            monitor: The monitor that woke.
+            log: The event's thread; untracked threads record nothing.
+        """
         if log.tracked:
             newest = max(line.id for line in log.lines)
             self._cursors.set(monitor.id, log.key, newest, monitor.wake_thread)
@@ -163,6 +226,19 @@ class WakeLog:
         clipped: bool = False,
         withheld: str | None = None,
     ) -> str:
+        """Render a wake's message body: header, speakers and chat log.
+
+        Args:
+            log: The event's thread.
+            lines: The lines the wake shows.
+            new_after: Lines past this id count as new.
+            clipped: Whether older lines were cut for length.
+            withheld: The screen's reason for withholding others' text, if it
+                did.
+
+        Returns:
+            The body text.
+        """
         new = sum(1 for line in lines if line.id > new_after and not line.mine)
         thread = _UNSAFE.sub("", log.thread_key)[:64]
         head = [
@@ -195,9 +271,7 @@ def _before(lines: list[Line], index: int) -> int:
 
 
 def _event_index(lines: list[Line], payload: dict[str, Any]) -> int:
-    """Where the event sits: its own row when the channel said which, else the
-    newest line matching its sender and text, else the newest not chief's.
-    """
+    """Find the event's line: its row, else its sender and text, else the newest."""
     rowid = payload.get("rowid")
     for i in range(len(lines) - 1, -1, -1):
         if isinstance(rowid, int) and lines[i].id == rowid:

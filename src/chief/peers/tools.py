@@ -41,7 +41,12 @@ _SPEC = ToolSpec(
 
 
 def register_send_msg_tool(registry: ToolRegistry, router: PeerRouter) -> None:
-    """Expose ``send_msg``; the sender is the calling session (or subagent)."""
+    """Register the ``send_msg`` tool; the sender is the calling session or subagent.
+
+    Args:
+        registry: Tool registry to add the tool to.
+        router: Resolves and delivers the message.
+    """
 
     async def send_msg(
         context: ToolContext | None,

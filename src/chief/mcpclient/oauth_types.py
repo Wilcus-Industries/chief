@@ -1,5 +1,7 @@
-"""What the OAuth pieces pass around: surfaces, per-server state, the open
-login's records, and the exceptions that carry a login's fate.
+"""What the OAuth pieces pass around.
+
+Surfaces, per-server state, the open login's records, and the exceptions that
+carry a login's fate.
 """
 
 import asyncio
@@ -34,6 +36,11 @@ class NeedsAuth(Exception):
     """
 
     def __init__(self, server: str) -> None:
+        """Name the server that wants a login.
+
+        Args:
+            server: Name of the server.
+        """
         super().__init__(f"mcp server {server} needs login")
         self.server = server
 
@@ -44,6 +51,8 @@ class LoginError(Exception):
 
 @dataclass(frozen=True)
 class LoginResult:
+    """How a login ended: whether it worked, and the text for the owner."""
+
     ok: bool
     message: str
 
@@ -65,8 +74,9 @@ class PendingFlow:
 
 @dataclass
 class LoginAttempt:
-    """One ``/login``: where to answer, whether the link went out (``link``)
-    and how it ended (``done``).
+    """One ``/login``: where to answer, whether the link went out, how it ended.
+
+    ``link`` resolves when the link went out; ``done`` when the login ended.
     """
 
     server: str
@@ -76,6 +86,11 @@ class LoginAttempt:
     connected: bool = False
 
     def finish(self, result: LoginResult) -> None:
+        """End the login with ``result``; a later call changes nothing.
+
+        Args:
+            result: The outcome to report.
+        """
         if not self.done.done():
             self.done.set_result(result)
 
@@ -101,15 +116,29 @@ class ServerAuth:
 
 
 def leaf(exc: BaseException) -> BaseException:
-    """The first real error inside (possibly nested) exception groups."""
+    """Return the first real error inside (possibly nested) exception groups.
+
+    Args:
+        exc: An exception, or a group of them.
+
+    Returns:
+        The first non-group exception found.
+    """
     while isinstance(exc, BaseExceptionGroup):
         exc = exc.exceptions[0]
     return exc
 
 
 def find_needs_auth(exc: BaseException) -> bool:
-    """Whether ``NeedsAuth`` is ``exc`` or anywhere inside its groups — the
-    SDK's task groups wrap what a request raised.
+    """Return whether ``NeedsAuth`` is ``exc`` or anywhere inside its groups.
+
+    The SDK's task groups wrap what a request raised.
+
+    Args:
+        exc: An exception, or a group of them.
+
+    Returns:
+        True when a ``NeedsAuth`` is found.
     """
     if isinstance(exc, BaseExceptionGroup):
         return any(find_needs_auth(inner) for inner in exc.exceptions)

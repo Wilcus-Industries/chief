@@ -18,7 +18,14 @@ logger = logging.getLogger(__name__)
 
 
 class Roster:
+    """Looks up display names for handles in the contacts file."""
+
     def __init__(self, path: Path) -> None:
+        """Point the roster at its file; nothing is read until a lookup.
+
+        Args:
+            path: The ``contacts.yaml`` file.
+        """
         self._path = path
 
     def _load(self) -> dict[str, str]:
@@ -38,6 +45,14 @@ class Roster:
         }
 
     def name_for(self, handle: str) -> str | None:
+        """Look up the roster name for a handle, re-reading the file each time.
+
+        Args:
+            handle: A raw channel handle (phone number, email).
+
+        Returns:
+            The display name, or None for an empty or unlisted handle.
+        """
         if not handle:
             return None
         return self._load().get(normalize_handle(handle))

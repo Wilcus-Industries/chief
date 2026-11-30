@@ -1,5 +1,6 @@
-"""The strings the gate emits: the announce line to the owner, the denial
-back to the model.
+"""The strings the gate emits.
+
+These are the announce line to the owner and the denial back to the model.
 
 Split from ``gate.py`` (which decides and enforces) so wording changes don't
 push that file past the 200-line cap.
@@ -26,7 +27,15 @@ ANNOUNCE_ARG_LIMIT = 160
 
 
 def announce_text(call: ToolCall, *, denied: bool = False) -> str:
-    """The one-line "running this now" notice for a non-card tool call."""
+    """Build the one-line "running this now" notice for a non-card tool call.
+
+    Args:
+        call: The tool call being announced.
+        denied: Whether the gate is refusing the call.
+
+    Returns:
+        The notice, with the arguments truncated to ``ANNOUNCE_ARG_LIMIT``.
+    """
     arguments = json.dumps(call.arguments, default=str)
     if len(arguments) > ANNOUNCE_ARG_LIMIT:
         arguments = arguments[:ANNOUNCE_ARG_LIMIT] + "…"
@@ -35,12 +44,17 @@ def announce_text(call: ToolCall, *, denied: bool = False) -> str:
 
 
 def card_denied(tool_name: str) -> str:
-    """The owner's approval card came back a no.
+    """Build the denial for a tool whose approval card did not come back a yes.
 
-    ``Approval.DENY`` also covers the 600s timeout, an unparseable answer, and
-    a card refused because one was already pending — so this must not claim
-    the owner typed "no", only that no approval arrived.
+    Args:
+        tool_name: The tool that was refused.
+
+    Returns:
+        The error text for the model.
     """
+    # ``Approval.DENY`` also covers the timeout, an unparseable answer, and a
+    # card refused because one was already pending, so this must not claim the
+    # owner typed "no", only that no approval arrived.
     return (
         f"error: the owner did not approve tool {tool_name!r} — they declined, "
         "or the card went unanswered. Treat this as a no. Do not retry it on "
@@ -51,7 +65,14 @@ def card_denied(tool_name: str) -> str:
 
 
 def never_denied(tool_name: str) -> str:
-    """The tool is on the gate's never list."""
+    """Build the denial for a tool on the gate's never list.
+
+    Args:
+        tool_name: The tool that was refused.
+
+    Returns:
+        The error text for the model.
+    """
     return (
         f"error: tool {tool_name!r} is on the gate's never list. No approval "
         "card can lift that — only the owner can, by changing `gate.never` in "

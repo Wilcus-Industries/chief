@@ -75,15 +75,38 @@ class Tracker(Protocol):
         text: str,
         at: float | None = None,
         attachments: tuple[str, ...] = (),
-    ) -> TurnTicket: ...
+    ) -> TurnTicket:
+        """Record a message as in flight until its ticket is done.
+
+        Args:
+            thread_key: Thread the message arrived on.
+            channel: Channel the message arrived on.
+            sender: Who sent it.
+            text: The message text.
+            at: When it was sent, if known.
+            attachments: Paths of attached images.
+
+        Returns:
+            The ticket that ends the record.
+        """
 
 
 class CommandRunner(Protocol):
-    """Slash-command hook: a string answers deterministically, a Message
-    rewrites the turn (skill invocation), None means not a command.
+    """Slash-command hook.
+
+    A string answers deterministically, a Message rewrites the turn (skill
+    invocation), None means not a command.
     """
 
-    async def run(self, message: Message) -> str | Message | None: ...
+    async def run(self, message: Message) -> str | Message | None:
+        """Handle a "/command args" message.
+
+        Args:
+            message: The inbound message.
+
+        Returns:
+            A string answer, a rewritten Message to run as a turn, or None.
+        """
 
 
 logger = logging.getLogger(__name__)
@@ -110,6 +133,20 @@ class Dispatcher:
         audience: Audience | None = None,
         inflight: Tracker | None = None,
     ) -> None:
+        """Create a dispatcher; every collaborator but the manager is optional.
+
+        Args:
+            manager: Owns the sessions that run turns.
+            bus: Event bus inbound messages are published to.
+            hub: Observer hub for dashboard frames.
+            approvals: Broker consulted first for approval answers.
+            strangers: Log for messages from non-owners.
+            restart: Fires a requested restart after a reply is sent.
+            channel_defaults: Per-channel stream policies.
+            audience: Tells whether a thread's surface is the owner's; None
+                treats every thread as the owner's.
+            inflight: Records messages until they are answered.
+        """
         self._manager = manager
         self._bus = bus
         self._hub = hub
@@ -125,22 +162,47 @@ class Dispatcher:
         self._held: dict[str, asyncio.Event] = {}
 
     def set_commands(self, commands: CommandRunner) -> None:
-        """Attach the slash-command set (built after the dispatcher exists)."""
+        """Attach the slash-command set (built after the dispatcher exists).
+
+        Args:
+            commands: The command runner consulted for every owner message.
+        """
         self._commands = commands
 
     def register(self, adapter: Adapter) -> None:
-        """Make an adapter reachable for outbound sends on its channel."""
+        """Make an adapter reachable for outbound sends on its channel.
+
+        Args:
+            adapter: The adapter, keyed by its ``name``.
+        """
         self._adapters[adapter.name] = adapter
 
     def adapter(self, channel: str) -> Adapter:
-        """The adapter serving a channel (KeyError on unknown = wiring bug)."""
+        """Look up the adapter serving a channel.
+
+        Args:
+            channel: Channel name.
+
+        Returns:
+            The registered adapter.
+
+        Raises:
+            KeyError: If no adapter is registered for the channel (a wiring bug).
+        """
         return self._adapters[channel]
 
     def track(self, message: Message) -> TurnTicket:
-        """Record a message the moment chief holds it (see
-        ``chief.selfedit.inflight``), so a death before it is answered can't
-        lose it. Only owner and system messages: a stranger's never runs a
-        turn, so it is never replayed as one either.
+        """Record a message the moment chief holds it.
+
+        A death before it is answered then can't lose it (see
+        ``chief.selfedit.inflight``). Only owner and system messages are
+        recorded: a stranger's never runs a turn, so it is never replayed as one.
+
+        Args:
+            message: The inbound message.
+
+        Returns:
+            The ticket that ends the record; a no-op ticket when none is kept.
         """
         if self._inflight is None or message.sender not in (OWNER, SYSTEM):
             return NullTicket()
@@ -154,43 +216,61 @@ class Dispatcher:
         )
 
     def hold(self, threads: list[str]) -> None:
-        """Queue new messages on these threads behind their boot resume
-        (``chief.selfedit.resume``) until ``release``.
+        """Queue new messages on these threads behind their boot resume.
+
+        Held until ``release`` (see ``chief.selfedit.resume``).
+
+        Args:
+            threads: Thread keys being resumed.
         """
         for thread in threads:
             self._held.setdefault(thread, asyncio.Event())
 
     def release(self, thread_key: str) -> None:
+        """Let a held thread's queued messages proceed.
+
+        Args:
+            thread_key: Thread whose resume has finished.
+        """
         if (resumed := self._held.pop(thread_key, None)) is not None:
             resumed.set()
 
     def resolve_approval(self, message: Message) -> bool:
-        """Consume a message as an approval answer if a card is pending on its
-        thread; True means it answered one (and must not start a turn).
-
-        A channel whose per-thread turns run on a single serialized worker
-        (iMessage) calls this in its poll/route stage, *before* enqueuing the
-        row — so the owner's answer bypasses the head-of-line-blocked turn it
-        must unblock instead of queuing behind it (that queue-behind is the
-        approval deadlock).
+        """Consume a message as an approval answer if a card is pending.
 
         Only the owner answers: a stranger's "yes" on a thread with a pending
         card (theirs, or a group's) is never consumed as an approval.
+
+        Args:
+            message: The inbound message.
+
+        Returns:
+            True if it answered a pending card (and must not start a turn).
         """
+        # A channel whose per-thread turns run on one serialized worker (iMessage)
+        # calls this in its poll/route stage, before enqueuing the row, so the
+        # owner's answer bypasses the head-of-line-blocked turn it must unblock
+        # (queuing behind it is the approval deadlock).
         if self._approvals is None or message.sender != OWNER:
             return False
         return self._approvals.resolve(message.thread_key, message.text)
 
     def try_inject(self, message: Message, requeue: Requeue) -> bool:
-        """Offer an owner message to its thread's in-flight turn instead of
-        queuing it behind; True means the turn took it (or will hand it back
-        through ``requeue`` if it finishes first — the caller's normal queue
-        path, e.g. the iMessage FIFO). False: no turn running, a stranger, or
-        a slash command (those always route through :meth:`handle`).
+        """Offer an owner message to its thread's in-flight turn.
 
-        The agent sees it at the turn's next tool boundary, where it streams
-        as an ``inbound`` frame and is published to the bus like any owner
-        message.
+        The agent sees it at the turn's next tool boundary, where it streams as
+        an ``inbound`` frame and is published to the bus like any owner message.
+
+        Args:
+            message: The inbound message.
+            requeue: Called with the message and its ticket if the turn finishes
+                before taking it; the caller's normal queue path (e.g. the
+                iMessage FIFO) then owns it.
+
+        Returns:
+            True if the turn took it (or will hand it back through ``requeue``).
+            False if no turn is running, the sender is a stranger, or it is a
+            slash command (those always route through :meth:`handle`).
         """
         if message.sender != OWNER or message.text.startswith("/"):
             return False
@@ -229,13 +309,16 @@ class Dispatcher:
         """Run one turn for an inbound message and send the reply back.
 
         A self-edit turn requests a restart mid-turn; the execv fires here,
-        *after* the reply is sent, so it's never lost. ``fire_restart=False``
-        defers that to the caller (imessage, which must persist its inbound
-        cursor first — else the row re-polls and chief answers twice).
+        after the reply is sent, so it's never lost. Every outcome but a cancel
+        (the daemon going down) ends the message's in-flight record.
 
-        ``ticket`` is the message's in-flight record when the caller made it
-        (the iMessage FIFO, at enqueue); otherwise it is recorded here. Every
-        outcome but a cancel (the daemon going down) ends it.
+        Args:
+            message: The inbound message.
+            fire_restart: False defers a requested restart to the caller
+                (iMessage, which must persist its inbound cursor first, else
+                the row re-polls and chief answers twice).
+            ticket: The message's in-flight record when the caller made it (the
+                iMessage FIFO, at enqueue); otherwise it is recorded here.
         """
         ticket = ticket or self.track(message)
         try:
@@ -247,12 +330,17 @@ class Dispatcher:
             await self._restart.fire_if_requested()
 
     async def replay(self, message: Message, ticket: TurnTicket) -> None:
-        """Run a message a death killed (``chief.selfedit.resume``). It was
-        approval-checked and published before it was recorded, so neither
-        runs again; the command stage does (a queued ``/clear`` is recorded
-        before it reaches it). Only ever as the owner or system: nothing else
-        is recorded, but a record is a file.
+        """Run a message a death killed (see ``chief.selfedit.resume``).
+
+        It was approval-checked and published before it was recorded, so
+        neither runs again; the command stage does (a queued ``/clear`` is
+        recorded before it reaches it).
+
+        Args:
+            message: The recorded message.
+            ticket: Its in-flight record.
         """
+        # Only the owner or system is ever recorded, but a record is a file.
         if message.sender not in (OWNER, SYSTEM):
             logger.warning(
                 "not resuming a %r turn on %s", message.sender, message.thread_key
@@ -288,10 +376,9 @@ class Dispatcher:
     async def _command(
         self, message: Message, ticket: TurnTicket
     ) -> tuple[Message, TurnTicket] | None:
-        """The slash-command stage: None when a command answered (its record
-        ended), else the turn to run — a skill rewrite swaps in a fresh record,
-        so a replay runs the rewritten turn, not the command again.
-        """
+        """Run the slash-command stage; None when a command answered."""
+        # A skill rewrite swaps in a fresh record, so a replay runs the rewritten
+        # turn, not the command again.
         if self._commands is None:
             return message, ticket
         outcome = await self._commands.run(message)
@@ -306,9 +393,8 @@ class Dispatcher:
         return message, ticket
 
     async def _ended(self, message: Message, ticket: TurnTicket) -> None:
-        """Run the turn, then end its record: after the reply is sent, so a
-        death mid-send still wakes the thread.
-        """
+        """Run the turn, then end its record."""
+        # Ended after the reply is sent, so a death mid-send still wakes the thread.
         try:
             await self._run_turn(message, ticket)
         except Exception:
@@ -317,13 +403,10 @@ class Dispatcher:
         ticket.done()
 
     async def _answer_command(self, message: Message, answer: str) -> None:
-        """A slash command's answer: never stored, not a turn. The origin
-        channel replies as before — except web, whose client gets only a
-        ``command`` frame (carrying the command too), so it is never mistaken
-        for the reply a running turn is streaming — and a quiet (non-owner)
-        thread, where it shows only in the cockpit. A client tapped into any
-        other thread gets the same frame.
-        """
+        """Deliver a slash command's answer; it is never stored and not a turn."""
+        # The origin channel replies, except web (its client gets only a
+        # ``command`` frame, so it is never mistaken for a streaming reply) and a
+        # quiet non-owner thread (cockpit only). Tapped clients get the frame.
         tk = message.thread_key
         owner_surface = self._audience(message.channel, tk)
         if message.channel != WEB_CHANNEL and owner_surface:
@@ -447,7 +530,12 @@ class Dispatcher:
         self.tapped(tk, {"type": "inbound", "thread": tk, "text": message.text})
 
     def tapped(self, thread_key: str, frame: dict[str, object]) -> None:
-        """Deliver a rich frame only if a client is tapped into the thread."""
+        """Deliver a rich frame only if a client is tapped into the thread.
+
+        Args:
+            thread_key: Thread the frame belongs to.
+            frame: The frame to deliver.
+        """
         if self._hub is not None and self._hub.is_watched(thread_key):
             self._hub.to_watchers(thread_key, frame)
 

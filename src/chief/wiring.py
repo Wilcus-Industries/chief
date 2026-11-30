@@ -97,7 +97,14 @@ class Adapters:
 async def build_persistence(
     config: Config,
 ) -> tuple[AsyncEngine, SessionFactory, MessageStore]:
-    """Engine, schema, session factory, store — the durable layer."""
+    """Build the durable layer: engine, schema, session factory, store.
+
+    Args:
+        config: Supplies the database path.
+
+    Returns:
+        The engine, session factory and message store.
+    """
     engine = make_engine(config.db_path)
     await init_schema(engine)
     factory = make_session_factory(engine)
@@ -105,7 +112,15 @@ async def build_persistence(
 
 
 def build_compactor(config: Config, provider: Provider) -> Compactor:
-    """Context compaction, sized to each thread's current model window."""
+    """Build context compaction, sized to each thread's current model window.
+
+    Args:
+        config: Supplies the compaction and provider settings.
+        provider: Runs the summarizing model turns.
+
+    Returns:
+        The compactor.
+    """
     resolver = WindowResolver(
         windows=config.compaction_windows,
         default_window=config.compaction_default_window,
@@ -129,7 +144,14 @@ def build_compactor(config: Config, provider: Provider) -> Compactor:
 
 
 def build_gate(config: Config) -> Gate:
-    """Audit log, gate policy, its always-allow persister, and the broker."""
+    """Build the audit log, gate policy, always-allow persister, and broker.
+
+    Args:
+        config: Supplies the gate lists and the data directory.
+
+    Returns:
+        The gate layer.
+    """
     audit = AuditLog(config.db_path.parent / "audit.jsonl")
     config_approved = set(config.gate_approved)
     approved_path = config.db_path.parent / "gate_approved.json"
@@ -153,7 +175,19 @@ def build_adapters(
     approvals: ApprovalBroker,
     broker: OAuthBroker,
 ) -> Adapters:
-    """Register socket, darwin-gated iMessage and web adapters, plus the web server."""
+    """Register the socket, darwin-gated iMessage and web adapters, and the web server.
+
+    Args:
+        config: Supplies the channel and web settings.
+        core: The agent core; its dispatcher gets every adapter.
+        store: Message store the web app reads.
+        commands: Command set whose palette feeds the web UI.
+        approvals: Broker the web UI answers cards through.
+        broker: OAuth broker for the web UI's MCP logins.
+
+    Returns:
+        The adapters; the web server exists only when a web password is set.
+    """
     dispatcher = core.dispatcher
     socket_adapter = SocketAdapter(config.socket_path, dispatcher.handle)
     dispatcher.register(socket_adapter)

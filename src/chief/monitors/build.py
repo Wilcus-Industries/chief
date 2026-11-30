@@ -22,7 +22,16 @@ PHOTOS_DIR = "attachments/imessage"  # under the data dir
 
 
 def photo_stash(config: Config) -> ImageStash:
-    """The one place the owner's iMessage photos are kept (adapter + wakes)."""
+    """Build the one stash where the owner's iMessage photos are kept.
+
+    Adapter and wakes share it.
+
+    Args:
+        config: The loaded config; the stash lives under its data dir.
+
+    Returns:
+        The image stash.
+    """
     return ImageStash(config.db_path.parent / PHOTOS_DIR)
 
 
@@ -34,6 +43,19 @@ def build_monitors(
     classifier: Classifier,
     screen: Screen | None,
 ) -> MonitorService:
+    """Build the monitor service from config.
+
+    Args:
+        config: The loaded config.
+        factory: Database session factory.
+        bus: Event bus the service subscribes to.
+        wake: Wakes a session for a fired monitor.
+        classifier: Runs classifier monitors' judges.
+        screen: The injection screen, or None for none.
+
+    Returns:
+        The wired monitor service.
+    """
     data = config.db_path.parent
     return MonitorService(
         factory,
@@ -49,7 +71,14 @@ def build_monitors(
 
 
 def histories(config: Config) -> dict[str, HistorySource]:
-    """Each channel's thread record, by channel name."""
+    """Build each channel's thread record.
+
+    Args:
+        config: The loaded config.
+
+    Returns:
+        History sources by channel name; empty when iMessage is off.
+    """
     if not config.imessage_enabled:
         return {}
     if config.imessage_dedicated:

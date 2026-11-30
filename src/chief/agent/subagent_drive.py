@@ -23,9 +23,16 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class RunDeps:
-    """What every run's loop shares: the model, the slot cap, the budget (and
-    the model to fall back to once it is spent), and the post_tool screen (the
-    core injection screen runs inside the subagent).
+    """What every run's loop shares.
+
+    Attributes:
+        provider: Model provider.
+        default_model: Model for a run whose agent names none.
+        slots: Cap on turns running at once.
+        budget: Spend budget, if any.
+        post_tool: Tool-result screen (the core injection screen runs inside
+            the subagent).
+        downgrade_model: Model to fall back to once the budget is spent.
     """
 
     provider: Provider
@@ -51,9 +58,17 @@ async def drive(
     report: Report,
     idle_timeout: Callable[[], float],
 ) -> None:
-    """Run turns until the run finishes, times out idle, fails, or is cancelled;
-    every ending is reported to the parent (except a silent cancel).
-    ``idle_timeout`` is read when the run goes idle, so a retune applies.
+    """Run turns until the run finishes, times out idle, fails, or is cancelled.
+
+    Every ending is reported to the parent, except a silent cancel.
+
+    Args:
+        run: The run to drive.
+        tools: Dispatcher for the run's tool calls.
+        deps: Dependencies shared by every run.
+        report: Hands the run's ending to the pool.
+        idle_timeout: Returns the idle limit in seconds, read when the run goes
+            idle so a retune applies.
     """
 
     async def spent(usage: Usage) -> None:  # per call: a cancel loses nothing
@@ -99,9 +114,7 @@ async def drive(
 
 
 async def _model(run: SubagentRun, deps: RunDeps) -> str | None:
-    """The model for the run's next turn: its own, else the downgrade once the
-    budget is spent — or None (stop) when no downgrade is configured.
-    """
+    """Pick the run's next model: its own, else the downgrade, else None (stop)."""
     status = await deps.budget.status() if deps.budget is not None else None
     if status is None or status.state is not BudgetState.EXHAUSTED:
         return run.agent.model or deps.default_model

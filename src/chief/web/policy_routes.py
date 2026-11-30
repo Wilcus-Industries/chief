@@ -1,9 +1,10 @@
-"""Dashboard routes for a thread's stream policy (#265): the focused buffer
-reads its resolved policy plus provenance (override vs channel default), and
-flips it — the write lands on the session row, so the very next turn's
-``dispatch._run_turn`` (which re-resolves fresh every turn) streams under it,
-no restart needed. Split out of ``app.py`` to keep that file under the length
-cap (#261 precedent).
+"""Dashboard routes for a thread's stream policy (#265).
+
+The focused buffer reads its resolved policy plus provenance (override vs
+channel default), and flips it — the write lands on the session row, so the
+very next turn's ``dispatch._run_turn`` (which re-resolves fresh every turn)
+streams under it, no restart needed. Split out of ``app.py`` to keep that file
+under the length cap (#261 precedent).
 """
 
 from collections.abc import Callable
@@ -24,6 +25,18 @@ def build_policy_routes(
     is_authed: Callable[[Request], bool],
     unauthorized: Unauthorized,
 ) -> list[Route]:
+    """Build the routes that read and set a thread's stream policy.
+
+    Args:
+        store: Holds each thread's channel and policy override.
+        channel_defaults: Per-channel default stream policies.
+        is_authed: Whether a request carries a valid session.
+        unauthorized: Builds the response for an unauthenticated request.
+
+    Returns:
+        The ``GET`` and ``POST`` ``/policy`` routes.
+    """
+
     async def get_policy(request: Request) -> Response:
         if not is_authed(request):
             return unauthorized()

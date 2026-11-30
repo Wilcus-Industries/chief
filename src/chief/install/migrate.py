@@ -30,10 +30,16 @@ _IGNORE_COMMENT = "# Installed skill copies — instance data chief edits about 
 
 
 def migrate_instance(repo_dir: Path) -> list[str]:
-    """Run every pending crossover step; return what was done (``[]`` = none).
+    """Run every pending crossover step.
 
     Fail-soft by contract: this runs on the boot path, so a git problem here
     is logged and skipped rather than allowed to take the daemon down.
+
+    Args:
+        repo_dir: The box's git checkout.
+
+    Returns:
+        A description of each step done; empty when none were.
     """
     done: list[str] = []
     try:
@@ -52,18 +58,10 @@ def migrate_instance(repo_dir: Path) -> list[str]:
 
 
 def _untrack_skills(repo_dir: Path) -> bool:
-    """Drop ``skills/`` from the index and ignore it, in one commit.
-
-    The working-tree copies are kept (``--cached``). Committing immediately
-    matters: a staged deletion left lying around would otherwise be swept into
-    whatever the next self-edit commits, under someone else's rationale.
-
-    Atomic by contract: if the commit fails (a pre-commit hook, a missing git
-    identity), the staged ``rm`` and the .gitignore edit are rolled back before
-    the error propagates. Otherwise the tree would stay dirty, and the boot
-    guard would skip the *whole* migration on every future boot — the base pin
-    would never be recorded and the box could never update.
-    """
+    """Drop ``skills/`` from the index and ignore it, in one commit."""
+    # Working-tree copies are kept (``--cached``). Committing immediately
+    # matters: a staged deletion left lying around would be swept into the next
+    # self-edit's commit, under someone else's rationale.
     tracked = bool(layer.git(repo_dir, "ls-files", SKILLS_DIR).strip())
     original_ignore = _ensure_ignored(repo_dir)
     if not tracked and original_ignore is None:
@@ -81,6 +79,9 @@ def _untrack_skills(repo_dir: Path) -> bool:
             "chore: untrack installed skills (update migration)",
         )
     except layer.GitError:
+        # Roll back (a pre-commit hook or missing git identity can fail the
+        # commit) so the tree is not left dirty: the boot guard would then skip
+        # the whole migration forever, the base pin never recorded.
         _restore(repo_dir, original_ignore)
         raise
     logger.info("installed skills are now untracked instance data")
@@ -88,22 +89,16 @@ def _untrack_skills(repo_dir: Path) -> bool:
 
 
 def _restore(repo_dir: Path, original_ignore: str | None) -> None:
-    """Undo a failed untrack: unstage everything and put .gitignore back.
-
-    The migration only runs against a clean tree, so resetting the index to
-    HEAD and rewriting the one file we touched returns it to exactly that.
-    """
+    """Undo a failed untrack: unstage everything and put .gitignore back."""
+    # The migration only runs on a clean tree, so resetting the index and
+    # rewriting the one file touched restores exactly that.
     layer.git(repo_dir, "reset", "-q")
     if original_ignore is not None:
         (repo_dir / ".gitignore").write_text(original_ignore)
 
 
 def _ensure_ignored(repo_dir: Path) -> str | None:
-    """Add ``/skills/`` to .gitignore if absent.
-
-    Returns the file's *original* text when it was changed (so a failed commit
-    can restore it), or ``None`` when the entry was already there.
-    """
+    """Add ``/skills/`` to .gitignore; return the original text if it changed."""
     path = repo_dir / ".gitignore"
     text = path.read_text() if path.exists() else ""
     if IGNORE_ENTRY in text.splitlines():
@@ -114,12 +109,9 @@ def _ensure_ignored(repo_dir: Path) -> str | None:
 
 
 def _seed_core_skills(repo_dir: Path) -> bool:
-    """Copy tracked core skills into ``skills/``, never over an existing file.
-
-    File-by-file rather than directory-by-directory: a skill directory that
-    exists but has lost its SKILL.md still needs seeding, and an installed
-    file that is present may be chief's own edit and is left alone.
-    """
+    """Copy tracked core skills into ``skills/``, never over an existing file."""
+    # File-by-file, not per directory: a skill directory that lost its SKILL.md
+    # still needs seeding, and a present file may be chief's own edit.
     source = repo_dir / CORE_SKILLS_DIR
     if not source.is_dir():
         return False
@@ -140,14 +132,11 @@ def _seed_core_skills(repo_dir: Path) -> bool:
 
 
 def _record_base(repo_dir: Path) -> bool:
-    """Pin the release this box is on, if it has no pin yet.
-
-    Prefers the newest release contained in HEAD — that is literally the
-    release the box runs. Failing that (a box whose lineage upstream has since
-    rewritten) the merge base against the newest release is the honest answer.
-    Neither available means no safe base exists, and inventing one would apply
-    the next update as a wholesale takeover, so the pin is left unset.
-    """
+    """Pin the release this box is on, if it has no pin yet."""
+    # Prefer the newest release contained in HEAD: it is literally what the box
+    # runs. Failing that (upstream rewrote the lineage) the merge base against
+    # the newest release is the honest answer. With neither, leave the pin unset:
+    # an invented base would apply the next update as a wholesale takeover.
     if basepin.read_base(repo_dir) is not None:
         return False
     known = releases.all_releases(repo_dir)

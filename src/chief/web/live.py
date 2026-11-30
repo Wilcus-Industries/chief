@@ -24,13 +24,23 @@ def build_live_routes(
     is_authed: Callable[[Request], bool],
     unauthorized: Unauthorized,
 ) -> list[Route]:
-    """``/approve`` resolves the same broker a gray-zone card's ``ask`` is
-    waiting on — first answer wins, whether it lands here or on the origin
-    channel; a second (or too-late) answer is a no-op, reported as 409.
-    ``/events`` replays a still-pending card to a late-joining watcher — a
-    blocked, watched thread must never stall silently (#267 AC4).
+    """Build the ``/approve`` and ``/events`` routes.
+
+    ``/approve`` resolves the broker's pending card; a second or too-late answer
+    is a no-op reported as 409. ``/events`` streams hub frames over SSE and
+    replays a still-pending card to a late-joining watcher.
+
+    Args:
+        hub: Fans frames out to watchers.
+        approvals: Broker holding the cards awaiting an answer.
+        is_authed: Whether a request carries a valid session.
+        unauthorized: Builds the response for an unauthenticated request.
+
+    Returns:
+        The two routes.
     """
 
+    # First answer wins, whether it lands here or on the origin channel.
     async def approve(request: Request) -> Response:
         if not is_authed(request):
             return unauthorized()
@@ -45,6 +55,7 @@ def build_live_routes(
         if not is_authed(request):
             return unauthorized()
         thread = request.query_params.get("thread") or None
+        # A blocked, watched thread must never stall silently (#267 AC4).
         queue = hub.listen(thread)
         if thread is not None:
             question = approvals.pending_question(thread)

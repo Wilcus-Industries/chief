@@ -36,12 +36,28 @@ def _capture(
 
 
 async def run_check(cmd: Sequence[str], root: Path) -> tuple[int, str]:
-    """One done-check command off the event loop, bounded by the timeout."""
+    """Run one done-check command off the event loop, bounded by a timeout.
+
+    Args:
+        cmd: The command and its arguments (never a shell string).
+        root: Working directory to run in.
+
+    Returns:
+        The exit code and combined output; a timeout reports code 1.
+    """
     return await asyncio.to_thread(_capture, cmd, root, CHECK_TIMEOUT_SECONDS)
 
 
 async def run_checks(checks: Sequence[Sequence[str]], root: Path) -> str | None:
-    """Run every check command; return combined output on first failure."""
+    """Run the check commands in order, stopping at the first failure.
+
+    Args:
+        checks: The commands to run.
+        root: Working directory to run them in.
+
+    Returns:
+        The failing command and the tail of its output, or ``None`` if all pass.
+    """
     for cmd in checks:
         code, output = await run_check(cmd, root)
         if code != 0:
@@ -50,7 +66,18 @@ async def run_checks(checks: Sequence[Sequence[str]], root: Path) -> str | None:
 
 
 async def run_git(root: Path, *args: str) -> str:
-    """Run a git command in ``root``; raise on a non-zero exit."""
+    """Run a git command.
+
+    Args:
+        root: Working directory to run in.
+        *args: Arguments to ``git``.
+
+    Returns:
+        The combined output.
+
+    Raises:
+        RuntimeError: Git exited non-zero.
+    """
     code, output = await asyncio.to_thread(_capture, ("git", *args), root)
     if code != 0:
         raise RuntimeError(f"git {' '.join(args)} failed: {output}")
@@ -58,23 +85,29 @@ async def run_git(root: Path, *args: str) -> str:
 
 
 async def dirty_files(root: Path) -> list[str]:
-    """Changed working-tree paths, excluding the pipeline's own marker.
+    """List changed working-tree paths, excluding the pipeline's own marker.
 
-    The rollback marker is the pipeline's runtime state, written post-commit
-    and normally cleared on the next healthy boot. If it lingers (recovery
-    skipped, crash), it must not count as a change and commit an empty
-    marker-only edit. ``.gitignore`` also lists it so human ``git status``
-    stays clean; this filter is belt-and-suspenders.
+    Args:
+        root: The git checkout.
+
+    Returns:
+        The changed paths.
+
+    Raises:
+        RuntimeError: Git failed.
     """
+    # The rollback marker is runtime state, normally cleared on the next healthy
+    # boot. If it lingers (recovery skipped, crash) it must not count as a change
+    # and commit a marker-only edit. ``.gitignore`` lists it too; this is
+    # belt-and-suspenders.
     lines = (await run_git(root, "status", "--porcelain")).splitlines()
     paths = [_porcelain_path(line) for line in lines if line.strip()]
     return [path for path in paths if path != MARKER_NAME]
 
 
 def _porcelain_path(line: str) -> str:
-    """The (new) path from one porcelain line: renames read ``XY old -> new``
-    and special-char paths come double-quoted — report just the destination.
-    """
+    """Return the destination path from one porcelain line."""
+    # Renames read ``XY old -> new`` and special-char paths come double-quoted.
     path = line[3:]
     if " -> " in path:
         path = path.split(" -> ", 1)[1]

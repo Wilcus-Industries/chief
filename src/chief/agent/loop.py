@@ -57,8 +57,11 @@ REPEAT_LIMIT = 3
 class TurnResult:
     """Outcome of one full turn: final assistant text plus summed usage.
 
-    ``notice`` carries an out-of-band owner message (e.g. a budget warning)
-    the adapter should deliver after the reply.
+    Attributes:
+        text: The final assistant text.
+        usage: Usage summed over the turn's model calls.
+        notice: Out-of-band owner message (e.g. a budget warning) the adapter
+            should deliver after the reply.
     """
 
     text: str
@@ -91,12 +94,30 @@ async def run_turn(
     before that answer reached them: the answer goes out via ``on_interim`` and
     the turn continues on the new text, keeping the conversation in order.
 
-    Reasoning streams to ``on_reasoning`` and is stored on its assistant
-    message for display, but is stripped from everything sent to the model.
+    Reasoning is stored on its assistant message for display, but is stripped
+    from everything sent to the model.
 
-    ``stop`` returning True after a tool batch ends the turn there with the
-    last assistant text — a subagent that called ``finish`` costs no further
-    model call. ``on_usage`` sees each model call's usage as it lands.
+    Args:
+        provider: Model provider to stream from.
+        model: Model name for every call in the turn.
+        messages: Transcript, extended in place.
+        tools: Dispatcher that runs the model's tool calls.
+        on_delta: Receives streamed answer text.
+        post_tool: Screens each tool result before the model sees it.
+        on_commit: Fires after each message is appended, to persist it.
+        on_tool: Fires as each tool call starts.
+        on_tool_result: Fires after each tool result lands.
+        injections: Inbox of owner messages offered mid-turn.
+        on_interim: Receives an answer superseded by a waiting injection.
+        on_reasoning: Receives streamed reasoning text.
+        stop: Returning True after a tool batch ends the turn there with the
+            last assistant text (a subagent that called ``finish`` costs no
+            further model call).
+        on_usage: Sees each model call's usage as it lands.
+        max_iterations: Cap on model calls in the turn.
+
+    Returns:
+        The final text and summed usage; an error text on hitting the cap.
     """
     usage = Usage()
     seen_calls: dict[tuple[str, str], int] = {}

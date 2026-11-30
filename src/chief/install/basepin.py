@@ -38,7 +38,13 @@ PENDING_NAME = "data/update_pending.json"
 
 @dataclass(frozen=True)
 class Pending:
-    """An applied-but-not-yet-proven update."""
+    """An applied-but-not-yet-proven update.
+
+    Attributes:
+        commit: The release commit that was applied.
+        version: The release tag that was applied.
+        head: The pre-update HEAD the release was applied on top of.
+    """
 
     commit: str
     version: str
@@ -46,17 +52,30 @@ class Pending:
 
 
 def read_base(repo_dir: Path) -> str | None:
-    """The pinned release commit, or ``None`` when the box has never synced."""
+    """Return the pinned release commit.
+
+    Args:
+        repo_dir: The box's git checkout.
+
+    Returns:
+        The commit hash, or ``None`` when the box has never synced.
+    """
     return _git(repo_dir, "rev-parse", "--verify", "--quiet", BASE_REF)
 
 
 def write_base(repo_dir: Path, commit: str) -> bool:
-    """Pin ``commit`` as the base the local layer is measured against.
+    """Pin a commit as the base the local layer is measured against.
 
-    Resolves it first: ``git update-ref`` reads an all-zero or unknown object
-    as *delete the ref*, so an unusable value would quietly leave the box with
-    no pin at all — the one state an update cannot recover from on its own.
+    Args:
+        repo_dir: The box's git checkout.
+        commit: Any rev that resolves to a commit.
+
+    Returns:
+        ``True`` when pinned, ``False`` when ``commit`` does not resolve.
     """
+    # Resolve first: ``git update-ref`` reads an all-zero or unknown object as
+    # *delete the ref*, which would leave the box with no pin at all — the one
+    # state an update cannot recover from on its own.
     resolved = _git(
         repo_dir, "rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"
     )
@@ -68,24 +87,40 @@ def write_base(repo_dir: Path, commit: str) -> bool:
 
 
 def record_pending(repo_dir: Path, *, commit: str, version: str, head: str) -> None:
-    """Note the release just applied and the HEAD it was applied on top of."""
+    """Record the release just applied and the HEAD it was applied on top of.
+
+    Args:
+        repo_dir: The box's git checkout.
+        commit: The release commit applied.
+        version: The release tag applied.
+        head: The pre-update HEAD.
+    """
     path = repo_dir / PENDING_NAME
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"commit": commit, "version": version, "head": head}))
 
 
 def clear_pending(repo_dir: Path) -> None:
-    """Forget a pending update. Idempotent — missing is fine.
+    """Forget a pending update; a missing record is fine.
 
-    Called when an update is abandoned before it lands: the record must not
-    outlive the applied tree, or a later unrelated commit would let
-    :func:`resolve_pending` read HEAD movement as proof the update landed.
+    Args:
+        repo_dir: The box's git checkout.
     """
+    # Callers abandoning an update must clear this: the record must not outlive
+    # the applied tree, or a later unrelated commit would let
+    # :func:`resolve_pending` read HEAD movement as proof the update landed.
     (repo_dir / PENDING_NAME).unlink(missing_ok=True)
 
 
 def read_pending(repo_dir: Path) -> Pending | None:
-    """The pending record, or ``None`` when there is none (or it is corrupt)."""
+    """Return the pending record.
+
+    Args:
+        repo_dir: The box's git checkout.
+
+    Returns:
+        The record, or ``None`` when there is none or it is corrupt.
+    """
     try:
         raw = json.loads((repo_dir / PENDING_NAME).read_text())
         return Pending(
@@ -98,11 +133,17 @@ def read_pending(repo_dir: Path) -> Pending | None:
 
 
 def resolve_pending(repo_dir: Path) -> str | None:
-    """Settle a pending update on a healthy boot; return the version pinned.
+    """Settle a pending update on a healthy boot.
 
     Advances the pin only when HEAD has moved off the pre-update commit —
     proof that the seatbelt's done-check went green and committed. Either way
     the record is cleared, so a stale one can never advance the pin later.
+
+    Args:
+        repo_dir: The box's git checkout.
+
+    Returns:
+        The version pinned, or ``None`` when nothing was pending or it did not land.
     """
     pending = read_pending(repo_dir)
     if pending is None:

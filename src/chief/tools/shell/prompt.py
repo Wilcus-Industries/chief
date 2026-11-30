@@ -20,10 +20,11 @@ HOST_SHELL_CONTRACT = (
 
 
 def shell_label() -> str:
-    """The bare name of the shell the tool will drive (``zsh``/``bash``/…).
+    """Name the shell the tool will drive, for the system prompt's dialect hint.
 
-    Names the dialect for the system prompt so the agent can't assume bash on a zsh
-    host. Best-effort: ``"a shell"`` if none resolves, so prompt assembly never fails.
+    Returns:
+        The bare shell name (``zsh``/``bash``/…), or ``"a shell"`` if none
+        resolves, so prompt assembly never fails.
     """
     try:
         return Path(resolve_shell()[0]).name
@@ -32,12 +33,13 @@ def shell_label() -> str:
 
 
 def host_label() -> str:
-    """The OS the daemon runs on, for the system prompt.
+    """Name the OS the daemon runs on, for the system prompt.
 
-    ``Darwin`` → ``macOS <ver>`` (BSD userland — ``sed -i ''``, ``pbcopy``, no ``apt``).
-    Linux → the distro's ``PRETTY_NAME`` from ``/etc/os-release`` (``Arch Linux``,
-    ``Ubuntu 22.04.4 LTS``) so the agent picks the right package manager; a bare
-    ``Linux`` if that file is absent. Any other platform reports its own name.
+    Returns:
+        ``macOS <ver>`` on Darwin; on Linux the distro's ``PRETTY_NAME`` from
+        ``/etc/os-release`` (``Arch Linux``, ``Ubuntu 22.04.4 LTS``) so the
+        agent picks the right package manager, or a bare ``Linux`` if that
+        file is absent; any other platform's own name.
     """
     system = platform.system()
     if system == "Darwin":
@@ -53,7 +55,7 @@ def host_label() -> str:
 
 
 def shell_prompt_line() -> str:
-    """One line for the system prompt: the host OS, the shell tool, and its dialect."""
+    """Build the system-prompt line naming the host OS, shell tool, and dialect."""
     return (
         f"\n\nYou are running as a daemon on {host_label()}. You have a `shell` tool "
         f"that runs commands on the host via {shell_label()} — mind the OS and that "

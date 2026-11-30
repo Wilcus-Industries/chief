@@ -1,5 +1,7 @@
-"""The adapter interface. Channels are dumb pipes: deliver inbound Messages,
-expose send. Nothing channel-specific lives outside the adapter itself.
+"""The adapter interface.
+
+Channels are dumb pipes: deliver inbound Messages, expose send. Nothing
+channel-specific lives outside the adapter itself.
 """
 
 import time
@@ -41,8 +43,10 @@ Inject = Callable[[Message, Requeue], bool]
 
 
 class Adapter(ABC):
-    """A channel endpoint. Subclasses deliver inbound Messages to the
-    dispatcher callback they were constructed with.
+    """A channel endpoint.
+
+    Subclasses deliver inbound Messages to the dispatcher callback they were
+    constructed with.
     """
 
     name: str

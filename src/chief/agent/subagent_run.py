@@ -53,21 +53,21 @@ class SubagentRun:
     cancelled_by: str | None = None  # None on a silent cancel (orphan cleanup)
 
     def pending(self) -> bool:
-        """The loop's ``Injections``: a message is waiting for this run."""
+        """Report whether a message is waiting (the loop's ``Injections``)."""
         return bool(self.inbox)
 
     async def take(self) -> list[dict[str, Any]]:
-        """Drain the inbox: the user messages the loop (or an idle wake)
-        appends as they are.
-        """
+        """Drain the inbox of stamped user messages, appended as they are."""
         taken, self.inbox = self.inbox, []
         return taken
 
     def progress(self) -> str:
-        """The last assistant text so far, cut short — the 'partial progress'
-        in a kill or cancel notice. Read off the transcript, which the loop
-        grows in place, so a run killed mid-turn reports where it got to.
+        """Return the last assistant text so far, cut short.
+
+        This is the 'partial progress' in a kill or cancel notice.
         """
+        # Read off the transcript, which the loop grows in place, so a run
+        # killed mid-turn reports where it got to.
         said = (
             m["content"]
             for m in reversed(self.messages)
@@ -77,7 +77,11 @@ class SubagentRun:
         return text if len(text) <= PROGRESS_CHARS else text[:PROGRESS_CHARS] + "…"
 
     def ended(self, how: str) -> str:
-        """A kill/cancel notice body: what happened, the task, the progress."""
+        """Build a kill/cancel notice body: what happened, the task, the progress.
+
+        Args:
+            how: What happened, e.g. ``"cancelled by owner"``.
+        """
         return f"{how}.\ntask: {self.task}\nlast progress: {self.progress()}"
 
 
@@ -85,7 +89,12 @@ TASK_PREVIEW_CHARS = 60
 
 
 def describe(run: SubagentRun, now: float) -> str:
-    """One ``/tasks`` / ``action=list`` line for a live run."""
+    """Render one ``/tasks`` / ``action=list`` line for a live run.
+
+    Args:
+        run: The run to describe.
+        now: Current ``time.monotonic()`` reading, to compute its age.
+    """
     state = "running" if run.running else "idle"
     task = run.task
     if len(task) > TASK_PREVIEW_CHARS:
@@ -96,24 +105,45 @@ def describe(run: SubagentRun, now: float) -> str:
 
 
 def describe_all(runs: list[SubagentRun]) -> str:
-    """Every line, or the empty-list answer."""
+    """Render a line per run, or the empty-list answer.
+
+    Args:
+        runs: The runs to describe.
+    """
     now = time.monotonic()
     return "\n".join(describe(r, now) for r in runs) or "no subagents running"
 
 
 class RunTools:
-    """The run's dispatcher: its filtered, gated tools plus ``finish``, which
-    never reaches the gate — it only marks the run done.
+    """The run's dispatcher: its filtered, gated tools plus ``finish``.
+
+    ``finish`` never reaches the gate; it only marks the run done.
     """
 
     def __init__(self, inner: ToolDispatcher, run: SubagentRun) -> None:
+        """Wrap a run's tools.
+
+        Args:
+            inner: The run's filtered, gated dispatcher.
+            run: The run that ``finish`` marks done.
+        """
         self._inner = inner
         self._run = run
 
     def specs(self) -> list[ToolSpec]:
+        """List the inner tool specs plus ``finish``."""
         return [*self._inner.specs(), FINISH_SPEC]
 
     async def dispatch(self, call: ToolCall, context: ToolContext | None = None) -> str:
+        """Run a tool call, handling ``finish`` here and the rest via the inner one.
+
+        Args:
+            call: The tool call to run.
+            context: Session context passed through to the inner dispatcher.
+
+        Returns:
+            The tool's result text.
+        """
         if call.name == FINISH_SPEC.name:
             self._run.finished_result = str(call.arguments.get("result", ""))
             return "finished"

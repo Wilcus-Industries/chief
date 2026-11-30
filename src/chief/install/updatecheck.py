@@ -41,7 +41,13 @@ _refreshing = False
 
 @dataclass(frozen=True)
 class UpdateStatus:
-    """The release this box is pinned at, and the newest one published."""
+    """The release this box is pinned at, and the newest one published.
+
+    Attributes:
+        current: Tag the box is pinned at; empty when not on a release commit.
+        latest: Newest published release tag.
+        checked_at: Unix time the verdict was computed.
+    """
 
     current: str
     latest: str
@@ -49,15 +55,25 @@ class UpdateStatus:
 
     @property
     def stale(self) -> bool:
+        """Report whether the verdict is old enough to refresh."""
         return (time.time() - self.checked_at) > STALE_AFTER_SECONDS
 
     @property
     def behind(self) -> bool:
+        """Report whether a newer release than the pinned one is out."""
         return bool(self.latest) and self.latest != self.current
 
 
 def refresh(repo_dir: Path, *, status_path: Path = STATUS_PATH) -> UpdateStatus | None:
-    """Fetch tags and re-resolve, writing the cache. ``None`` if git can't answer."""
+    """Fetch tags, re-resolve the newest release and write the cache.
+
+    Args:
+        repo_dir: The box's git checkout.
+        status_path: Where the cached verdict is written.
+
+    Returns:
+        The fresh verdict, or ``None`` if git cannot answer.
+    """
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
     try:
         fetched = _git(
@@ -119,7 +135,14 @@ def _write(status: UpdateStatus, status_path: Path) -> None:
 
 
 def read_status(status_path: Path = STATUS_PATH) -> UpdateStatus | None:
-    """Load the cached verdict. Missing or corrupt reads as "no news"."""
+    """Load the cached verdict.
+
+    Args:
+        status_path: Where the verdict was cached.
+
+    Returns:
+        The verdict, or ``None`` when the cache is missing or corrupt.
+    """
     try:
         raw = json.loads(status_path.read_text())
         return UpdateStatus(
@@ -132,7 +155,14 @@ def read_status(status_path: Path = STATUS_PATH) -> UpdateStatus | None:
 
 
 def notice(status: UpdateStatus | None) -> str | None:
-    """The line chief sees, or ``None`` when there is nothing worth saying."""
+    """Phrase the update notice chief sees.
+
+    Args:
+        status: The cached verdict, if any.
+
+    Returns:
+        The notice line, or ``None`` when there is nothing worth saying.
+    """
     if status is None or not status.behind:
         return None
     running = f"on {status.current}" if status.current else "on an unrecorded base"
@@ -149,9 +179,16 @@ def session_start_notice(
 ) -> Callable[[TurnContext], Awaitable[str | None]]:
     """Build the ``session_start`` hook that reports a pending core release.
 
-    Reads only. When the cached verdict has aged out it kicks off a refresh in
-    the background and still returns the old answer immediately, so a session
+    The hook only reads the cache. When the verdict has aged out it kicks off a
+    background refresh and still returns the old answer at once, so a session
     never waits on git.
+
+    Args:
+        repo_dir: The box's git checkout.
+        status_path: Where the verdict is cached.
+
+    Returns:
+        The async hook.
     """
 
     async def hook(turn: TurnContext) -> str | None:

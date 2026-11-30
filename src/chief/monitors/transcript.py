@@ -39,18 +39,48 @@ class Namer:
     def __init__(
         self, roster: Roster | None = None, owner_handles: Sequence[str] = ()
     ) -> None:
+        """Bind the namer to its roster and owner handles.
+
+        Args:
+            roster: Names speakers by handle; None names none.
+            owner_handles: The owner's handles.
+        """
         self._roster = roster
         self._owner = frozenset(normalize_handle(h) for h in owner_handles if h)
 
     def trusted(self, line: Line) -> bool:
-        """Chief's own words and the owner's need no injection screen."""
+        """Report whether a line needs no injection screen.
+
+        Chief's own words and the owner's do not.
+
+        Args:
+            line: The line to check.
+
+        Returns:
+            True for chief's own or the owner's line.
+        """
         return line.mine or self.is_owner(line.sender)
 
     def is_owner(self, handle: str) -> bool:
+        """Report whether a handle is one of the owner's.
+
+        Args:
+            handle: The handle to check.
+
+        Returns:
+            True if it is an owner handle.
+        """
         return bool(handle) and normalize_handle(handle) in self._owner
 
     def labels(self, lines: Sequence[Line]) -> dict[str, str]:
-        """``{handle: label}`` for every non-chief speaker in ``lines``."""
+        """Label every non-chief speaker.
+
+        Args:
+            lines: The lines whose speakers are labelled.
+
+        Returns:
+            A label for each speaker's handle.
+        """
         full = {
             line.sender: self._full_name(line.sender) for line in lines if not line.mine
         }
@@ -68,8 +98,15 @@ class Namer:
         return labels
 
     def legend(self, lines: Sequence[Line]) -> str:
-        """``Henry = +1555…`` for each named speaker, so the handle (the
-        identity monitors scope on) is still one glance away.
+        """Map each named speaker to their handle, like ``Henry = +1555…``.
+
+        The handle is the identity monitors scope on, so it stays one glance away.
+
+        Args:
+            lines: The lines whose speakers are listed.
+
+        Returns:
+            The ``label = handle`` pairs joined by ``;``.
         """
         pairs = [
             f"{label} = {_UNSAFE.sub('', handle)[:64]}"
@@ -94,9 +131,18 @@ def render(
     withhold: bool = False,
     clock: Callable[[], float] = time.time,
 ) -> str:
-    """The chat log for ``lines``. Lines past ``new_after`` from anyone but
-    chief carry :data:`NEW_MARK` (``None``: none are new). ``withhold``
-    replaces every untrusted line's text with :data:`WITHHELD`.
+    """Render thread lines as the chat log a wake reads.
+
+    Args:
+        lines: The lines, oldest first.
+        namer: Labels the speakers.
+        new_after: Lines past this id from anyone but chief carry
+            :data:`NEW_MARK`; None marks none.
+        withhold: Replace every untrusted line's text with :data:`WITHHELD`.
+        clock: Supplies the current time, for dating lines.
+
+    Returns:
+        One line per message.
     """
     labels = namer.labels(lines)
     today = datetime.fromtimestamp(clock()).date()

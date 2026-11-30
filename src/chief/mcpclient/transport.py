@@ -15,8 +15,17 @@ async def open_session(
 ) -> ClientSession:
     """Open ``config``'s transport and an initialized session on it.
 
-    Both close with ``stack``. ``auth`` rides on a url server's requests (the
-    OAuth provider); a stdio server has no use for it.
+    Args:
+        stack: Closes the transport and the session when it exits.
+        config: The server to open.
+        auth: Rides on a url server's requests (the OAuth provider); a stdio
+            server has no use for it.
+
+    Returns:
+        The initialized session.
+
+    Raises:
+        ValueError: If the config has neither a url nor a command.
     """
     if config.url is not None:
         read, write, _ = await stack.enter_async_context(

@@ -21,12 +21,29 @@ DEFAULT_LAUNCHER = Path.home() / ".local" / "bin" / "chief"
 
 
 def web_url(port: int | None = None) -> str:
+    """Build the web UI's local URL.
+
+    Args:
+        port: Port override; defaults to the configured ``web_port``.
+
+    Returns:
+        The URL, with a trailing slash.
+    """
     config = load_config()
     return f"http://127.0.0.1:{port or config.web_port}/"
 
 
 def wait_for_health(url: str, *, timeout: float, interval: float = 0.25) -> bool:
-    """Poll until any served answer (< 500) arrives — a login redirect counts."""
+    """Poll until the web UI answers; a login redirect counts.
+
+    Args:
+        url: The URL to poll.
+        timeout: Seconds to keep trying.
+        interval: Seconds between attempts.
+
+    Returns:
+        ``True`` once any answer below 500 arrives, ``False`` on timeout.
+    """
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -58,12 +75,28 @@ def uninstall(
     say: Callable[[str], None] = print,
     execute: StepRunner = default_step_runner,
 ) -> int:
-    """Remove service + launcher; ``purge_data`` also deletes data/secrets.
+    """Remove the service and launcher, and optionally data and the account.
 
-    The dedicated system account is only removed when asked for — its home
-    holds chief's own message store. ``--remove-account`` / ``--keep-account``
-    are the non-interactive answers; without either, uninstall asks.
+    Args:
+        service: The autostart service to remove.
+        launcher: The launcher script to delete.
+        repo_dir: The checkout whose ``data/`` and ``secrets/`` may be purged.
+        purge_data: Also delete ``data/`` and ``secrets/``.
+        assume_yes: Skip confirmation; the account is then kept unless
+            ``remove_account`` is set.
+        remove_account: Delete the dedicated account without asking.
+        keep_account: Keep the dedicated account without asking.
+        user: The dedicated account's name.
+        group: The shared group's name.
+        confirm: Prompts the owner and returns their answer.
+        say: Sink for progress lines.
+        execute: Runs each account-removal step.
+
+    Returns:
+        ``0`` on success, ``1`` if the owner declined the data purge.
     """
+    # The account is removed only on request: its home holds chief's own
+    # message store.
     if purge_data and not assume_yes:
         answer = confirm(
             f"Delete {repo_dir / 'data'} and {repo_dir / 'secrets'} too? [y/N] "

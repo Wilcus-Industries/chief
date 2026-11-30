@@ -47,6 +47,11 @@ def _parse_header(s: str):
 
 
 def main() -> int:
+    """Poll a JSON endpoint and print the new items as Markdown.
+
+    Returns:
+        The process exit code: 0 on success, 2 on a failed or malformed fetch.
+    """
     p = argparse.ArgumentParser(description="Poll a JSON endpoint.")
     p.add_argument("--name", required=True, help="Watcher name (used for state file)")
     p.add_argument("--url", required=True, help="JSON endpoint URL")

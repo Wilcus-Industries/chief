@@ -30,11 +30,21 @@ SCREEN_TIMEOUT_SHARE = 0.8
 def build_hooks(
     config: Config, provider: Provider, budget: Budget, audit: AuditLog | None = None
 ) -> tuple[HookRegistry, Classifier, Screen]:
-    """Every installed package's hooks, plus the classifier and the screen.
+    """Build the hook registry, the classifier, and the tool screen.
 
     The classifier is built first and returned because hooks *and* monitors
     share it; the screen rides on it (TypeSafe first, ``screen_fallback``
     model second) and is registered as the core ``post_tool`` hook.
+
+    Args:
+        config: Daemon config supplying models, timeouts and screen settings.
+        provider: Model provider the classifier calls.
+        budget: Spend tracker shared with TypeSafe and the classifier.
+        audit: Log the screen records its verdicts to, if any.
+
+    Returns:
+        The registry with every installed package's hooks, the shared
+        classifier, and the screen.
     """
     hooks = HookRegistry()
     screen_budget = config.hooks_timeout_seconds * SCREEN_TIMEOUT_SHARE

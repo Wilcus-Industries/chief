@@ -5,11 +5,7 @@ from typing import Any
 
 
 def _content_text(content: Any) -> str:
-    """The human-readable text of a wire message's content.
-
-    Content is either a plain string or a list of typed blocks (text + tool
-    use/result); only the text blocks are shown, the rest is machinery.
-    """
+    """Return the text of a wire message's content, ignoring non-text blocks."""
     if isinstance(content, str):
         return content
     if isinstance(content, list):
@@ -24,12 +20,17 @@ def _content_text(content: Any) -> str:
 def render_transcript(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Map stored wire messages to display rows the UI renders, in order.
 
-    A user/assistant message with text becomes an ``{role: owner|chief,
-    text}`` row. Each tool call an assistant message made becomes its own
-    ``{role: tool, call_id, name}`` row, collapsed — no args or result, those
-    are fetched lazily (see :func:`find_tool_call`) so the payload's size
-    tracks message count, not tool-output size. System prompts and bare
-    tool-result messages carry nothing to show here and drop out.
+    A user/assistant message with text becomes an ``{role: owner|chief, text}``
+    row. Each tool call becomes its own ``{role: tool, call_id, name}`` row with
+    no args or result (see :func:`find_tool_call`), so the payload tracks message
+    count, not tool-output size. System prompts and bare tool-result messages
+    drop out.
+
+    Args:
+        messages: Stored wire messages, oldest first.
+
+    Returns:
+        The display rows.
     """
     rows: list[dict[str, Any]] = []
     for message in messages:
@@ -58,13 +59,17 @@ def render_transcript(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def find_tool_call(
     messages: list[dict[str, Any]], call_id: str
 ) -> tuple[str, dict[str, Any], str | None] | None:
-    """One tool call's name, parsed args, and result from a stored transcript.
+    """Find one tool call's name, parsed args, and result in a transcript.
 
-    The result is ``None`` when the call landed but its result hasn't (a turn
-    still running its tool loop, or a crash-interrupted call not yet
-    repaired) — the lazy endpoint reports that as pending. Returns ``None``
-    outright when the call id is absent altogether: either the turn hasn't
-    reached it yet, or an old call was folded away by compaction.
+    Args:
+        messages: Stored wire messages, oldest first.
+        call_id: The tool call's id.
+
+    Returns:
+        ``(name, args, result)``, where ``result`` is None while the call has
+        no result yet (the turn is still running, or a crash left it unrepaired).
+        None outright when the call id is absent: the turn has not reached it,
+        or compaction folded it away.
     """
     name: str | None = None
     args: dict[str, Any] = {}
@@ -87,10 +92,17 @@ def find_tool_call(
 def tool_call_response(
     messages: list[dict[str, Any]], call_id: str, busy: bool
 ) -> dict[str, Any]:
-    """The lazy tool-call endpoint's JSON body: ``ok`` with args + result, or
-    ``pending``/``compacted`` — see :func:`find_tool_call` for which. ``busy``
-    is the thread's live-session status, the only signal available once the
-    call id isn't in the transcript at all.
+    """Build the lazy tool-call endpoint's JSON body.
+
+    Args:
+        messages: Stored wire messages, oldest first.
+        call_id: The tool call's id.
+        busy: Whether the thread's live session is mid-turn; the only signal
+            left once the call id is not in the transcript at all.
+
+    Returns:
+        ``ok`` with name, args and result, or a ``pending`` / ``compacted``
+        status (see :func:`find_tool_call`).
     """
     found = find_tool_call(messages, call_id)
     if found is None:

@@ -37,6 +37,8 @@ PREAMBLE = (
 
 @dataclass(frozen=True)
 class AgentDef:
+    """One parsed subagent definition file."""
+
     name: str
     description: str
     system_prompt: str
@@ -48,12 +50,31 @@ class AgentRegistry:
     """Scans the agents dir for definitions."""
 
     def __init__(self, root: Path) -> None:
+        """Point the registry at an agents directory.
+
+        Args:
+            root: Directory holding the ``*.md`` definitions.
+        """
         self._root = root
 
     def scan(self) -> list[AgentDef]:
+        """Parse every definition file in the directory.
+
+        Returns:
+            The definitions, sorted by file name; files without frontmatter are
+            skipped.
+        """
         return [d for f in sorted(self._root.glob("*.md")) if (d := _parse(f))]
 
     def get(self, name: str) -> AgentDef | None:
+        """Look up a definition by name.
+
+        Args:
+            name: The agent's name.
+
+        Returns:
+            The definition, or None when no file declares that name.
+        """
         return next((d for d in self.scan() if d.name == name), None)
 
 
@@ -90,6 +111,14 @@ class FilteredTools:
         allow: tuple[str, ...] | None,
         subagent: bool = False,
     ) -> None:
+        """Restrict a dispatcher to an allowlist.
+
+        Args:
+            inner: The dispatcher being filtered.
+            allow: Permitted tool names; None allows every tool.
+            subagent: True for a detached subagent, which always gets
+                ``send_msg`` and never ``restart`` / ``revert_edits``.
+        """
         self._inner = inner
         self._allow = allow
         self._always = frozenset({"send_msg"}) if subagent else frozenset()
@@ -101,29 +130,63 @@ class FilteredTools:
         return self._allow is None or name in self._allow or name in self._always
 
     def specs(self) -> list[ToolSpec]:
+        """List the specs of the allowed tools.
+
+        Returns:
+            The inner dispatcher's specs, minus the excluded tools.
+        """
         return [s for s in self._inner.specs() if self._allowed(s.name)]
 
     async def dispatch(self, call: ToolCall, context: ToolContext | None = None) -> str:
+        """Run an allowed tool call, refusing any other.
+
+        Args:
+            call: The tool call the model made.
+            context: Passed through to the inner dispatcher.
+
+        Returns:
+            The tool's result, or an error string when the tool is not allowed.
+        """
         if not self._allowed(call.name):
             return f"error: tool '{call.name}' not allowed for this agent"
         return await self._inner.dispatch(call, context)
 
 
 class SubagentScope:
-    """The registry under a subagent's gate. The gate uses the run's context
-    (parent + run id) for cards and audit; only ``send_msg`` and MCP tools
-    (an opted-in server must see the parent's session) receive it. Native
-    tools run context-free: a subagent must not move its parent's shell cwd,
-    switch its model, or schedule as it.
+    """The registry under a subagent's gate.
+
+    The gate uses the run's context (parent + run id) for cards and audit; only
+    ``send_msg`` and MCP tools (an opted-in server must see the parent's
+    session) receive it. Native tools run context-free: a subagent must not
+    move its parent's shell cwd, switch its model, or schedule as it.
     """
 
     def __init__(self, inner: ToolDispatcher) -> None:
+        """Wrap a registry for a subagent run.
+
+        Args:
+            inner: The shared tool registry.
+        """
         self._inner = inner
 
     def specs(self) -> list[ToolSpec]:
+        """List the underlying registry's tool specs.
+
+        Returns:
+            The specs of every registered tool.
+        """
         return self._inner.specs()
 
     async def dispatch(self, call: ToolCall, context: ToolContext | None = None) -> str:
+        """Run a tool call, passing the context only to ``send_msg`` and MCP tools.
+
+        Args:
+            call: The tool call the model made.
+            context: The run's context; dropped for every other tool.
+
+        Returns:
+            The tool's result.
+        """
         if call.name != "send_msg" and not call.name.startswith("mcp_"):
             context = None
         return await self._inner.dispatch(call, context)
@@ -157,7 +220,13 @@ _SPAWN_SPEC = ToolSpec(
 def register_spawn_tool(
     registry: ToolRegistry, agents: AgentRegistry, pool: "SubagentPool"
 ) -> None:
-    """Expose spawn_agent (spawn/list/cancel), scoped to the caller's own runs."""
+    """Expose spawn_agent (spawn/list/cancel), scoped to the caller's own runs.
+
+    Args:
+        registry: Registry the tool is added to.
+        agents: Source of the named subagent definitions.
+        pool: Runs, lists and cancels the detached subagents.
+    """
 
     async def spawn_agent(
         context: ToolContext | None,

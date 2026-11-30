@@ -72,11 +72,10 @@ async def _build_agent_core(
     shell_service: ShellService,
     shell_guards: tuple[ShellGuard, ...],
 ) -> Core:
-    """Budget, bus, registry, the manager/dispatcher/tools_factory trio, and the
-    monitor/cron services. The trio stays in one scope so ``tools_factory``'s
-    late binding of ``dispatcher`` (created below it) resolves at call time —
-    splitting them would break the closure cycle.
-    """
+    """Build the budget, bus, registry, manager/dispatcher trio, monitors and cron."""
+    # The trio stays in one scope so ``tools_factory``'s late binding of
+    # ``dispatcher`` (created below it) resolves at call time; splitting them
+    # would break the closure cycle.
     budget = Budget(factory, config.budget_cap_usd, config.budget_warn_ratio)
     bus = EventBus()
     hub = ObserverHub()
@@ -163,7 +162,15 @@ async def _build_agent_core(
 
 
 async def build_app(config: Config, provider: Provider | None = None) -> App:
-    """Assemble every core service; ``provider`` overrides the built one (tests)."""
+    """Assemble every core service into the daemon.
+
+    Args:
+        config: Settings the whole daemon is built from.
+        provider: Overrides the provider built from ``config`` (tests).
+
+    Returns:
+        The wired application.
+    """
     provider = provider or build_provider(config)
     engine, factory, store = await build_persistence(config)
     gate = build_gate(config)

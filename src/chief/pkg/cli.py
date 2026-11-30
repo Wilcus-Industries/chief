@@ -33,7 +33,13 @@ INSTALLED_REGISTRY = Path("data/installed.yaml")
 
 @dataclass(frozen=True)
 class Row:
-    """One discovered package as the CLI reports it."""
+    """One discovered package as the CLI reports it.
+
+    Attributes:
+        source: ``"bundled"`` or ``"cloned"``.
+        installed: Whether the package is in the installed registry.
+        path: Where the package lives on disk.
+    """
 
     name: str
     description: str
@@ -45,7 +51,16 @@ class Row:
 def discover(
     bundled_root: Path, clone_root: Path, installed: Mapping[str, object]
 ) -> list[Row]:
-    """Scan both roots (bundled wins collisions) into installed-tagged rows."""
+    """Scan both package roots into rows tagged with installed status.
+
+    Args:
+        bundled_root: The bundled ``packages/`` directory; wins name collisions.
+        clone_root: The local clone of the chief-packages repo.
+        installed: The installed registry, keyed by package name.
+
+    Returns:
+        The rows, sorted by name.
+    """
     library = PackageLibrary((bundled_root, clone_root))
     rows = []
     for package in library.scan():
@@ -71,14 +86,11 @@ def _under(package: Package, root: Path) -> bool:
 
 
 def _config_has(config_raw: Mapping[str, object], key: str) -> bool:
-    """Is a manifest's dotted ``config_keys`` entry present in the raw config?
-
-    Manifests declare keys the way ``config_apply`` takes them
-    (``imessage.enabled``) while the raw config is nested, so a flat
-    membership test called every nested key absent — no package declaring one
-    could ever verify as installed. A non-mapping partway down is a
-    misconfiguration, reported like an absent key rather than raised.
-    """
+    """Check whether a dotted manifest key is present in the raw config."""
+    # Manifests declare keys the way ``config_apply`` takes them
+    # (``imessage.enabled``) but the raw config is nested, so a flat membership
+    # test would call every nested key absent. A non-mapping partway down is a
+    # misconfiguration, reported as absent rather than raised.
     node: object = config_raw
     for part in key.split("."):
         if not isinstance(node, Mapping) or part not in node:
@@ -94,12 +106,21 @@ def verify_install(
     skills_root: Path = Path("skills"),
     secrets_root: Path = Path("secrets"),
 ) -> list[str]:
-    """Postcondition check for a package install; empty means fully installed.
+    """Check that everything a package declares actually landed.
 
-    Everything declared must actually land — a half-install (skills copied,
-    no registry entry; a config key missing) was silent before: the hooks
-    loader skipped the package and discovery reported it uninstalled.
+    Args:
+        package: The package to check.
+        installed: The installed registry, keyed by package name.
+        config_raw: The raw, nested ``config.yaml`` contents.
+        skills_root: Directory installed skills land in.
+        secrets_root: Directory secret files land in.
+
+    Returns:
+        One message per missing piece; empty means fully installed.
     """
+    # A half-install (skills copied but no registry entry, a config key missing)
+    # must be reported: the hooks loader skips such a package and discovery
+    # lists it uninstalled, with nothing saying why.
     problems = []
     if package.name not in installed:
         problems.append(
@@ -136,6 +157,14 @@ def _matches(row: Row, query: str) -> bool:
 
 
 def render(rows: list[Row]) -> str:
+    """Format rows for the terminal, two lines per package.
+
+    Args:
+        rows: The packages to show.
+
+    Returns:
+        The text, or ``"no packages found"`` when there are none.
+    """
     if not rows:
         return "no packages found"
     lines = []
@@ -180,6 +209,15 @@ def _run_verify(name: str, config: Config) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Run the ``chief-pkg`` CLI, refreshing the packages clone first.
+
+    Args:
+        argv: Command-line arguments; ``None`` reads ``sys.argv``.
+
+    Raises:
+        SystemExit: On a usage error, an unknown package, or an incomplete
+            install found by ``verify``.
+    """
     args = sys.argv[1:] if argv is None else argv
     config = load_config()
     clone_if_missing(config.packages_repo, CLONED_PACKAGES_DIR)

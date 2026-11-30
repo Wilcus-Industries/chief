@@ -1,4 +1,6 @@
-"""JS for the focused buffer's stream-policy panel (#265): shows the resolved
+"""JS for the focused buffer's stream-policy panel (#265).
+
+Shows the resolved
 policy and its provenance (channel default vs a per-thread override), and
 flips one field at a time — each change POSTs straight to /policy, no save
 button, no page reload; the very next turn streams under it since dispatch

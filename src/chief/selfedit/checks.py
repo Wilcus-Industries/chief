@@ -20,12 +20,17 @@ DEFAULT_CHECKS: tuple[tuple[str, ...], ...] = (
 
 
 async def validate_live_config(validate: Callable[[], object]) -> str | None:
-    """Load the live config off the event loop; return the error on failure.
+    """Load the live config off the event loop.
 
-    Any load exception aborts the restart — this pre-restart gate is the only
-    prevention for a bad-config reboot, since git can't rewind a gitignored
-    ``config.yaml``.
+    Args:
+        validate: Loads the live config; may raise on a bad value.
+
+    Returns:
+        ``"<ExceptionType>: <message>"`` when loading fails, otherwise ``None``.
     """
+    # Any load exception must abort the restart: this gate is the only
+    # prevention for a bad-config reboot, since git can't rewind a gitignored
+    # ``config.yaml``.
     try:
         await asyncio.to_thread(validate)
     except Exception as exc:

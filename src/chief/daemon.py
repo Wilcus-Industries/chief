@@ -47,6 +47,10 @@ class App:
     inflight: InflightLog | None = None
 
     async def start(self) -> None:
+        """Start the adapters and services, then connect the MCP servers.
+
+        A server that fails to connect is logged and skipped.
+        """
         # Fail closed on monitors written before the scoping rule (#285).
         await self.monitor_service.disable_unscoped()
         await self.socket_adapter.start()
@@ -64,6 +68,7 @@ class App:
                 logger.exception("mcp server %s failed to connect", server.name)
 
     async def stop(self) -> None:
+        """Stop every service and adapter, then dispose the database engine."""
         await self.mcp_manager.stop()
         # End every web UI /events stream BEFORE stopping the web server: its
         # graceful shutdown waits for open connections, and those streams only

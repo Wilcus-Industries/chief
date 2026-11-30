@@ -37,8 +37,21 @@ def load_hooks(
     data_root: Path,
     classifier: Classifier,
 ) -> None:
-    """Register the hooks of every installed, non-disabled package that declares
-    them. Errors are contained per-package; the registry gains what loads.
+    """Register the hooks of every installed, non-disabled package.
+
+    Errors are contained per package; the registry gains whatever loads.
+
+    Args:
+        library: Source of the packages to scan.
+        installed: The install registry; only listed packages load.
+        registry: Receives each package's hooks.
+        provider: Model provider handed to each package's context.
+        models: Model roster handed to each package's context.
+        budget: Spend tracker handed to each package's context.
+        raw_config: Full config, sliced per package by its declared keys.
+        disabled: Package names to skip.
+        data_root: Parent of each package's private data dir.
+        classifier: Classifier handed to each package's context.
     """
     for pkg in library.scan():
         if pkg.name not in installed or pkg.name in disabled or pkg.hooks is None:

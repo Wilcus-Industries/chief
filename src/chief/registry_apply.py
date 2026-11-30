@@ -25,12 +25,18 @@ INSTALLED_REGISTRY = Path("data/installed.yaml")
 
 
 def load_installed(path: Path = INSTALLED_REGISTRY) -> dict[str, object]:
-    """The install registry: ``{name: {source}}`` (empty if absent).
+    """Load the install registry.
 
-    A registry that exists but doesn't parse to a mapping degrades to ``{}`` —
-    which silently turns every package's hooks off at once — so that
-    degradation must be LOUD: an ERROR naming the file, never a quiet empty.
+    Args:
+        path: The registry YAML file.
+
+    Returns:
+        ``{name: {source}}``; empty when the file is absent or does not parse to
+        a mapping (the latter logged as an error).
     """
+    # A registry that exists but doesn't parse to a mapping degrades to ``{}``,
+    # which silently turns every package's hooks off at once, so that
+    # degradation must stay LOUD: an ERROR naming the file, never a quiet empty.
     if not path.exists():
         return {}
     try:
@@ -61,12 +67,17 @@ def load_installed(path: Path = INSTALLED_REGISTRY) -> dict[str, object]:
 def apply(
     name: str, source: str, path: Path = INSTALLED_REGISTRY, remove: bool = False
 ) -> None:
-    """Set (or remove) ``name``'s registry entry, preserving the others.
+    """Set (or remove) a package's registry entry, preserving the others.
 
-    Reads through :func:`load_installed` so a corrupt registry degrades the
-    same LOUD way everywhere — and the documented remedy (rewrite it with
-    chief.registry_apply) is exactly this function running.
+    Args:
+        name: The package name.
+        source: Where the package came from, ``bundled`` or ``cloned``.
+        path: The registry YAML file.
+        remove: Delete the entry instead of setting it.
     """
+    # Reads through load_installed so a corrupt registry degrades the same LOUD
+    # way everywhere; the documented remedy (rewrite it with chief.registry_apply)
+    # is exactly this function running.
     data = load_installed(path)
     if remove:
         data.pop(name, None)
@@ -77,6 +88,11 @@ def apply(
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Register or deregister a package from the command line.
+
+    Args:
+        argv: Command-line arguments; ``sys.argv[1:]`` when None.
+    """
     parser = argparse.ArgumentParser(prog="chief.registry_apply")
     parser.add_argument("name")
     parser.add_argument("--source", choices=("bundled", "cloned"), default="bundled")

@@ -24,22 +24,29 @@ CLONED_PACKAGES_DIR = Path("data/packages")
 
 
 def dep_importable(dep: str) -> bool:
-    """Whether one manifest ``python_deps`` entry imports.
+    """Check whether one manifest ``python_deps`` entry imports.
 
-    ``python_deps`` lists IMPORT names (``yaml``), never distribution names
-    (``PyYAML``). A dotted name whose parent package is absent makes
-    ``find_spec`` raise instead of returning None — same answer: not there.
+    Args:
+        dep: An import name such as ``yaml``, never a distribution name.
+
+    Returns:
+        ``True`` if the module can be found.
     """
     try:
         return importlib.util.find_spec(dep) is not None
     except ModuleNotFoundError:
+        # A dotted name whose parent package is absent makes ``find_spec`` raise
+        # instead of returning None: same answer, not there.
         return False
 
 
 @dataclass(frozen=True)
 class HookSpec:
-    """Where a package's agent-loop hooks live: a module file and its
-    ``register(context, hooks)`` entry point, both relative to the package dir.
+    """Where a package's agent-loop hooks live.
+
+    Attributes:
+        module: The module file, relative to the package dir.
+        register: The ``register(context, hooks)`` entry point in that module.
     """
 
     module: str
@@ -48,7 +55,17 @@ class HookSpec:
 
 @dataclass(frozen=True)
 class Package:
-    """One package as declared by its manifest, plus where it was found."""
+    """One package as declared by its manifest, plus where it was found.
+
+    Attributes:
+        path: The package directory.
+        skills: Package-relative skill paths the install copies.
+        config_keys: Dotted config keys the package needs.
+        secrets: Secret file names the package needs.
+        python_deps: Import names the package needs importable.
+        hooks: Where its agent-loop hooks live, if it has any.
+        mcp_servers: MCP servers the package declares.
+    """
 
     name: str
     description: str
@@ -61,6 +78,11 @@ class Package:
     mcp_servers: tuple[McpServerSpec, ...] = ()
 
     def install_md(self) -> str:
+        """Read the package's ``INSTALL.md``.
+
+        Returns:
+            Its text, or an empty string when there is none.
+        """
         install = self.path / "INSTALL.md"
         return install.read_text() if install.exists() else ""
 
@@ -69,9 +91,19 @@ class PackageLibrary:
     """Scans the package roots; first root wins on a name collision."""
 
     def __init__(self, roots: tuple[Path, ...]) -> None:
+        """Set the roots to scan.
+
+        Args:
+            roots: Directories of packages, highest priority first.
+        """
         self._roots = roots
 
     def scan(self) -> list[Package]:
+        """Parse every package manifest under the roots.
+
+        Returns:
+            One package per name; unparseable manifests are skipped.
+        """
         packages: dict[str, Package] = {}
         for root in self._roots:
             for manifest in sorted(root.glob("*/manifest.yaml")):
@@ -82,16 +114,29 @@ class PackageLibrary:
         return list(packages.values())
 
     def get(self, name: str) -> Package | None:
+        """Find a package by name.
+
+        Args:
+            name: The package name.
+
+        Returns:
+            The package, or ``None`` if no root has it.
+        """
         return next((p for p in self.scan() if p.name == name), None)
 
 
 def validate(roots: tuple[Path, ...]) -> list[str]:
-    """Return the well-formedness problems of every manifest under ``roots``.
+    """Check the well-formedness of every manifest under the roots.
 
-    Empty means each manifest.yaml parses to a mapping with a non-empty name
-    and description. Runs in the done-check so a broken manifest write fails
-    and is rolled back rather than restarted into (issue #186).
+    Args:
+        roots: Directories of packages.
+
+    Returns:
+        One message per problem; empty means each ``manifest.yaml`` parses to a
+        mapping with a non-empty name and description.
     """
+    # Runs in the done-check so a broken manifest write fails and is rolled back
+    # rather than restarted into.
     problems: list[str] = []
     for root in roots:
         for manifest in sorted(root.glob("*/manifest.yaml")):
@@ -117,9 +162,7 @@ def _validate_manifest(manifest: Path) -> list[str]:
 
 
 def _validate_hooks(manifest: Path, hooks: object) -> list[str]:
-    """A declared ``hooks`` block must be a mapping with non-empty ``module``
-    and ``register``; a malformed one fails the done-check and is rolled back.
-    """
+    """Report a declared ``hooks`` block that lacks ``module`` or ``register``."""
     if hooks is None:
         return []
     if (
@@ -151,9 +194,8 @@ def _parse(manifest: Path) -> Package | None:
 
 
 def _parse_hooks(hooks: object) -> HookSpec | None:
-    """Build a HookSpec from a well-formed mapping; drop anything else silently
-    (a malformed block fails loudly in validate() instead — see _validate_hooks).
-    """
+    """Build a HookSpec from a well-formed mapping, else ``None``."""
+    # Silent on a malformed block: ``validate`` reports it loudly instead.
     if isinstance(hooks, dict) and hooks.get("module") and hooks.get("register"):
         return HookSpec(module=str(hooks["module"]), register=str(hooks["register"]))
     return None

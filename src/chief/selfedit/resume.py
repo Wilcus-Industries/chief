@@ -35,8 +35,13 @@ RESUME_NOTE = (
 
 @dataclasses.dataclass(frozen=True)
 class Resume:
-    """One turn to run: the record it answers, plus any it makes redundant
-    (a second cut-off turn on a thread that already gets a wake).
+    """One turn to run, and the records it answers.
+
+    Attributes:
+        message: The message to replay.
+        turn_id: The in-flight record it answers.
+        absorbs: Records it makes redundant (a second cut-off turn on a thread
+            that already gets a wake).
     """
 
     message: Message
@@ -47,23 +52,35 @@ class Resume:
 class Replayer(Protocol):
     """What resuming needs of the dispatcher."""
 
-    def hold(self, threads: list[str]) -> None: ...
+    def hold(self, threads: list[str]) -> None:
+        """Hold new traffic on these threads until each is released."""
 
-    def release(self, thread_key: str) -> None: ...
+    def release(self, thread_key: str) -> None:
+        """Let new traffic through on a thread again."""
 
-    async def replay(self, message: Message, ticket: TurnTicket) -> None: ...
+    async def replay(self, message: Message, ticket: TurnTicket) -> None:
+        """Run a recorded message as a turn, ended through its ticket."""
 
 
 class Records(Protocol):
     """What resuming needs of the in-flight record."""
 
-    def adopt(self, turn_id: str) -> TurnTicket: ...
+    def adopt(self, turn_id: str) -> TurnTicket:
+        """Take over a leftover record for its resume."""
 
-    def forget(self, turn_id: str) -> None: ...
+    def forget(self, turn_id: str) -> None:
+        """Drop a record."""
 
 
 def resume_plan(turns: list[Interrupted]) -> dict[str, list[Resume]]:
-    """Each thread's turns to run, in order: its wake first, if it has one."""
+    """Plan each thread's turns to run, in order.
+
+    Args:
+        turns: The interrupted messages, in arrival order.
+
+    Returns:
+        Turns per thread key, with the thread's wake first if it has one.
+    """
     plan: dict[str, list[Resume]] = {}
     for turn in turns:
         queue = plan.setdefault(turn.thread_key, [])
@@ -90,9 +107,18 @@ def resume_plan(turns: list[Interrupted]) -> dict[str, list[Resume]]:
 def resume_interrupted(
     dispatcher: Replayer, records: Records, plan: dict[str, list[Resume]]
 ) -> list[asyncio.Task[None]]:
-    """Start one task per thread (already ``hold``-ed by the boot); the caller
-    keeps the tasks referenced. Each record is adopted only as its turn runs,
-    so the rest of a thread's list stays on disk if this process dies too.
+    """Start one resume task per thread.
+
+    Each record is adopted only as its turn runs, so the rest of a thread's
+    list stays on disk if this process dies too.
+
+    Args:
+        dispatcher: Replays messages; its threads were already ``hold``-ed.
+        records: The in-flight record.
+        plan: The turns to run per thread, from :func:`resume_plan`.
+
+    Returns:
+        The tasks; the caller must keep them referenced.
     """
 
     async def run(thread: str, items: list[Resume]) -> None:

@@ -25,28 +25,36 @@ SessionFactory = async_sessionmaker[AsyncSession]
 
 
 def make_engine(db_path: Path) -> AsyncEngine:
-    """Create the async sqlite engine for the given database file."""
+    """Create the async sqlite engine for a database file.
+
+    Args:
+        db_path: The database file; its parent directory is created.
+
+    Returns:
+        The engine.
+    """
     db_path.parent.mkdir(parents=True, exist_ok=True)
     return create_async_engine(f"sqlite+aiosqlite:///{db_path}", poolclass=NullPool)
 
 
 def make_session_factory(engine: AsyncEngine) -> SessionFactory:
-    """Session factory bound to the engine; expire_on_commit off for asyncio."""
+    """Build a session factory bound to an engine.
+
+    Args:
+        engine: The engine sessions run on.
+
+    Returns:
+        A factory whose sessions keep their objects after commit
+        (``expire_on_commit`` off, as asyncio needs).
+    """
     return async_sessionmaker(engine, expire_on_commit=False)
 
 
 def _reconcile_columns(conn: Connection) -> None:
-    """Add missing nullable columns to tables that already exist.
-
-    ``create_all`` only creates absent tables; it never alters an existing one.
-    A self-edit / in-place update that adds a column to a model would then be
-    missing from a database created before the change and crash every query
-    against that table (the mini's ``schedules.command`` crash, 2026-07-20).
-    We add back the additive-safe columns so such a change survives an in-place
-    update without a data reset — no Alembic, just ``ADD COLUMN``. A missing
-    NOT NULL column can't be added to populated data, so it's logged and skipped
-    rather than raising; the fresh-schema path already covers new installs.
-    """
+    """Add missing nullable columns to tables that already exist."""
+    # create_all never alters an existing table, so a model column added by a
+    # self-edit would be missing from an older database and crash every query
+    # against that table. ADD COLUMN (no Alembic) lets it survive in place.
     inspector = inspect(conn)
     existing = set(inspector.get_table_names())
     for table in Base.metadata.sorted_tables:
@@ -57,6 +65,8 @@ def _reconcile_columns(conn: Connection) -> None:
             if column.name in present:
                 continue
             if not column.nullable:
+                # A NOT NULL column can't be added to populated data: log and
+                # skip rather than raise; fresh installs get it from create_all.
                 log.warning(
                     "schema drift: %s.%s missing and NOT NULL; cannot add to "
                     "populated table, skipping",
@@ -72,7 +82,11 @@ def _reconcile_columns(conn: Connection) -> None:
 
 
 async def init_schema(engine: AsyncEngine) -> None:
-    """Create absent tables, then additively reconcile columns (no migrations)."""
+    """Create absent tables, then additively reconcile columns (no migrations).
+
+    Args:
+        engine: The engine to initialise the schema on.
+    """
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await conn.run_sync(_reconcile_columns)
