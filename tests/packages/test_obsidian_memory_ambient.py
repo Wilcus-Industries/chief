@@ -191,6 +191,47 @@ async def test_owner_gate_and_cadence_precede_any_thread_offload(
     assert len(offloaded) == 1  # turn 2 is silent -> no further offload
 
 
+async def test_ambient_threads_gate_precedes_vault_access_and_cadence(
+    vault: Path,
+    tmp_path: Path,
+    engine: AsyncEngine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The allowlist widens who may recall, not where the gate sits: a stranger
+    # in a listed thread and a system wake on an unlisted one are refused before
+    # the vault is touched and without advancing any thread's cadence.
+    judge = FakeProvider([text_turn("RELEVANT") for _ in range(8)])
+    recall = _hook(
+        _context(
+            judge,
+            vault,
+            tmp_path / "data",
+            engine,
+            ambient_n=2,
+            ambient_threads=["gc:1"],
+        )
+    )
+    offloaded: list[Any] = []
+    _to_thread_spy(monkeypatch, offloaded)
+
+    for refused in (
+        TurnContext("the roof leaks", [], "+15550100", "gc:1", "imessage"),
+        TurnContext("the roof leaks", [], "system", "cron:x", None),
+        TurnContext("the roof leaks", [], "+15550100", "gc:1", "imessage"),
+    ):
+        assert await recall(refused) is None
+    assert offloaded == []
+
+    # The first allowed wake in gc:1 is its turn 1, so the refusals counted
+    # nothing; it fires, and the next turn there is the silent turn 2.
+    wake = TurnContext("the roof leaks in the rain", [], "system", "gc:1", "imessage")
+    assert await recall(wake) is not None
+    assert len(offloaded) == 1
+    owner = TurnContext("the roof leaks in the rain", [], "owner", "gc:1", "imessage")
+    assert await recall(owner) is None
+    assert len(offloaded) == 1
+
+
 async def test_gate_sees_the_transcript_and_exactly_one_candidate_per_call(
     vault: Path, tmp_path: Path, engine: AsyncEngine
 ) -> None:
@@ -333,3 +374,27 @@ def test_importing_hook_module_does_not_import_the_vector_stack() -> None:
         [sys.executable, "-c", code], capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr
+
+
+async def test_system_wake_recalls_only_on_an_allowlisted_thread(
+    vault: Path, tmp_path: Path, engine: AsyncEngine
+) -> None:
+    judge = FakeProvider([text_turn("RELEVANT") for _ in range(8)])
+    recall = _hook(
+        _context(
+            judge,
+            vault,
+            tmp_path / "data",
+            engine,
+            ambient_n=1,
+            ambient_threads=["gc:1"],
+        )
+    )
+    elsewhere = TurnContext("the roof leaks in the rain", [], "system", "cron:x", None)
+    assert await recall(elsewhere) is None
+    assert judge.calls == []
+    stranger = TurnContext("the roof leaks in the rain", [], "+1", "gc:1", "imessage")
+    assert await recall(stranger) is None
+    assert judge.calls == []
+    gc = TurnContext("the roof leaks in the rain", [], "system", "gc:1", "imessage")
+    assert await recall(gc) is not None

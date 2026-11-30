@@ -11,7 +11,13 @@ from pathlib import Path
 from typing import Any
 
 _DEFAULT_EXCLUDE = (".obsidian/", "templates/", "attachments/")
-_TUPLE_KEYS = ("include", "exclude", "vault_paths", "writable_paths")
+_TUPLE_KEYS = (
+    "include",
+    "exclude",
+    "vault_paths",
+    "writable_paths",
+    "ambient_threads",
+)
 _PACKAGE_NAME = "obsidian-memory"
 _DATA_ROOT = Path("data/hooks")
 
@@ -61,6 +67,12 @@ class MemorySettings:
     is single-vault end-to-end). ``writable_paths`` — where the agent
     may save notes (capability follows config; empty means read-only).
 
+    ``ambient_threads`` — thread_keys (e.g. a group chat the owner is in) where
+    ambient recall also fires on ``system`` wakes, i.e. monitor wakes carrying
+    other members' messages. Opt-in per thread, owner-granted: the session sees
+    pointers into the private vault there. Empty (the default) keeps recall
+    owner-turn-only everywhere.
+
     ``auto_refresh`` — whether every ``search`` first runs the cheap mtime-gated
     sweep that keeps the index current (new/changed/deleted notes), so recall
     never needs a manual reindex; set ``false`` to fall back to manual-reindex
@@ -85,6 +97,7 @@ class MemorySettings:
     exclude: tuple[str, ...] = _DEFAULT_EXCLUDE
     vault_paths: tuple[str, ...] = ()
     writable_paths: tuple[str, ...] = ()
+    ambient_threads: tuple[str, ...] = ()
     auto_refresh: bool = True
     refresh_min_interval_s: float = 60.0
 

@@ -4,7 +4,8 @@
 config only — and defers every heavy import (the index, the gate, and through
 them sqlite-vec/model2vec) to the moment the recall hook actually fires, so boot
 never pays for the vector stack. Recall is owner-gated first of all: a non-owner
-turn (a monitor/cron ``system`` wake, a stranger) never reaches the vault.
+turn (a monitor/cron ``system`` wake, a stranger) never reaches the vault, save
+a ``system`` wake on a thread the owner listed in ``ambient_threads``.
 
 The relevance gate is core's classifier primitive, reached through
 ``context.classifier`` — the package configures no judge model of its own, so
@@ -53,7 +54,7 @@ def register(context: HookContext, hooks: PackageHookRegistrar) -> None:
         # Owner-gate + cadence stay on the event loop, first and cheap: private
         # vault data never enters a non-owner turn, a non-owner turn never
         # advances the owner's cadence, and neither ever reaches the thread.
-        if turn.sender != "owner":
+        if not _recall_allowed(turn, settings):
             return None
         counters[turn.thread_key] = counters.get(turn.thread_key, 0) + 1
         if (counters[turn.thread_key] - 1) % settings.ambient_n != 0:
@@ -68,6 +69,17 @@ def register(context: HookContext, hooks: PackageHookRegistrar) -> None:
         # No vault data, so no owner-gate needed — just a standing capability
         # note the agent sees once per thread.
         return STANDING_REMINDER
+
+
+def _recall_allowed(turn: TurnContext, settings: MemorySettings) -> bool:
+    """Report whether this turn may recall memory.
+
+    Owner turns always; a ``system`` wake only on a thread the owner listed in
+    ``ambient_threads`` (a group chat he is in). Strangers never.
+    """
+    if turn.sender == "owner":
+        return True
+    return turn.sender == "system" and turn.thread_key in settings.ambient_threads
 
 
 async def _recall(

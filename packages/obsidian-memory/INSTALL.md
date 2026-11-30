@@ -22,7 +22,10 @@ State these to the owner and get an explicit yes; do not install silently.
   fallback: if it aborts, use a different Python.
 - **Owner-only by construction.** Ambient recall reads the owner's private
   vault, so the hook injects **nothing** on a non-owner turn (a monitor/cron
-  `system` wake, a stranger). This is code-enforced, not policy.
+  `system` wake, a stranger). This is code-enforced, not policy. The one
+  owner-granted exception is `obsidian_memory.ambient_threads`: a list of
+  thread keys (a group chat the owner is in) where a `system` wake may also
+  recall. Strangers never do, even there. Empty by default.
 - **The index lives outside the vault** (one `.db` file under
   `data/hooks/obsidian-memory/index/`),
   so indexing never writes into the notes. Recall is read-only unless the owner
