@@ -76,3 +76,11 @@ workflow; this file covers how code is written.
   then reading the DB is a race. Wait for the committed state (`wait_for_task_open`).
   Never paper over a race with a bare `sleep` — if a poll is load-bearing for
   correctness rather than for observing an async write, fix the code instead.
+
+## Commits
+
+- **One imperative sentence** saying what the change does, e.g. `Dedup iMessage stores
+  on guid`. No `type(scope):` prefix, no trailing period, 72 characters or fewer.
+- **A body only when the change is large.** History and the "why" behind a fix belong
+  there, not in comments or docstrings.
+- **Credit the human author only.** No agent co-author or "generated with" lines.
