@@ -1057,6 +1057,30 @@ def test_the_account_record_is_sealed_by_root_outside_the_tree(
     assert sealed[0].endswith(f"uid={FAKE_CHIEF_UID}\n")
 
 
+def test_the_plan_and_its_failures_quote_paths_with_spaces(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The owner approves the plan as printed, and may paste a failed line to
+    retry it: `/Library/Application Support` unquoted is a different command."""
+    _account_report(tmp_path, monkeypatch)  # fakes passwd so the seal runs
+    io, said, _ = _answers("c", "", "", "", "y")
+    with pytest.raises(RuntimeError) as failed:
+        setup_account(
+            platform="darwin",
+            owner="owner",
+            home=tmp_path,
+            io=io,
+            interactive=True,
+            tree=tmp_path / "tree",
+            config_path=tmp_path / "config.yaml",
+            encrypted=True,
+            execute=RecordingRunner(fail="install -d"),
+        )
+    quoted = "'/Library/Application Support/chief'"
+    assert any(f"sudo install -d -o root -m 0755 {quoted}" in m for m in said)
+    assert quoted in str(failed.value)
+
+
 def test_no_record_is_sealed_for_an_account_passwd_does_not_know(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

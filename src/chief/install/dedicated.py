@@ -10,6 +10,7 @@ reads the tty directly, so the piped installer never has to forward it.
 """
 
 import pwd
+import shlex
 import subprocess
 import tempfile
 from collections.abc import Callable
@@ -115,7 +116,7 @@ def _run(steps: tuple[Step, ...], io: WizardIO, execute: StepRunner) -> None:
         result = execute(step)
         if result.returncode != 0:
             raise RuntimeError(
-                f"{' '.join(step.command())} failed ({result.returncode})"
+                f"{shlex.join(step.command())} failed ({result.returncode})"
             )
 
 
@@ -225,7 +226,7 @@ def _build(
     """Show every step, and on a yes run them and seal the account record."""
     io.say(f"About to run {len(steps) + len(seal)} steps as root — sudo will prompt:")
     for step in (*steps, *seal):
-        io.say(f"    {' '.join(step.command())}")
+        io.say(f"    {shlex.join(step.command())}")
         if step.stdin:
             io.say("      (a password is passed on stdin, not shown)")
     if io.prompt("  run them? [y/N]: ").strip().lower() not in ("y", "yes"):
