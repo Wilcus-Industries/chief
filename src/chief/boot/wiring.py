@@ -1,10 +1,10 @@
 """Boot phases for ``build_app``: the infrastructure around the agent core.
 
 Persistence, the gate/approval layer, and the channel adapters — each a small
-helper so ``chief.app.build_app`` reads as a table of contents. The agent core
+helper so ``chief.boot.app.build_app`` reads as a table of contents. The agent core
 (the manager/dispatcher/tools_factory closure trap) and the default toolset live
-next door in ``chief.app`` and ``chief.tools.native``; MCP boot is in
-``chief.mcpclient.wiring``.
+next door in ``chief.boot.app`` and ``chief.boot.tools``; MCP boot is in
+``chief.boot.mcp``.
 """
 
 import sys

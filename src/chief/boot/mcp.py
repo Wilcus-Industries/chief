@@ -1,13 +1,13 @@
 """Boot phase for MCP: the server configs, the OAuth broker, and the manager."""
 
 from chief.audit import AuditLog
+from chief.boot.wiring import Core
 from chief.commands import CommandSet
 from chief.config import Config
 from chief.mcpclient.auth_tools import build_broker, register_auth_surface
 from chief.mcpclient.config import ServerConfig, server_config_from_entry
 from chief.mcpclient.manager import McpManager
 from chief.mcpclient.oauth import OAuthBroker
-from chief.wiring import Core
 
 
 def build_mcp_configs(config: Config) -> tuple[ServerConfig, ...]:

@@ -12,7 +12,7 @@ import httpx
 import pytest
 
 from chief.adapters.base import Message
-from chief.app import App, build_app
+from chief.boot.app import App, build_app
 from chief.config import Config
 
 from .fake_oauth import FakeOAuth, serve_fake

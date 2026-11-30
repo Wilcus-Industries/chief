@@ -101,10 +101,10 @@ async def amain() -> None:
         logging.getLogger(noisy).setLevel(logging.WARNING)
     repo_root = Path.cwd()
     try:
-        # Imported inside the seatbelt: a self-edit that breaks chief.app's
+        # Imported inside the seatbelt: a self-edit that breaks chief.boot.app's
         # import (yet somehow passes the done-check) still rolls back instead
         # of crashing before main() runs.
-        from chief.app import build_app
+        from chief.boot.app import build_app
         from chief.config import load_config
 
         # Before anything is served: the one-time crossover onto the

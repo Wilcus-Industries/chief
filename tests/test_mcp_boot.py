@@ -59,7 +59,7 @@ def install_mcp_package(
     (pkg / "hooks.py").write_text(HOOK_MODULE)
     registry = tmp_path / "installed.yaml"
     registry.write_text("mcpfixture:\n  source: bundled\n")
-    monkeypatch.setattr("chief.hooks.boot.INSTALLED_REGISTRY", registry)
+    monkeypatch.setattr("chief.boot.hooks.INSTALLED_REGISTRY", registry)
     return root
 
 

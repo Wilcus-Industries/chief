@@ -19,7 +19,7 @@ import pytest
 
 from chief.agent.subagent_notices import take_notices, write_notices
 from chief.agent.subagent_pool import SubagentPool
-from chief.app import App, build_app
+from chief.boot.app import App, build_app
 from chief.entrypoint import deliver_subagent_notices
 from chief.selfedit.recovery import RestartController
 

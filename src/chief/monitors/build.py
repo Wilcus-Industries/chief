@@ -1,6 +1,6 @@
 """Build the monitor service from config: roster, thread history, cursors.
 
-Kept out of app.py: which channels have a record a wake can read (today only
+Kept out of boot/app.py: which channels have a record a wake can read (today only
 iMessage's ``chat.db``), and where the per-monitor cursors live, are monitor
 concerns, not app wiring.
 """

@@ -16,7 +16,7 @@ from typing import Any
 import httpx
 
 from chief.adapters.base import Message
-from chief.app import App, build_app
+from chief.boot.app import App, build_app
 from chief.entrypoint import report_restart
 from chief.selfedit.notice import RestartNotice, write_restart_notice
 

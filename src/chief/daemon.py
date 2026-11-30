@@ -1,4 +1,4 @@
-"""The assembled daemon and its lifecycle (built by chief.app.build_app)."""
+"""The assembled daemon and its lifecycle (built by chief.boot.app.build_app)."""
 
 import logging
 from dataclasses import dataclass
@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from chief.adapters.imessage import IMessageAdapter
 from chief.adapters.socket import SocketAdapter
+from chief.boot.peers import Peers
 from chief.bus import EventBus
 from chief.config import Config
 from chief.cron.service import CronService
@@ -14,7 +15,6 @@ from chief.dispatch import Dispatcher
 from chief.hub import ObserverHub
 from chief.mcpclient.manager import McpManager, ServerConfig
 from chief.monitors.service import MonitorService
-from chief.peers.wiring import Peers
 from chief.persistence.store import MessageStore
 from chief.selfedit.inflight import InflightLog
 from chief.tools.shell.service import ShellService

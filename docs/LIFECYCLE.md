@@ -18,9 +18,9 @@ monitor / cron wake ────────────────┼─→ Di
 
 ## 1. Boot wiring
 
-`build_app` (`src/chief/app.py`) runs phases in a fixed order:
+`build_app` (`src/chief/boot/app.py`) runs phases in a fixed order:
 `build_persistence` → `build_gate` → `_build_agent_core` → `register_native_tools`
-→ `CommandSet` → `build_mcp` (`mcpclient/wiring.py`) → `build_adapters`. `build_mcp`
+→ `CommandSet` → `build_mcp` (`boot/mcp.py`) → `build_adapters`. `build_mcp`
 also builds the OAuth broker and — only when some server has `auth: oauth` —
 registers the login tools, `/login` / `/logout` and the "needs login" hint on the
 core's registry, commands and hooks; `build_adapters` hands the broker to the web

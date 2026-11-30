@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from chief.adapters.base import Message
-from chief.app import App
+from chief.boot.app import App
 from chief.peers import LOOP_WARNING
 from chief.provider.base import Completion, ToolCall
 

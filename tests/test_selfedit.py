@@ -471,7 +471,7 @@ async def test_boot_failure_after_selfedit_rolls_back(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A crash during boot (incl. a broken import) rolls back and re-execs."""
-    import chief.app
+    import chief.boot.app
     import chief.entrypoint
 
     base = git(repo, "rev-parse", "HEAD").strip()
@@ -484,7 +484,7 @@ async def test_boot_failure_after_selfedit_rolls_back(
         raise RuntimeError("boot exploded")
 
     restarted = RestartSpy()
-    monkeypatch.setattr(chief.app, "build_app", boom)
+    monkeypatch.setattr(chief.boot.app, "build_app", boom)
     monkeypatch.setattr(chief.entrypoint, "restart_daemon", restarted)
     monkeypatch.chdir(repo)
 

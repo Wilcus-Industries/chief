@@ -162,7 +162,7 @@ what each discovers as `mcp_<server>_<tool>`. The pieces, each small on purpose:
 | `oauth_flow.py`, `oauth_login.py`, `oauth_attempt.py`, `oauth_notice.py`, `oauth_types.py` | the SDK provider and its redirect/callback pair; the owner's start / complete / logout; the supervisor's pickup and ending of a `/login` attempt; the once-only "needs login" notice; shared types |
 | `token_store.py` | `secrets/mcp-oauth/<server>.json`, the SDK's `TokenStorage` |
 | `auth_tools.py` | `server_login`, `server_login_complete`, `/login`, `/logout`, the pre-turn hint, and `build_broker` |
-| `wiring.py` | boot phase: the parsed configs, the broker, and the manager (`build_mcp`) |
+| `../boot/mcp.py` | boot phase: the parsed configs, the broker, and the manager (`build_mcp`) |
 
 `McpManager._register_tools` registers only the tools that pass the server's
 `include_tools` / `exclude_tools` globs (`ServerConfig.tool_enabled`); a filtered

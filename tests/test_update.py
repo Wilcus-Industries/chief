@@ -49,7 +49,7 @@ def upstream(tmp_path: Path) -> Path:
     git(repo, "config", "user.email", "release@test")
     git(repo, "config", "user.name", "release")
     _write(repo / "pyproject.toml", '[project]\nname = "chief"\nversion = "0.3.0"\n')
-    _write(repo / "src/chief/app.py", "line1\nline2\nline3\n")
+    _write(repo / "src/chief/boot/app.py", "line1\nline2\nline3\n")
     _write(repo / "README.md", "chief\n")
     # Instance data is already outside the lineage — but skills/ is not yet,
     # which is the pre-migration state every existing box is in.
@@ -162,7 +162,9 @@ def test_pending_advances_the_pin_only_once_a_commit_landed(box: Path) -> None:
 
 def test_pending_advances_the_pin_after_a_healthy_boot(box: Path) -> None:
     before = git(box, "rev-parse", "HEAD").strip()
-    landed = _self_edit(box, box / "src/chief/app.py", "committed by the seatbelt\n")
+    landed = _self_edit(
+        box, box / "src/chief/boot/app.py", "committed by the seatbelt\n"
+    )
     basepin.record_pending(box, commit=landed, version="v0.4.0", head=before)
     assert basepin.resolve_pending(box) == "v0.4.0"
     assert basepin.read_base(box) == landed
@@ -198,28 +200,34 @@ def test_colliding_update_reports_the_conflicted_files(
     box: Path, upstream: Path
 ) -> None:
     """A collision must surface, not be resolved by a strategy flag."""
-    _self_edit(box, box / "src/chief/app.py", "line1\nLOCAL\nline3\n")
+    _self_edit(box, box / "src/chief/boot/app.py", "line1\nLOCAL\nline3\n")
     _release(
-        upstream, "0.4.0", upstream / "src/chief/app.py", "line1\nUPSTREAM\nline3\n"
+        upstream,
+        "0.4.0",
+        upstream / "src/chief/boot/app.py",
+        "line1\nUPSTREAM\nline3\n",
     )
     said: list[str] = []
     assert update(repo_dir=box, say=said.append) == layer.CONFLICTS_EXIT
     report = "\n".join(said)
-    assert "src/chief/app.py" in report
+    assert "src/chief/boot/app.py" in report
     assert "conflict" in report.lower()
-    body = (box / "src/chief/app.py").read_text()
+    body = (box / "src/chief/boot/app.py").read_text()
     assert "LOCAL" in body and "UPSTREAM" in body  # neither side discarded
     assert "<<<<<<<" in body
 
 
 def test_local_intent_is_not_silently_discarded(box: Path, upstream: Path) -> None:
     """The old `-X theirs` merge dropped this edit without a word."""
-    _self_edit(box, box / "src/chief/app.py", "line1\nLOCAL\nline3\n")
+    _self_edit(box, box / "src/chief/boot/app.py", "line1\nLOCAL\nline3\n")
     _release(
-        upstream, "0.4.0", upstream / "src/chief/app.py", "line1\nUPSTREAM\nline3\n"
+        upstream,
+        "0.4.0",
+        upstream / "src/chief/boot/app.py",
+        "line1\nUPSTREAM\nline3\n",
     )
     update(repo_dir=box, say=lambda _: None)
-    assert "LOCAL" in (box / "src/chief/app.py").read_text()
+    assert "LOCAL" in (box / "src/chief/boot/app.py").read_text()
 
 
 def test_update_survives_an_upstream_history_rewrite(box: Path, upstream: Path) -> None:
@@ -232,7 +240,7 @@ def test_update_survives_an_upstream_history_rewrite(box: Path, upstream: Path) 
     # Upstream rewrites everything: new root, no shared ancestry, tags remade.
     git(upstream, "checkout", "-q", "--orphan", "scrubbed")
     _write(upstream / "README.md", "four\n")
-    _write(upstream / "src/chief/app.py", "line1\nline2\nline3\n")
+    _write(upstream / "src/chief/boot/app.py", "line1\nline2\nline3\n")
     _write(
         upstream / "pyproject.toml", '[project]\nname = "chief"\nversion = "0.4.0"\n'
     )
@@ -256,10 +264,10 @@ def test_update_is_a_no_op_at_the_newest_release(box: Path) -> None:
 def test_update_refuses_a_dirty_tracked_tree(box: Path, upstream: Path) -> None:
     """read-tree would silently discard the uncommitted work."""
     _release(upstream, "0.4.0", upstream / "README.md", "four\n")
-    (box / "src/chief/app.py").write_text("half-finished edit\n")
+    (box / "src/chief/boot/app.py").write_text("half-finished edit\n")
     said: list[str] = []
     assert update(repo_dir=box, say=said.append) == 1
-    assert (box / "src/chief/app.py").read_text() == "half-finished edit\n"
+    assert (box / "src/chief/boot/app.py").read_text() == "half-finished edit\n"
     assert any("uncommitted" in line for line in said)
 
 
@@ -354,14 +362,17 @@ def test_abort_command_reverts_and_clears(box: Path, upstream: Path) -> None:
 def test_a_resolved_collision_commits_once_and_advances(
     box: Path, upstream: Path
 ) -> None:
-    _self_edit(box, box / "src/chief/app.py", "line1\nLOCAL\nline3\n")
+    _self_edit(box, box / "src/chief/boot/app.py", "line1\nLOCAL\nline3\n")
     release = _release(
-        upstream, "0.4.0", upstream / "src/chief/app.py", "line1\nUPSTREAM\nline3\n"
+        upstream,
+        "0.4.0",
+        upstream / "src/chief/boot/app.py",
+        "line1\nUPSTREAM\nline3\n",
     )
     before = git(box, "rev-parse", "HEAD").strip()
     assert update(repo_dir=box, say=lambda _: None) == layer.CONFLICTS_EXIT
     # The model's resolution, supplied directly against the real conflicted tree.
-    _write(box / "src/chief/app.py", "line1\nUPSTREAM\nLOCAL\nline3\n")
+    _write(box / "src/chief/boot/app.py", "line1\nUPSTREAM\nLOCAL\nline3\n")
     _commit(box, "update to v0.4.0")
     assert git(box, "rev-list", "--count", f"{before}..HEAD").strip() == "1"
     assert basepin.resolve_pending(box) == "v0.4.0"

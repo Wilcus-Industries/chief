@@ -12,7 +12,7 @@ twin-row dedup (``imessage_store``), the BOT_PREFIX stamped on replies and
 filtered on the way back, the out-of-band send guard (``imessage_send``).
 ``dedicated``: chief holds its own Apple ID in its own user session, the owner
 is an ordinary correspondent, and all four switch off (the guard, in
-``app.py``; see :func:`.imessage_map.map_row` for delivery). The scope is
+``boot/app.py``; see :func:`.imessage_map.map_row` for delivery). The scope is
 turned *off*, never repointed at the owner's handle — that chat is now chief's
 real conversation with them, so scoping it would poll chief's own replies back
 as owner input.

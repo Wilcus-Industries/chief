@@ -86,7 +86,7 @@ the subprocess, its environment, or the package's `post_tool` hook. Reuse its
 `install_mcp_package` helper to write a package and mark it installed; because
 `conftest.py` isolates boots from the operator's install state, the roots go in
 explicitly (`Config.packages_dir` plus a re-pointed
-`chief.hooks.boot.INSTALLED_REGISTRY`). Note an MCP tool is not `read_only`, so
+`chief.boot.hooks.INSTALLED_REGISTRY`). Note an MCP tool is not `read_only`, so
 any scripted `tool_turn` against one needs it in `gate_approved` or the gate
 raises an approval card and the script desyncs.
 

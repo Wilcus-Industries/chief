@@ -22,7 +22,7 @@ def package_data_dir() -> Path:
     Returns:
         ``data/hooks/obsidian-memory``.
     """
-    # Mirrors the hook loader's ``data_root / name`` (``chief.app`` wires
+    # Mirrors the hook loader's ``data_root / name`` (``chief.boot.app`` wires
     # ``data_root=data/hooks``). The CLI has no ``HookContext``, so it rebuilds
     # the same directory from this one place, so it targets the ambient hook's
     # index rather than a private one of its own.

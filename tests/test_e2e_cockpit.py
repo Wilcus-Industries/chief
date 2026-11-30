@@ -21,7 +21,7 @@ import pytest
 from playwright.async_api import Dialog, Page, async_playwright, expect
 
 from chief.adapters.base import Message
-from chief.app import App, build_app
+from chief.boot.app import App, build_app
 from chief.config import Config
 from chief.policy import RICH
 from chief.provider.base import Completion, ToolCall

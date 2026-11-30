@@ -1,7 +1,7 @@
 """Boot phase for messaging: the router and the subagent pool.
 
 Wired into the manager (orphan cleanup) and the restart controller (restart
-notices) — kept out of ``chief.app`` so that file stays a short table of
+notices) — kept out of ``chief.boot.app`` so that file stays a short table of
 contents.
 """
 
@@ -14,13 +14,13 @@ from chief.agent.subagent_drive import RunDeps
 from chief.agent.subagent_notices import write_notices
 from chief.agent.subagent_pool import SubagentPool
 from chief.audit import AuditLog
+from chief.boot.wiring import Core
 from chief.config import Config
 from chief.peers.loopguard import PairCounter
 from chief.peers.router import PeerRouter
 from chief.persistence.store import MessageStore
 from chief.policy import owner_audience
 from chief.provider.base import Provider
-from chief.wiring import Core
 
 
 @dataclass

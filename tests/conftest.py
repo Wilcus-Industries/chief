@@ -30,7 +30,7 @@ def _isolate_installed_packages(
 ) -> None:
     """Point ``build_app``'s package discovery at empty dirs.
 
-    ``chief.hooks.boot.build_hooks`` resolves the installed registry and the cloned
+    ``chief.boot.hooks.build_hooks`` resolves the installed registry and the cloned
     package dir from cwd-relative module constants, so a test booting the real
     app loaded whatever the *operator* had installed. That made the suite's
     result a function of the box: green on a dev clone with no
@@ -44,8 +44,8 @@ def _isolate_installed_packages(
     own roots, so nothing legitimately depends on these constants.
     """
     empty = tmp_path_factory.mktemp("no-packages")
-    monkeypatch.setattr("chief.hooks.boot.CLONED_PACKAGES_DIR", empty / "cloned")
-    monkeypatch.setattr("chief.hooks.boot.INSTALLED_REGISTRY", empty / "installed.yaml")
+    monkeypatch.setattr("chief.boot.hooks.CLONED_PACKAGES_DIR", empty / "cloned")
+    monkeypatch.setattr("chief.boot.hooks.INSTALLED_REGISTRY", empty / "installed.yaml")
     # Same reason: a box with a real TypeSafe key must not screen test traffic
     # over the network.
     monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)

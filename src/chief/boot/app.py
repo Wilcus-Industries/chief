@@ -1,9 +1,9 @@
 """Application wiring: build the whole daemon from a Config.
 
 ``build_app`` reads as a table of contents — each phase is a helper called in
-order. Persistence, gate, and adapters live in ``chief.wiring`` (MCP in
-``chief.mcpclient.wiring``); the default toolset in ``chief.tools.native``; hook
-assembly in ``chief.hooks.boot``; the agent-core closure trap stays here.
+order. Persistence, gate, and adapters live in ``chief.boot.wiring`` (MCP in
+``chief.boot.mcp``); the default toolset in ``chief.boot.tools``; hook
+assembly in ``chief.boot.hooks``; the agent-core closure trap stays here.
 Tests boot exactly this wiring with only the provider swapped for the
 deterministic fake (the one scripted fake CI allows, PRD #183).
 """
@@ -15,6 +15,19 @@ from pathlib import Path
 from chief.adapters.imessage_send import owner_send_guard
 from chief.agent.manager import SessionManager
 from chief.agent.prompt import boot_prompt
+from chief.boot.hooks import build_hooks
+from chief.boot.mcp import build_mcp
+from chief.boot.peers import build_peers
+from chief.boot.tools import register_native_tools
+from chief.boot.wiring import (
+    Core,
+    Gate,
+    build_adapters,
+    build_compactor,
+    build_gate,
+    build_persistence,
+    build_provider,
+)
 from chief.budget import Budget
 from chief.bus import EventBus
 from chief.commands import CommandSet
@@ -26,13 +39,10 @@ from chief.daemon import App
 from chief.dispatch import Dispatcher
 from chief.gate import GatedTools
 from chief.gate_surface import approval_asker, card_pointer, channel_announcer
-from chief.hooks.boot import build_hooks
 from chief.hooks.posttool import tool_screener
 from chief.hub import ObserverHub
-from chief.mcpclient.wiring import build_mcp
 from chief.monitors.build import build_monitors
 from chief.owner import primary_target
-from chief.peers.wiring import build_peers
 from chief.persistence.db import SessionFactory
 from chief.persistence.store import MessageStore
 from chief.policy import owner_audience
@@ -44,18 +54,8 @@ from chief.skills import SkillLibrary
 from chief.strangers import StrangerLog
 from chief.subagents import SubagentScope
 from chief.tools import ToolContext, ToolDispatcher, ToolRegistry
-from chief.tools.native import register_native_tools
 from chief.tools.shell.prompt import shell_prompt_line
 from chief.tools.shell.service import ShellGuard, ShellService, guarded_runner
-from chief.wiring import (
-    Core,
-    Gate,
-    build_adapters,
-    build_compactor,
-    build_gate,
-    build_persistence,
-    build_provider,
-)
 
 logger = logging.getLogger(__name__)
 

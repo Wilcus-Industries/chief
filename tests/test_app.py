@@ -13,18 +13,18 @@ import httpx
 import pytest
 
 from chief.adapters.base import Message
-from chief.app import App, build_app
+from chief.boot.app import App, build_app
+from chief.boot.mcp import build_mcp_configs
+from chief.boot.wiring import build_provider
 from chief.bus import Event
 from chief.config import AliasSpec, BackendSpec, Config
 from chief.mcpclient.manager import ServerConfig
-from chief.mcpclient.wiring import build_mcp_configs
 from chief.policy import RICH, StreamPolicy
 from chief.provider.anthropic import AnthropicProvider
 from chief.provider.base import Completion, ToolCall
 from chief.provider.openrouter import OpenRouterProvider
 from chief.provider.router import RouterProvider
 from chief.tools.shell.service import GUARD_REFUSED_EXIT_CODE
-from chief.wiring import build_provider
 
 from .fakes import CapturingAdapter, FakeProvider, text_turn
 
