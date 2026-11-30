@@ -13,8 +13,7 @@ import re
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
-from chief.agent.loop import TurnResult
-from chief.hooks.context import TurnContext
+from chief.hooks.context import TurnContext, TurnResult
 
 if TYPE_CHECKING:
     from chief.hooks.registry import HookRegistry

@@ -271,7 +271,7 @@ every in-scope monitor, routed by `MonitorRouter` (`monitors/router.py`):
 
 A wake is the watched thread as a chat log, read from the channel's own record
 when it has one (`HistorySource`; iMessage reads `chat.db` by chat identifier,
-`adapters/imessage_history.py`), else the event alone:
+`monitors/imessage_history.py`), else the event alone:
 
 ```
 thread chat123: 2 new since you last looked (▶ marks new; "you" is you)
@@ -422,7 +422,7 @@ frontmatter shape — but with a tool and a real tool loop. `AgentDef`: `name`,
   the run to wind down and the parent is told `cancelled by parent`. The owner's
   `/tasks` and `/cancel <id>` cover every run (`cancelled by owner`).
 
-Lifecycle (`agent/subagent_drive.py` `drive`): each turn is the standard
+Lifecycle (`subagents/drive.py` `drive`): each turn is the standard
 `agent.loop.run_turn` on `definition.model or default_model`, with a no-op
 `on_delta`, the core `post_tool` screen, the run's inbox as the loop's `drain`,
 and `stop` once `finish` was called. Cost is recorded under `subagent:<name>`

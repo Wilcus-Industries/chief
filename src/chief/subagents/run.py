@@ -1,7 +1,7 @@
 """One detached subagent: its state and its toolset (``finish`` included).
 
 Subagents are ephemeral: no thread row, no persisted transcript, not
-resumable across a restart. The lifecycle loop is ``subagent_drive.drive``.
+resumable across a restart. The lifecycle loop is ``chief.subagents.drive.drive``.
 """
 
 import asyncio

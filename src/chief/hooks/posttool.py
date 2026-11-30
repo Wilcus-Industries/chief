@@ -22,12 +22,15 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from chief.agent.loop import PostTool
 from chief.hooks.runner import neutralize_hook_tags, render_block
 from chief.provider.base import ToolCall
 
 if TYPE_CHECKING:
     from chief.hooks.registry import HookRegistry
+
+# Screens one tool result before it is appended for the model; the session
+# builds it from the post_tool hooks and hands it to the loop.
+PostTool = Callable[[ToolCall, str], Awaitable[str]]
 
 VETO_NOTICE = "error: tool result withheld by a post_tool hook"
 

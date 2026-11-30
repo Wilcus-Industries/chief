@@ -8,8 +8,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from typing import Any
 
-from chief.agent.loop import TurnResult
 from chief.budget import Budget, BudgetState, BudgetStatus
+from chief.hooks.context import TurnResult
 
 Commit = Callable[[list[dict[str, Any]]], Awaitable[None]]
 

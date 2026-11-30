@@ -26,9 +26,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from chief.adapters.base import Message
-from chief.agent.loop import TurnResult, run_turn
-from chief.agent.subagent_drive import RunDeps
-from chief.agent.subagent_pool import SubagentPool
+from chief.agent.loop import run_turn
 from chief.agent.timestamps import (
     BACKLOG_SECONDS,
     STAMP_NOTE,
@@ -39,11 +37,14 @@ from chief.agent.timestamps import (
 from chief.audit import AuditLog
 from chief.dispatch import Dispatcher
 from chief.hooks import HookRegistry, TurnContext
+from chief.hooks.context import TurnResult
 from chief.persistence.store import MessageStore
 from chief.provider.base import STAMP_KEY, for_model
 from chief.selfedit.inflight import InflightLog
 from chief.selfedit.resume import resume_plan
 from chief.subagents import AgentDef
+from chief.subagents.drive import RunDeps
+from chief.subagents.pool import SubagentPool
 from chief.tools import ToolRegistry
 
 from .fakes import CapturingAdapter, FakeProvider, text_turn, tool_turn

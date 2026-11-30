@@ -15,7 +15,7 @@ from typing import Any
 
 from chief.agent.compaction import Compactor
 from chief.agent.inbox import Inbox, Injected, OnInterim
-from chief.agent.loop import OnTool, OnToolResult, TurnResult, run_turn
+from chief.agent.loop import OnTool, OnToolResult, run_turn
 from chief.agent.model_call import OnDelta
 from chief.agent.prompt import read_soul
 from chief.agent.restart_gate import NullGate, RestartGate, TurnTicket
@@ -29,6 +29,7 @@ from chief.hooks import (
     run_post_turn,
     tool_screener,
 )
+from chief.hooks.context import TurnResult
 from chief.persistence.store import MessageStore
 from chief.provider.base import Provider, for_model
 from chief.tools import ToolDispatcher

@@ -6,12 +6,12 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from chief.agent.subagent_drive import RunDeps, drive
-from chief.agent.subagent_run import RunTools, SubagentRun
 from chief.budget import Budget
 from chief.persistence.db import make_session_factory
 from chief.provider.base import Completion, ToolCall, ToolSpec, Usage
 from chief.subagents import AgentDef
+from chief.subagents.drive import RunDeps, drive
+from chief.subagents.run import RunTools, SubagentRun
 from chief.tools import Tool, ToolRegistry
 
 from .fakes import FakeProvider, text_turn

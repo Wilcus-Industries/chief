@@ -9,7 +9,6 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from chief.adapters.base import Adapter, Message
-from chief.agent.loop import TurnResult
 from chief.agent.manager import SessionManager
 from chief.budget import Budget
 from chief.classifiers import Classifier, ClassifierRegistry
@@ -24,6 +23,7 @@ from chief.hooks import (
     run_post_tool,
     run_post_turn,
 )
+from chief.hooks.context import TurnResult
 from chief.hooks.loader import load_hooks
 from chief.hooks.posttool import VETO_NOTICE
 from chief.persistence.db import make_session_factory

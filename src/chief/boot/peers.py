@@ -6,39 +6,20 @@ contents.
 """
 
 import asyncio
-from collections.abc import Callable
-from dataclasses import dataclass
 from functools import partial
 
-from chief.agent.subagent_drive import RunDeps
-from chief.agent.subagent_notices import write_notices
-from chief.agent.subagent_pool import SubagentPool
 from chief.audit import AuditLog
 from chief.boot.wiring import Core
 from chief.config import Config
+from chief.daemon import Peers
 from chief.peers.loopguard import PairCounter
 from chief.peers.router import PeerRouter
 from chief.persistence.store import MessageStore
 from chief.policy import owner_audience
 from chief.provider.base import Provider
-
-
-@dataclass
-class Peers:
-    """The messaging services ``build_app`` threads into tools and the App.
-
-    ``pre_restart`` records the live subagents so each parent hears, after the
-    reboot, that its subagent died (registered on the restart controller).
-    """
-
-    router: PeerRouter
-    pool: SubagentPool
-    pre_restart: Callable[[], None]
-
-    async def aclose(self) -> None:
-        """Silently cancel subagents, then in-flight deliveries, at shutdown."""
-        await self.pool.aclose()
-        await self.router.aclose()
+from chief.subagents.drive import RunDeps
+from chief.subagents.notices import write_notices
+from chief.subagents.pool import SubagentPool
 
 
 def build_peers(

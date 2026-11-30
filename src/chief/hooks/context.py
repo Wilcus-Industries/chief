@@ -15,7 +15,23 @@ from typing import Any
 
 from chief.budget import Budget
 from chief.classifiers import Classifier
-from chief.provider.base import Provider
+from chief.provider.base import Provider, Usage
+
+
+@dataclass(frozen=True)
+class TurnResult:
+    """Outcome of one full turn: final assistant text plus summed usage.
+
+    Attributes:
+        text: The final assistant text.
+        usage: Usage summed over the turn's model calls.
+        notice: Out-of-band owner message (e.g. a budget warning) the adapter
+            should deliver after the reply.
+    """
+
+    text: str
+    usage: Usage = Usage()
+    notice: str | None = None
 
 
 @dataclass(frozen=True)

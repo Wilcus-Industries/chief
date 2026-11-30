@@ -6,11 +6,11 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from chief.adapters.imessage_history import HistoryStore, IMessageHistory
 from chief.bus import Event, EventBus
 from chief.classifiers import Classifier, ClassifierRegistry
 from chief.contacts import Roster
 from chief.monitors.history import Line, SeenCursors
+from chief.monitors.imessage_history import HistoryStore, IMessageHistory
 from chief.monitors.service import MonitorService
 from chief.monitors.transcript import Namer, render
 from chief.monitors.wake import FRESH_CONTEXT, JUDGE_CONTEXT, READ_LIMIT

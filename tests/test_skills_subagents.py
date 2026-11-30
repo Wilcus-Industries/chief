@@ -4,10 +4,8 @@ import asyncio
 from pathlib import Path
 
 from chief.adapters.base import Message
-from chief.agent.loop import PostTool
-from chief.agent.subagent_drive import RunDeps
-from chief.agent.subagent_pool import SubagentPool
 from chief.audit import AuditLog
+from chief.hooks.posttool import PostTool
 from chief.provider.base import Completion, ToolCall, ToolSpec
 from chief.skills import SkillLibrary, register_skill_tools
 from chief.subagents import (
@@ -16,6 +14,8 @@ from chief.subagents import (
     SubagentScope,
     register_spawn_tool,
 )
+from chief.subagents.drive import RunDeps
+from chief.subagents.pool import SubagentPool
 from chief.tools import Tool, ToolContext, ToolRegistry
 
 from .fakes import FakeProvider, text_turn

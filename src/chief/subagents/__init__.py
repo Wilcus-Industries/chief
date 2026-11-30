@@ -2,7 +2,7 @@
 
 A definition is a markdown file in the agents dir (YAML frontmatter: name,
 description, optional tools allowlist and model; body: its system prompt).
-A spawn starts a detached run (``chief.agent.subagent_pool``) that talks to its
+A spawn starts a detached run (``chief.subagents.pool``) that talks to its
 parent over ``send_msg``; ``wait=true`` keeps the old blocking form. Subagents
 can never spawn further subagents.
 """
@@ -17,7 +17,7 @@ from chief.provider.base import ToolCall, ToolSpec
 from chief.tools import Tool, ToolContext, ToolDispatcher, ToolRegistry
 
 if TYPE_CHECKING:  # the pool imports this module's AgentDef/FilteredTools
-    from chief.agent.subagent_pool import SubagentPool
+    from chief.subagents.pool import SubagentPool
 
 # Prepended to every definition's prompt (PRD #308): runs are detached, and
 # messaging is for questions and blockers, never status chatter. A subagent

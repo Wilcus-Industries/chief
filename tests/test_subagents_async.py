@@ -17,11 +17,11 @@ from typing import Any
 
 import pytest
 
-from chief.agent.subagent_notices import take_notices, write_notices
-from chief.agent.subagent_pool import SubagentPool
 from chief.boot.app import App, build_app
 from chief.entrypoint import deliver_subagent_notices
 from chief.selfedit.recovery import RestartController
+from chief.subagents.notices import take_notices, write_notices
+from chief.subagents.pool import SubagentPool
 
 from .fakes import CapturingAdapter, FakeProvider, text_turn, tool_turn
 from .test_app import boot, make_config, shutdown
@@ -43,7 +43,7 @@ ANSWERED = r"from session cli:a]\n2024"
 @pytest.fixture(autouse=True)
 def _pinned_run_id(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "chief.agent.subagent_pool.new_run_id", lambda parent: f"sub:{parent}:abc123"
+        "chief.subagents.pool.new_run_id", lambda parent: f"sub:{parent}:abc123"
     )
 
 
@@ -397,7 +397,7 @@ async def test_idle_subagents_hold_no_slot(
     tmp_path: Path, sock_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ids = iter(["sub:cli:a:first1", "sub:cli:a:second"])
-    monkeypatch.setattr("chief.agent.subagent_pool.new_run_id", lambda p: next(ids))
+    monkeypatch.setattr("chief.subagents.pool.new_run_id", lambda p: next(ids))
     second_task = json.dumps({"role": "user", "content": "SECOND-JOB"})[1:-1]
     provider = FakeProvider([])
     # Keyed on the second run's own task message: the parent's transcript also
@@ -516,7 +516,7 @@ def test_stale_or_corrupt_notices_are_dropped(
     assert take_notices(tmp_path) == [entry]
     write_notices(tmp_path, [entry])
     real = time.time()
-    monkeypatch.setattr("chief.agent.subagent_notices.time.time", lambda: real + 3600)
+    monkeypatch.setattr("chief.subagents.notices.time.time", lambda: real + 3600)
     assert take_notices(tmp_path) == []
     (tmp_path / "subagent_notices.json").write_text("{not json")
     assert take_notices(tmp_path) == []

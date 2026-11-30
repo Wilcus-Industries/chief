@@ -14,7 +14,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from chief.adapters.base import Message
 from chief.adapters.imessage import IMessageAdapter
 from chief.adapters.imessage_attachments import NOT_SHOWN, PHOTO, ImageStash
-from chief.adapters.imessage_history import HistoryStore, IMessageHistory
 from chief.adapters.imessage_map import map_row
 from chief.agent.compaction import estimate_tokens
 from chief.agent.model_call import stream_once
@@ -22,6 +21,7 @@ from chief.agent.restart_gate import TurnTicket
 from chief.agent.session import Session
 from chief.agent.timestamps import user_message
 from chief.bus import EventBus
+from chief.monitors.imessage_history import HistoryStore, IMessageHistory
 from chief.persistence.store import MessageStore
 from chief.provider.anthropic_wire import to_anthropic_request
 from chief.provider.base import Completion, ProviderError, for_model

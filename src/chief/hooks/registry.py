@@ -20,8 +20,7 @@ registered or was discovered in.
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from chief.agent.loop import TurnResult
-from chief.hooks.context import TurnContext
+from chief.hooks.context import TurnContext, TurnResult
 from chief.hooks.posttool import PostToolHook
 
 PreTurnHook = Callable[[TurnContext], Awaitable[str | None]]

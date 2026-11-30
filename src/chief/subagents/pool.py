@@ -13,12 +13,12 @@ import secrets
 from collections.abc import Callable
 from typing import Any
 
-from chief.agent.subagent_drive import RunDeps, drive
-from chief.agent.subagent_run import RunTools, SubagentRun, describe_all
 from chief.agent.timestamps import user_message
 from chief.audit import AuditLog
 from chief.peers.envelope import PeerMessage, new_id, render, subagent_label
 from chief.subagents import PREAMBLE, AgentDef, FilteredTools
+from chief.subagents.drive import RunDeps, drive
+from chief.subagents.run import RunTools, SubagentRun, describe_all
 from chief.tools import ToolDispatcher
 
 # (parent thread, parent channel, run id) -> the run's gated tool dispatcher.

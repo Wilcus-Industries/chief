@@ -16,7 +16,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from chief.adapters.imessage import IMessageAdapter
 from chief.adapters.socket import SocketAdapter
 from chief.agent.compaction import Compactor
-from chief.agent.loop import PostTool
 from chief.agent.manager import SessionManager
 from chief.agent.windows import WindowResolver
 from chief.approvals import ApprovalBroker
@@ -28,6 +27,7 @@ from chief.config import Config
 from chief.cron.service import CronService
 from chief.dispatch import Dispatcher
 from chief.gate import AskApproval, GatePolicy, load_approved, save_approved
+from chief.hooks.posttool import PostTool
 from chief.hooks.registry import HookRegistry
 from chief.hub import ObserverHub
 from chief.mcpclient.oauth import OAuthBroker

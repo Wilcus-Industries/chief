@@ -9,12 +9,13 @@ reads it.
 
 import json
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from typing import Any
 
 from chief.agent.inbox import Injections, OnInterim
 from chief.agent.model_call import OnDelta, assistant_message, stream_once
 from chief.agent.timestamps import tool_message
+from chief.hooks.context import TurnResult
+from chief.hooks.posttool import PostTool
 from chief.provider.base import Provider, ToolCall, Usage
 from chief.tools import ToolDispatcher
 
@@ -27,10 +28,6 @@ OnTool = Callable[[ToolCall], Awaitable[None]]
 # result body live (inline mode). Distinct from on_tool, which fires before the
 # call runs and so has no result yet.
 OnToolResult = Callable[[ToolCall, str], Awaitable[None]]
-
-# Screens one tool result before it is appended for the model. Supplied by
-# the session from the post_tool hooks; see chief.hooks.posttool.
-PostTool = Callable[[ToolCall, str], Awaitable[str]]
 
 # Fires right after a message (assistant turn or tool result) is appended to
 # ``messages``, so a caller can persist it immediately instead of waiting for
@@ -51,22 +48,6 @@ MAX_ITERATIONS = 25
 # burn spend (prod once repeated an identical mkdir/git-commit pair ~30 times
 # in two minutes). The call is refused with a course-correcting error instead.
 REPEAT_LIMIT = 3
-
-
-@dataclass(frozen=True)
-class TurnResult:
-    """Outcome of one full turn: final assistant text plus summed usage.
-
-    Attributes:
-        text: The final assistant text.
-        usage: Usage summed over the turn's model calls.
-        notice: Out-of-band owner message (e.g. a budget warning) the adapter
-            should deliver after the reply.
-    """
-
-    text: str
-    usage: Usage = Usage()
-    notice: str | None = None
 
 
 async def run_turn(

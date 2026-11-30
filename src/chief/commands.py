@@ -9,12 +9,12 @@ from dataclasses import replace
 
 from chief.adapters.base import Message
 from chief.agent.manager import SessionManager
-from chief.agent.subagent_pool import SubagentPool
 from chief.cron.service import CronService
 from chief.monitors.service import MonitorService
 from chief.persistence.store import MessageStore
 from chief.provider.model_names import UnknownModelError, validate_model_name
 from chief.skills import SkillLibrary
+from chief.subagents.pool import SubagentPool
 
 CommandHandler = Callable[[str, Message], Awaitable[str]]
 

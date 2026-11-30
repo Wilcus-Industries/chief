@@ -17,6 +17,13 @@ workflow; this file covers how code is written.
   `tests/test_styleguide.py` enforces this in the done-check.
 - **Files:** keep modules short and single-responsibility. A file should have one clear
   reason to exist; split when it accumulates unrelated concerns.
+- **No import cycles between packages.** Each top-level unit under `src/chief/` (a
+  package or a flat module) may import others only in one direction. Code that assembles
+  the app from its parts lives in `chief/boot/`, which nothing but the entrypoint
+  imports. A type two packages share goes in the lower one. `tests/test_styleguide.py`
+  enforces this in the done-check.
+- **Public means used outside its own file.** A function or method called only inside
+  the module that defines it starts with `_`.
 - **Self-documenting code:** prefer clear names and small functions over explanatory
   comments. Reach for a comment only when the code can't speak for itself.
 - **Skill files are `SKILL.md`** — uppercase, always, in both the repo and every

@@ -104,8 +104,8 @@ through the adapter named on the `Message` that started it.
   (`src/chief/monitors/tools.py`, `src/chief/agent/session_tools.py`); the
   featureless file tools are `src/chief/tools/files.py`. Peer messaging
   (`send_msg`) is `src/chief/peers/`; async subagents (`spawn_agent`) are
-  `src/chief/subagents.py` over `src/chief/agent/subagent_pool.py` /
-  `subagent_run.py` / `subagent_drive.py`, wired by `src/chief/boot/peers.py`. The host `shell` tool
+  `src/chief/subagents/` (`pool.py`,
+  `run.py`, `drive.py`), wired by `src/chief/boot/peers.py`. The host `shell` tool
   is `src/chief/tools/shell/service.py` over `src/chief/tools/shell/host.py` +
   `src/chief/tools/shell/frame.py`.
 - **Owner slash commands** — `CommandSet` in `src/chief/commands.py` (`/help`,

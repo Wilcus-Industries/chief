@@ -7,12 +7,12 @@ concerns, not app wiring.
 
 from chief.adapters.imessage import BOT_PREFIX
 from chief.adapters.imessage_attachments import ImageStash
-from chief.adapters.imessage_history import HistoryStore, IMessageHistory
 from chief.bus import EventBus
 from chief.classifiers import Classifier
 from chief.config import Config
 from chief.contacts import Roster
 from chief.monitors.history import HistorySource, SeenCursors
+from chief.monitors.imessage_history import HistoryStore, IMessageHistory
 from chief.monitors.service import MonitorService, WakeAgent
 from chief.persistence.db import SessionFactory
 from chief.screen import Screen
