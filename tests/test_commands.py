@@ -16,10 +16,9 @@ from chief.monitors.service import MonitorService
 from chief.persistence.db import SessionFactory, make_session_factory
 from chief.persistence.store import MessageStore
 from chief.tools import ToolRegistry
-
-from .fakes import FakeProvider, text_turn
-from .test_compaction import FixedWindow, chat
-from .test_dispatch import RecordingAdapter
+from tests.agent.test_compaction import FixedWindow, chat
+from tests.fakes import FakeProvider, text_turn
+from tests.test_dispatch import RecordingAdapter
 
 
 def make_commands_with_compactor(

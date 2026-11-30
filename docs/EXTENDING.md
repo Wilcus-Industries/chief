@@ -23,7 +23,7 @@ Two repo-wide constraints that shape every recipe:
    deps through from `build_app`.
 3. Set `wants_context=True` if the handler needs `thread_key` / `channel`.
 4. Add an integration test that dispatches a **real `ToolCall` through a real
-   `ToolRegistry`** (see `tests/test_session_tools.py`).
+   `ToolRegistry`** (see `tests/agent/test_session_tools.py`).
 
 **`read_only=True` is a security decision**, not a convenience flag — it means the
 gate auto-approves without asking. It means "a pure read: no filesystem write, no

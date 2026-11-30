@@ -109,7 +109,7 @@ def _plain_message_content(
 ) -> None:
     """Build transcript messages without an arrival stamp, keeping the clock out
     of every exact-message assertion; opt back in with
-    ``@pytest.mark.timestamps`` (``tests/test_timestamps.py`` runs them all so).
+    ``@pytest.mark.timestamps`` (``tests/agent/test_timestamps.py`` runs them all so).
 
     Every user and tool message is built by ``chief.agent.timestamps``, which
     adds the stamp through one function — patched here at its definition, so no

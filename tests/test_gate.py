@@ -22,8 +22,7 @@ from chief.hub import ObserverHub
 from chief.persistence.store import MessageStore
 from chief.provider.base import ToolCall, ToolSpec
 from chief.tools import Tool, ToolContext, ToolRegistry
-
-from .fakes import FakeProvider
+from tests.fakes import FakeProvider
 
 CONTEXT = ToolContext(thread_key="cli:t", channel="cli")
 

@@ -18,8 +18,7 @@ from chief.classifiers import (
     _match_label,
     validate,
 )
-
-from .fakes import FakeProvider, text_turn, typesafe_stub
+from tests.fakes import FakeProvider, text_turn, typesafe_stub
 
 WAKE_JUDGE = """---
 name: wake-judge

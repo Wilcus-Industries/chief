@@ -8,8 +8,7 @@ from chief.persistence.db import make_session_factory
 from chief.persistence.store import MessageStore
 from chief.provider.base import Completion, ProviderEvent, Usage
 from chief.tools import ToolRegistry
-
-from .fakes import FakeProvider
+from tests.fakes import FakeProvider
 
 
 async def noop_delta(text: str) -> None:

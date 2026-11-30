@@ -8,9 +8,8 @@ from chief.classifiers import Classifier, ClassifierRegistry
 from chief.contacts import Roster
 from chief.monitors.service import MonitorService
 from chief.persistence.db import make_session_factory
-
-from .fakes import FakeProvider, typesafe_stub
-from .test_monitors import (
+from tests.fakes import FakeProvider, typesafe_stub
+from tests.monitors.test_monitors import (
     CODE_PREDICATE,
     REPO,
     STRANGER,

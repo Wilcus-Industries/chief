@@ -18,8 +18,7 @@ from chief.screen import (
     tool_screen_hook,
 )
 from chief.typesafe import TypeSafeClient
-
-from .fakes import FakeProvider, text_turn, typesafe_stub
+from tests.fakes import FakeProvider, text_turn, typesafe_stub
 
 REPO = Path(__file__).resolve().parents[1]
 

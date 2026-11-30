@@ -61,7 +61,7 @@ Everything it would run is printed first, then executed step by step, stopping
 at the first failure. `sudo` prompts on the **terminal**, not on stdin, which is
 what lets this work through `curl … | bash`. Passwords never appear in an argv;
 they go in on stdin. The whole plan is pure data in `install/account.py` +
-`install/account_steps.py` and is pinned byte-for-byte in `tests/test_install.py`.
+`install/account_steps.py` and is pinned byte-for-byte in `tests/install/test_install.py`.
 
 What the plan covers: the account (non-admin — chief must log in graphically,
 and an admin chief would be root-equivalent via its shell tool), a shared group

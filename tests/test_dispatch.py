@@ -26,8 +26,7 @@ from chief.provider.base import (
 from chief.selfedit.recovery import RestartController
 from chief.strangers import StrangerLog
 from chief.tools import Tool, ToolRegistry
-
-from .fakes import FakeProvider, text_turn, tool_turn
+from tests.fakes import FakeProvider, text_turn, tool_turn
 
 
 class RecordingAdapter(Adapter):
