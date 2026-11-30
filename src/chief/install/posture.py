@@ -39,8 +39,8 @@ def chief_account(
 
     Args:
         report: The ``key=value`` report the account installer wrote.
-        sealed: Only believe a report that is a regular file owned by root or
-            the caller and writable by nobody else.
+        sealed: Only believe a report no other account could have written or
+            swapped, whose recorded ``uid`` matches the passwd entry.
 
     Returns:
         Chief's user name and uid, or ``None`` if it runs as the owner.
@@ -58,14 +58,35 @@ def chief_account(
         entry = pwd.getpwnam(fields["user"])
     except (OSError, KeyError):
         return None
+    if sealed and fields.get("uid") != str(entry.pw_uid):
+        # A same-named account made after the record is not the one it names.
+        raise UntrustedRecord(
+            f"{report} names uid {fields.get('uid')}, not {entry.pw_uid}"
+        )
     return entry.pw_name, entry.pw_uid
 
 
+def _trusted(info: os.stat_result, *, sticky_ok: bool) -> bool:
+    """Say whether only root or the caller can change this inode."""
+    if info.st_uid not in (0, os.getuid()):
+        return False
+    # A sticky directory (/tmp) lets others add entries but not replace ours.
+    return not info.st_mode & 0o022 or (sticky_ok and bool(info.st_mode & stat.S_ISVTX))
+
+
 def _read_sealed(report: Path) -> str:
-    """Read the report through one no-follow fd, refusing one chief could write."""
-    # The report sits in the tree chief owns, so chief can replace it; a
-    # replacement is chief's file, and that is what the owner check catches.
-    # Checked on the open fd, so the file judged is the file read.
+    """Read the report through one no-follow fd, refusing one others could swap."""
+    # Every directory on the path is checked, not just the file: a writable or
+    # symlinked ancestor lets another account point the read anywhere, and a
+    # writable parent lets it hard-link in any root-owned file. Ancestors that
+    # nobody else can write cannot change under us between check and open.
+    parent = report.parent
+    for directory in (parent, *parent.parents):
+        info = os.lstat(directory)
+        if stat.S_ISLNK(info.st_mode) or not _trusted(
+            info, sticky_ok=directory != parent
+        ):
+            raise UntrustedRecord(f"{directory} could be changed by another account")
     try:
         fd = os.open(report, os.O_RDONLY | os.O_NOFOLLOW)
     except FileNotFoundError:
@@ -74,9 +95,9 @@ def _read_sealed(report: Path) -> str:
         raise UntrustedRecord(f"{report} cannot be opened safely ({exc})") from exc
     with os.fdopen(fd) as f:
         info = os.fstat(f.fileno())
-        if not stat.S_ISREG(info.st_mode):
-            raise UntrustedRecord(f"{report} is not a regular file")
-        if info.st_uid not in (0, os.getuid()) or info.st_mode & 0o022:
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise UntrustedRecord(f"{report} is not a single-linked regular file")
+        if not _trusted(info, sticky_ok=False):
             raise UntrustedRecord(
                 f"{report} could have been written by another account"
             )

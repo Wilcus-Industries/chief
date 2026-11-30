@@ -11,12 +11,14 @@ reads the tty directly, so the piped installer never has to forward it.
 
 import pwd
 import subprocess
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from chief.config.write import set_dedicated_mode
 from chief.install.account import DEFAULT_TREE, Step, account_plan, grant_steps
+from chief.install.account_steps import record_steps
 from chief.install.dedicated_ask import (
     CREATE,
     DECLINED,
@@ -183,21 +185,52 @@ def setup_account(
         *grant_steps(group=plan.group, read=answers.read, write=answers.write),
         *session.steps,
     )
-    io.say(f"About to run {len(steps)} steps as root — sudo will prompt:")
-    for step in steps:
+    # Owner-written outside the tree, then copied into place by root once the
+    # account exists and its uid can be recorded.
+    source = Path(tempfile.mkstemp(prefix="chief-account.")[1])
+    try:
+        return _build(
+            Setup(
+                answers.choice,
+                answers.user,
+                session.mechanism,
+                _manual(answers, session),
+                home=plan.home,
+            ),
+            steps,
+            record_steps(platform, source),
+            source,
+            io=io,
+            config_path=config_path,
+            report=report,
+            owner=owner,
+            execute=execute,
+        )
+    finally:
+        source.unlink(missing_ok=True)
+
+
+def _build(
+    setup: Setup,
+    steps: tuple[Step, ...],
+    seal: tuple[Step, ...],
+    source: Path,
+    *,
+    io: WizardIO,
+    config_path: Path,
+    report: Path | None,
+    owner: str,
+    execute: StepRunner,
+) -> Setup:
+    """Show every step, and on a yes run them and seal the account record."""
+    io.say(f"About to run {len(steps) + len(seal)} steps as root — sudo will prompt:")
+    for step in (*steps, *seal):
         io.say(f"    {' '.join(step.command())}")
         if step.stdin:
             io.say("      (a password is passed on stdin, not shown)")
     if io.prompt("  run them? [y/N]: ").strip().lower() not in ("y", "yes"):
         io.say("account: declined — chief runs as you, exactly as before.")
         return Setup(DECLINED, owner, NO_SESSION, ())
-    setup = Setup(
-        answers.choice,
-        answers.user,
-        session.mechanism,
-        _manual(answers, session),
-        home=plan.home,
-    )
     # Both writes land in the tree, so both must happen BEFORE the permission
     # steps chown it to chief: group membership does not reach this already-
     # running process, so afterwards the owner cannot write its own tree.
@@ -209,6 +242,16 @@ def setup_account(
         # carrying the wizard's own prompts.
         report.write_text(setup.report())
     _run(steps, io, execute)
+    try:
+        uid = pwd.getpwnam(setup.user).pw_uid
+    except KeyError:
+        io.say(
+            f"  note: {setup.user} is not in passwd, so no account record was "
+            "sealed — uninstall will not offer to remove it."
+        )
+        return setup
+    source.write_text(f"{setup.report()}uid={uid}\n")
+    _run(seal, io, execute)
     return setup
 
 

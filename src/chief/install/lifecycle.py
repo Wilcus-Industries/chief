@@ -14,7 +14,7 @@ import httpx
 
 from chief.config import load_config
 from chief.install.account import DEFAULT_GROUP, DEFAULT_USER
-from chief.install.account_steps import remove_steps
+from chief.install.account_steps import record_path, remove_steps
 from chief.install.dedicated import StepRunner, _run, default_step_runner
 from chief.install.posture import ACCOUNT_REPORT, UntrustedRecord, chief_account
 from chief.install.service import ServiceManager
@@ -79,10 +79,10 @@ def uninstall(
 ) -> int:
     """Remove the service and launcher, and optionally data and the account.
 
-    Only the account this install's own report names is ever offered for
-    removal, and only when that report is one chief could not have written; a
-    single-user install has none and is never asked. A name other than the
-    default must be typed back, so ``--yes`` never removes one.
+    Only the account named by the root-sealed account record is ever offered
+    for removal, and only when no other account could have written or swapped
+    that record; a single-user install has none and is never asked. A name
+    other than the default must be typed back, so ``--yes`` never removes one.
 
     Args:
         service: The autostart service to remove.
@@ -111,12 +111,9 @@ def uninstall(
         if answer.strip().lower() not in ("y", "yes"):
             say("aborted — nothing removed.")
             return 1
-    # Read before the purge: --purge-data deletes data/, where the report lives.
-    try:
-        account = chief_account(repo_dir / ACCOUNT_REPORT, sealed=True)
-        refusal = _refusal(account)
-    except UntrustedRecord as exc:
-        account, refusal = None, str(exc)
+    account, refusal = _recorded(
+        record_path(service.platform), repo_dir / ACCOUNT_REPORT
+    )
     service.uninstall()
     launcher.unlink(missing_ok=True)
     say("service + launcher removed.")
@@ -126,9 +123,9 @@ def uninstall(
         say("data + secrets removed.")
     else:
         say("data + secrets kept (pass --purge-data to remove them).")
-    # Only this install's own report names the account it set chief up with; a
-    # bare `chief` in passwd may be someone else's, and userdel --remove takes
-    # the home with it. No report, no question and no steps.
+    # Only the sealed record names the account chief was set up with; a bare
+    # `chief` in passwd may be someone else's, and userdel --remove takes the
+    # home with it. No record, no question and no steps.
     if refusal is not None:
         say(f"system account left alone: {refusal}. Remove it by hand if you meant to.")
         return 1 if remove_account else 0
@@ -141,11 +138,6 @@ def uninstall(
         say(f"system account kept (pass --remove-account to delete {user}).")
         if remove_account and assume_yes and user != DEFAULT_USER:
             say(f"  {user} is not the default name: run without --yes and type it.")
-        if purge_data:
-            # The purge just took the only record of the account with it, so
-            # nothing here can remove it after this.
-            manual = "; ".join(" ".join(step.command()) for step in steps)
-            say(f"  its record is gone with data/ — to remove it by hand: {manual}")
         return 0
     try:
         _run(steps, WizardIO(say=say), execute)
@@ -154,6 +146,19 @@ def uninstall(
         return 1
     say(f"system account {user} removed.")
     return 0
+
+
+def _recorded(record: Path, legacy: Path) -> tuple[tuple[str, int] | None, str | None]:
+    """Read the sealed record: the account it names, or why it is refused."""
+    try:
+        account = chief_account(record, sealed=True)
+    except UntrustedRecord as exc:
+        return None, str(exc)
+    if account is None and legacy.exists():
+        # Installs before the sealed record kept it in the tree chief owns, so
+        # nothing in it can be trusted to pick an account for userdel.
+        return None, f"its only record is {legacy}, which chief could rewrite"
+    return account, _refusal(account)
 
 
 def _refusal(account: tuple[str, int] | None) -> str | None:

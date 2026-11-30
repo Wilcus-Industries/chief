@@ -8,7 +8,6 @@ import argparse
 from pathlib import Path
 
 from chief.install.lifecycle import DEFAULT_LAUNCHER
-from chief.install.posture import ACCOUNT_REPORT
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -30,12 +29,7 @@ def build_parser() -> argparse.ArgumentParser:
     account.add_argument("--non-interactive", action="store_true")
     account.add_argument("--tree", type=Path, default=None)
     account.add_argument(
-        # Defaulted, not None: uninstall reads this file to decide there is an
-        # account at all, so one written nowhere could never be removed.
-        "--report",
-        type=Path,
-        default=ACCOUNT_REPORT,
-        help="write key=value facts here",
+        "--report", type=Path, default=None, help="write key=value facts here"
     )
     service_install = sub.add_parser(
         "service-install", help="install + start the autostart service"

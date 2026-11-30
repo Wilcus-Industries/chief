@@ -22,7 +22,7 @@ import pytest
 
 from chief.config.write import set_dedicated_mode
 from chief.hooks.context import TurnContext
-from chief.install import updatecheck, wizard_steps
+from chief.install import lifecycle, updatecheck, wizard_steps
 from chief.install.account import Step, account_plan, default_home, grant_reason
 from chief.install.commands import ensure_config, main
 from chief.install.dedicated import existing_home, setup_account
@@ -997,6 +997,66 @@ def test_the_report_carries_what_install_sh_branches_on(tmp_path: Path) -> None:
     assert "home=/home/chief" in report
 
 
+def test_the_account_record_is_sealed_by_root_outside_the_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Uninstall trusts this record to pick the account sudo deletes, so it
+    goes where chief cannot write, after the account exists, with its uid."""
+    _account_report(tmp_path, monkeypatch)  # fakes passwd for `chief`
+    io, _, runner = _answers("c", "", "", "", "y")
+    sealed: list[str] = []
+
+    def execute(step: Step) -> "subprocess.CompletedProcess[str]":
+        if step.argv[:2] == ("install", "-o"):
+            sealed.append(Path(step.argv[-2]).read_text())
+        return runner(step)
+
+    setup_account(
+        platform="linux",
+        owner="owner",
+        home=tmp_path,
+        io=io,
+        interactive=True,
+        tree=tmp_path / "tree",
+        config_path=tmp_path / "config.yaml",
+        encrypted=None,
+        execute=execute,
+    )
+    ran = [" ".join(s.command()) for s in runner.steps]
+    assert ran[-2] == "sudo install -d -o root -m 0755 /var/lib/chief"
+    assert ran[-1].startswith("sudo install -o root -m 0644 ")
+    assert ran[-1].endswith(" /var/lib/chief/account")
+    assert len(sealed) == 1
+    assert sealed[0].startswith("mode=create\nuser=chief\n")
+    assert sealed[0].endswith(f"uid={FAKE_CHIEF_UID}\n")
+
+
+def test_no_record_is_sealed_for_an_account_passwd_does_not_know(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without a uid the record could not be checked later, so none is made
+    and uninstall will not offer the removal."""
+
+    def unknown(name: str) -> pwd.struct_passwd:
+        raise KeyError(name)
+
+    monkeypatch.setattr(pwd, "getpwnam", unknown)
+    io, said, runner = _answers("c", "", "", "", "y")
+    setup_account(
+        platform="linux",
+        owner="owner",
+        home=tmp_path,
+        io=io,
+        interactive=True,
+        tree=tmp_path / "tree",
+        config_path=tmp_path / "config.yaml",
+        encrypted=None,
+        execute=runner,
+    )
+    assert not any("install -o root" in " ".join(s.command()) for s in runner.steps)
+    assert any("chief is not in passwd" in m for m in said)
+
+
 def test_the_tree_writes_all_land_before_the_chown_takes_it_away(
     tmp_path: Path,
 ) -> None:
@@ -1151,35 +1211,49 @@ def test_the_service_definition_can_be_written_without_starting_it(
 FAKE_CHIEF_UID = 4242
 
 
+@pytest.fixture(autouse=True)
+def _sealed_record_in_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point uninstall at a record under tmp_path, never the machine's own."""
+    monkeypatch.setattr(lifecycle, "record_path", lambda _: _record(tmp_path))
+
+
+def _record(base: Path) -> Path:
+    return base / "sealed" / "account"
+
+
 def _account_report(
-    repo_dir: Path,
+    base: Path,
     monkeypatch: pytest.MonkeyPatch,
     user: str = "chief",
     mode: int = 0o644,
+    uid: int | None = None,
 ) -> Path:
-    """Write the installer's sealed record that this install owns ``user``.
+    """Write the sealed account record naming ``user`` under ``base``.
 
     `chief_account` resolves the name through `pwd.getpwnam`, so passwd is
     faked: `chief` gets a made-up uid, `root` and the caller keep their real
     ones. No real account name ever lands in a record that builds
     `sudo userdel --remove <user>` steps.
     """
-    me = getpass.getuser()
     uids = {"chief": FAKE_CHIEF_UID, "custom": FAKE_CHIEF_UID + 1, "root": 0}
-    uids[me] = os.getuid()
+    uids[getpass.getuser()] = os.getuid()
 
     def getpwnam(name: str) -> pwd.struct_passwd:
         if name not in uids:
             raise KeyError(name)
-        uid = uids[name]
-        return pwd.struct_passwd((name, "x", uid, uid, "", f"/home/{name}", "/bin/sh"))
+        found = uids[name]
+        return pwd.struct_passwd(
+            (name, "x", found, found, "", f"/home/{name}", "/bin/sh")
+        )
 
     monkeypatch.setattr(pwd, "getpwnam", getpwnam)
-    report = repo_dir / "data" / "account-setup"
-    report.parent.mkdir(parents=True, exist_ok=True)
-    report.write_text(f"mode=create\nuser={user}\n")
-    report.chmod(mode)
-    return report
+    record = _record(base)
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.parent.chmod(0o755)
+    recorded = uids[user] if uid is None else uid
+    record.write_text(f"mode=create\nuser={user}\nuid={recorded}\n")
+    record.chmod(mode)
+    return record
 
 
 def test_uninstall_keeps_the_system_account_unless_asked(
@@ -1253,26 +1327,24 @@ def test_keep_account_skips_the_question_and_the_steps(
     assert any("system account kept" in line for line in said)
 
 
-def test_purging_data_warns_that_a_kept_account_becomes_unremovable(
+def test_purging_data_leaves_the_sealed_record(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """--purge-data --yes is the scripted teardown, and keeping is the default,
-    so the purge destroys the only record of an account it just kept. Nothing
-    can remove it after that, so the manual command has to be said out loud."""
+    """The record lives outside the tree, so --purge-data cannot strand a kept
+    account with no record left to remove it by."""
     runner = FakeRunner()
     manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
-    _account_report(tmp_path, monkeypatch)
-    said: list[str] = []
+    record = _account_report(tmp_path, monkeypatch)
     uninstall(
         service=manager,
         launcher=tmp_path / "chief",
         repo_dir=tmp_path,
         purge_data=True,
         assume_yes=True,
-        say=said.append,
+        say=lambda _: None,
         execute=RecordingRunner(),
     )
-    assert any("userdel --remove chief" in line for line in said)
+    assert record.is_file()
 
 
 def test_uninstall_never_touches_an_account_this_install_did_not_create(
@@ -1421,18 +1493,69 @@ def test_a_report_owned_by_another_account_never_drives_userdel(
     assert steps.steps == []
 
 
-def test_a_symlinked_report_is_not_followed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("link", ["record", "parent"])
+def test_a_symlinked_record_or_parent_is_not_followed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, link: str
 ) -> None:
-    """A link planted where the report goes would let chief point the read at
-    any owner-owned file that happens to parse."""
+    """A link planted at the record, or at a directory above it, would let
+    another account point the read at any file that happens to parse."""
     elsewhere = _account_report(tmp_path / "elsewhere", monkeypatch)
-    (tmp_path / "data").mkdir()
-    (tmp_path / "data" / "account-setup").symlink_to(elsewhere)
+    record = _record(tmp_path)
+    if link == "record":
+        record.parent.mkdir(mode=0o755)
+        record.symlink_to(elsewhere)
+    else:
+        record.parent.symlink_to(elsewhere.parent)
     code, said, steps = _remove_account(tmp_path)
     assert code == 1
     assert steps.steps == []
     assert any("left alone" in line for line in said)
+
+
+def test_a_hard_linked_record_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whoever can write the parent can hard-link any root-owned file in; a
+    sealed record has exactly one name."""
+    record = _account_report(tmp_path, monkeypatch)
+    os.link(record, record.parent / "second-name")
+    code, _, steps = _remove_account(tmp_path)
+    assert code == 1
+    assert steps.steps == []
+
+
+def test_a_record_in_a_directory_others_can_write_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record = _account_report(tmp_path, monkeypatch)
+    record.parent.chmod(0o775)
+    code, _, steps = _remove_account(tmp_path)
+    assert code == 1
+    assert steps.steps == []
+
+
+def test_a_record_whose_uid_does_not_match_passwd_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A same-named account made after the record is not the one it names."""
+    _account_report(tmp_path, monkeypatch, uid=FAKE_CHIEF_UID + 99)
+    code, _, steps = _remove_account(tmp_path)
+    assert code == 1
+    assert steps.steps == []
+
+
+def test_an_install_with_only_the_old_in_tree_record_is_left_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Before the sealed record, it lived in data/, which chief owns: nothing
+    in it can pick an account for userdel, so uninstall says why and stops."""
+    _account_report(tmp_path, monkeypatch).unlink()
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "account-setup").write_text("mode=create\nuser=chief\n")
+    code, said, steps = _remove_account(tmp_path)
+    assert code == 1
+    assert steps.steps == []
+    assert any("chief could rewrite" in line for line in said)
 
 
 @pytest.mark.parametrize("user", ["root", getpass.getuser()])

@@ -92,18 +92,15 @@ fi
 # secrets/, and the wizard is what writes the files in there.
 CHIEF_USER=""
 CHIEF_HOME=""
-ACCOUNT_REPORT="$REPO_DIR/data/account-setup"
 if [ "$SINGLE_USER" = 1 ]; then
   say "skipping the dedicated-account offer (--single-user)"
 elif [ "$NON_INTERACTIVE" = 1 ] || [ ! -r /dev/tty ]; then
   say "dedicated account: not offered (no terminal) — chief runs as you"
 else
   say "dedicated system account"
-  # Written aside and moved over the real report only on an account answer.
-  # Re-runs are idempotent and the offer can be skipped (--single-user, no
-  # tty) or declined, and none of those mean the account an earlier run set up
-  # has gone away — but `chief uninstall` reads this file to decide whether
-  # there is an account to remove at all, so erasing it strands one.
+  # A throwaway report for this script's own two facts. The record uninstall
+  # trusts is sealed by root outside the tree (`chief.install.account_steps`),
+  # so nothing here touches it, and a skipped or declined re-run leaves it be.
   # With a template, not bare: BSD mktemp (macOS — the platform this targets)
   # requires one, and this line is only reached on an interactive run, which
   # no CI job makes.
@@ -115,12 +112,6 @@ else
   if grep -qE '^mode=(create|existing)$' "$FRESH_REPORT" 2>/dev/null; then
     CHIEF_USER=$(sed -n 's/^user=//p' "$FRESH_REPORT")
     CHIEF_HOME=$(sed -n 's/^home=//p' "$FRESH_REPORT")
-    # Sealed as root: data/ now belongs to chief, which this shell cannot
-    # write (its new group membership does not reach a running process), and
-    # `chief uninstall` only trusts a record chief could not have replaced.
-    # install(1) swaps the file in rather than writing through whatever sits
-    # at the destination, so a planted symlink is replaced, never followed.
-    sudo install -o root -m 0644 "$FRESH_REPORT" "$ACCOUNT_REPORT"
   fi
   rm -f "$FRESH_REPORT"
 fi

@@ -132,26 +132,36 @@ and `secrets/`; without `--purge-data` it explicitly says both were kept. It the
 asks about the **system account** separately — `--remove-account` /
 `--keep-account` are the non-interactive answers, and keeping is the default,
 because chief's home holds its own message store and the dedicated Apple ID's
-whole conversation lives there. The question is only asked when
-`data/account-setup` records the account this install set chief up with —
-created *or* adopted (`mode=existing`) — and that account still resolves to a
-real passwd entry: a single-user install is never offered the deletion, and
+whole conversation lives there.
+
+The question is only asked when the **sealed account record** names the
+account this install set chief up with — created *or* adopted
+(`mode=existing`) — and that account still resolves to a real passwd entry
+with the uid the record holds. The record lives outside the tree, in a
+root-owned directory chief cannot write: `/Library/Application Support/chief/account`
+on macOS, `/var/lib/chief/account` on Linux. The account step writes it as
+root (`install -o root -m 0644`) once the account exists, whether it ran from
+`install.sh` or a bare `chief account`; re-runs that skip or decline the offer
+leave it alone, and `--purge-data` never touches it.
+
+Uninstall believes the record only when it is a single-linked regular file
+owned by root or by you, writable by nobody else, in a directory chain with no
+symlinks that nobody else can write, and with a matching uid. It never removes
+root or the account running the uninstall, and any name other than `chief`
+must be typed back — `--yes` alone never removes a custom-named account. A
+single-user install has no record, so it is never offered the deletion and
 `--remove-account` there is a no-op rather than a `userdel` aimed at whatever
 pre-existing account happens to be named `chief`. An adopted account is
 removable the same way a created one is, so on an `existing` install
-`--remove-account` deletes a user that predates chief, home and all. The report
-survives re-runs that skip or decline the account offer; only a fresh
-create/adopt answer replaces it, and `install.sh` seals it in place as root
-(`0644`). `data/` belongs to chief, so uninstall believes the record only when
-it is a regular file owned by root or by you and writable by nobody else, never
-removes root or the account running the uninstall, and makes you type any name
-other than `chief` back — `--yes` alone never removes a custom-named account. A
-record that fails those checks leaves the account alone and says so; a record
-written by a bare `chief account` run (chowned to chief with the tree) is one
-of those, so remove that account by hand or re-seal the record with
-`sudo chown root data/account-setup && sudo chmod 0644 data/account-setup`. `--purge-data` deletes that report with the
-rest of `data/`, so uninstall prints the manual removal commands for a kept
-account before its record goes.
+`--remove-account` deletes a user that predates chief, home and all.
+
+**Installs from before the sealed record** kept it at `data/account-setup`,
+inside the tree chief owns. Nothing there can be trusted to pick an account
+for `userdel`, so uninstall leaves the account alone and says why. Remove it by
+hand (`sudo sysadminctl -deleteUser chief -secure` and
+`sudo dseditgroup -o delete chief` on macOS), or seal a record by re-running
+the account step. `chief status` still reads the old file, since it only
+displays it.
 
 ## The service
 

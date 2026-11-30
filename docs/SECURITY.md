@@ -537,6 +537,12 @@ What the boundary buys:
   every system root are refused along with it (`chmod -R g+rwX /etc` would
   hand chief group-write on `sudoers`, which is the escalation the bullet above
   rules out) (`install/account.py`, `grant_reason`).
+- **Chief cannot choose which account uninstall deletes.** The record naming
+  chief's account is sealed by root outside the tree, in a directory chief
+  cannot write, and uninstall re-checks its ownership, mode, link count, every
+  directory above it and the recorded uid before handing a name to `sudo
+  userdel` (`install/account_steps.py`, `install/posture.py`). An older
+  install's in-tree record is never trusted (docs/OPERATIONS.md).
 
 ### What the boundary does not cover
 

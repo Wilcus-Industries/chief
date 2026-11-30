@@ -12,7 +12,22 @@ must land in chief's home (its git identity).
 from dataclasses import dataclass
 from pathlib import Path
 
-__all__ = ["Step", "create_steps", "group_steps", "remove_steps"]
+__all__ = [
+    "Step",
+    "create_steps",
+    "group_steps",
+    "record_path",
+    "record_steps",
+    "remove_steps",
+]
+
+# Root-owned and outside the tree chief owns: this record decides which account
+# the owner's sudo deletes on uninstall, so chief must not be able to touch it
+# or any directory on its path.
+_RECORD_PATHS = {
+    "darwin": Path("/Library/Application Support/chief/account"),
+    "linux": Path("/var/lib/chief/account"),
+}
 
 
 @dataclass(frozen=True)
@@ -179,6 +194,44 @@ def remove_steps(platform: str, user: str, group: str) -> tuple[Step, ...]:
         Step(
             "delete the shared group",
             ("groupdel", "--force", group),
+            run_as="root",
+        ),
+    )
+
+
+def record_path(platform: str) -> Path:
+    """Return where the sealed account record lives on this platform.
+
+    Args:
+        platform: ``sys.platform`` value.
+
+    Returns:
+        The record's path, in a root-owned system directory.
+    """
+    return _RECORD_PATHS.get(platform, _RECORD_PATHS["linux"])
+
+
+def record_steps(platform: str, source: Path) -> tuple[Step, ...]:
+    """Plan the steps that seal the account record as root.
+
+    Args:
+        platform: ``sys.platform`` value.
+        source: The owner-written file holding the record's contents.
+
+    Returns:
+        The steps, in order.
+    """
+    dest = record_path(platform)
+    return (
+        Step(
+            "make a root-owned home for the account record",
+            ("install", "-d", "-o", "root", "-m", "0755", str(dest.parent)),
+            run_as="root",
+        ),
+        Step(
+            # install(1) swaps the file in rather than writing through a link.
+            "seal the account record where chief cannot rewrite it",
+            ("install", "-o", "root", "-m", "0644", str(source), str(dest)),
             run_as="root",
         ),
     )
