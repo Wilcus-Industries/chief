@@ -4,6 +4,7 @@
 wrapping these lives in :mod:`.commands`.
 """
 
+import os
 import shutil
 import time
 from collections.abc import Callable
@@ -12,10 +13,10 @@ from pathlib import Path
 import httpx
 
 from chief.config import load_config
-from chief.install.account import DEFAULT_GROUP
+from chief.install.account import DEFAULT_GROUP, DEFAULT_USER
 from chief.install.account_steps import remove_steps
 from chief.install.dedicated import StepRunner, _run, default_step_runner
-from chief.install.posture import ACCOUNT_REPORT, chief_account
+from chief.install.posture import ACCOUNT_REPORT, UntrustedRecord, chief_account
 from chief.install.service import ServiceManager
 from chief.install.wizard_io import WizardIO
 
@@ -79,7 +80,9 @@ def uninstall(
     """Remove the service and launcher, and optionally data and the account.
 
     Only the account this install's own report names is ever offered for
-    removal; a single-user install has none and is never asked.
+    removal, and only when that report is one chief could not have written; a
+    single-user install has none and is never asked. A name other than the
+    default must be typed back, so ``--yes`` never removes one.
 
     Args:
         service: The autostart service to remove.
@@ -96,8 +99,8 @@ def uninstall(
         execute: Runs each account-removal step.
 
     Returns:
-        ``0`` on success, ``1`` if the owner declined the data purge or an
-        account-removal step failed.
+        ``0`` on success, ``1`` if the owner declined the data purge, or asked
+        for the account's removal and it was refused or a step failed.
     """
     # The account is removed only on request: its home holds chief's own
     # message store.
@@ -109,7 +112,11 @@ def uninstall(
             say("aborted — nothing removed.")
             return 1
     # Read before the purge: --purge-data deletes data/, where the report lives.
-    account = chief_account(repo_dir / ACCOUNT_REPORT)
+    try:
+        account = chief_account(repo_dir / ACCOUNT_REPORT, sealed=True)
+        refusal = _refusal(account)
+    except UntrustedRecord as exc:
+        account, refusal = None, str(exc)
     service.uninstall()
     launcher.unlink(missing_ok=True)
     say("service + launcher removed.")
@@ -122,6 +129,9 @@ def uninstall(
     # Only this install's own report names the account it set chief up with; a
     # bare `chief` in passwd may be someone else's, and userdel --remove takes
     # the home with it. No report, no question and no steps.
+    if refusal is not None:
+        say(f"system account left alone: {refusal}. Remove it by hand if you meant to.")
+        return 1 if remove_account else 0
     if account is None:
         say("no dedicated system account is recorded for this install.")
         return 0
@@ -129,6 +139,8 @@ def uninstall(
     steps = remove_steps(service.platform, user, group)
     if keep_account or not _account_wanted(remove_account, assume_yes, user, confirm):
         say(f"system account kept (pass --remove-account to delete {user}).")
+        if remove_account and assume_yes and user != DEFAULT_USER:
+            say(f"  {user} is not the default name: run without --yes and type it.")
         if purge_data:
             # The purge just took the only record of the account with it, so
             # nothing here can remove it after this.
@@ -144,12 +156,29 @@ def uninstall(
     return 0
 
 
+def _refusal(account: tuple[str, int] | None) -> str | None:
+    """Say why a recorded account must never be removed, if it must not."""
+    if account is not None and account[1] in (0, os.getuid()):
+        return f"{account[0]} is root or the account running this"
+    return None
+
+
 def _account_wanted(
     remove_account: bool,
     assume_yes: bool,
     user: str,
     confirm: Callable[[str], str],
 ) -> bool:
+    if user != DEFAULT_USER:
+        # A custom name came from a file on disk, so the owner types it back
+        # rather than a flag or a "y" sending userdel at it.
+        if assume_yes:
+            return False
+        answer = confirm(
+            f"Type {user} to delete that system account, its home and its "
+            "message store (anything else keeps it): "
+        )
+        return answer.strip() == user
     if remove_account:
         return True
     if assume_yes:

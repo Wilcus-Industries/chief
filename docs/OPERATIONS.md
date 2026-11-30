@@ -141,7 +141,15 @@ pre-existing account happens to be named `chief`. An adopted account is
 removable the same way a created one is, so on an `existing` install
 `--remove-account` deletes a user that predates chief, home and all. The report
 survives re-runs that skip or decline the account offer; only a fresh
-create/adopt answer replaces it. `--purge-data` deletes that report with the
+create/adopt answer replaces it, and `install.sh` seals it in place as root
+(`0644`). `data/` belongs to chief, so uninstall believes the record only when
+it is a regular file owned by root or by you and writable by nobody else, never
+removes root or the account running the uninstall, and makes you type any name
+other than `chief` back — `--yes` alone never removes a custom-named account. A
+record that fails those checks leaves the account alone and says so; a record
+written by a bare `chief account` run (chowned to chief with the tree) is one
+of those, so remove that account by hand or re-seal the record with
+`sudo chown root data/account-setup && sudo chmod 0644 data/account-setup`. `--purge-data` deletes that report with the
 rest of `data/`, so uninstall prints the manual removal commands for a kept
 account before its record goes.
 

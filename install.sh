@@ -113,15 +113,16 @@ else
   # -E, not BRE alternation: BSD grep (macOS — the platform this targets) does
   # not understand \(a\|b\), and a silent no-match installs the wrong mode.
   if grep -qE '^mode=(create|existing)$' "$FRESH_REPORT" 2>/dev/null; then
-    mv "$FRESH_REPORT" "$ACCOUNT_REPORT"
-    # mktemp makes it 0600 owner-only, and the tree chown already ran, so
-    # without this chief cannot read its own install record.
-    chmod 0644 "$ACCOUNT_REPORT"
-    CHIEF_USER=$(sed -n 's/^user=//p' "$ACCOUNT_REPORT")
-    CHIEF_HOME=$(sed -n 's/^home=//p' "$ACCOUNT_REPORT")
-  else
-    rm -f "$FRESH_REPORT"
+    CHIEF_USER=$(sed -n 's/^user=//p' "$FRESH_REPORT")
+    CHIEF_HOME=$(sed -n 's/^home=//p' "$FRESH_REPORT")
+    # Sealed as root: data/ now belongs to chief, which this shell cannot
+    # write (its new group membership does not reach a running process), and
+    # `chief uninstall` only trusts a record chief could not have replaced.
+    # install(1) swaps the file in rather than writing through whatever sits
+    # at the destination, so a planted symlink is replaced, never followed.
+    sudo install -o root -m 0644 "$FRESH_REPORT" "$ACCOUNT_REPORT"
   fi
+  rm -f "$FRESH_REPORT"
 fi
 
 # ---- launcher -------------------------------------------------------------------

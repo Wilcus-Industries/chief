@@ -10,6 +10,7 @@ import getpass
 import json
 import os
 import plistlib
+import pwd
 import subprocess
 import tempfile
 import time
@@ -1147,24 +1148,46 @@ def test_the_service_definition_can_be_written_without_starting_it(
     assert runner.calls == []
 
 
-def _account_report(repo_dir: Path, user: str = "nobody") -> None:
-    """Write the installer's record that this install owns an account ``user``.
+FAKE_CHIEF_UID = 4242
 
-    `nobody` on purpose: `chief_account` resolves the name through
-    `pwd.getpwnam`, so it must exist — and these tests build real
-    `sudo userdel --remove <user>` steps. They only stay inert because every
-    call site passes a recording executor; `uninstall`'s own default is a live
-    `subprocess.run`. The one account that exists everywhere and belongs to
-    nobody is the only safe name to write here.
+
+def _account_report(
+    repo_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    user: str = "chief",
+    mode: int = 0o644,
+) -> Path:
+    """Write the installer's sealed record that this install owns ``user``.
+
+    `chief_account` resolves the name through `pwd.getpwnam`, so passwd is
+    faked: `chief` gets a made-up uid, `root` and the caller keep their real
+    ones. No real account name ever lands in a record that builds
+    `sudo userdel --remove <user>` steps.
     """
-    (repo_dir / "data").mkdir(parents=True, exist_ok=True)
-    (repo_dir / "data" / "account-setup").write_text(f"mode=create\nuser={user}\n")
+    me = getpass.getuser()
+    uids = {"chief": FAKE_CHIEF_UID, "custom": FAKE_CHIEF_UID + 1, "root": 0}
+    uids[me] = os.getuid()
+
+    def getpwnam(name: str) -> pwd.struct_passwd:
+        if name not in uids:
+            raise KeyError(name)
+        uid = uids[name]
+        return pwd.struct_passwd((name, "x", uid, uid, "", f"/home/{name}", "/bin/sh"))
+
+    monkeypatch.setattr(pwd, "getpwnam", getpwnam)
+    report = repo_dir / "data" / "account-setup"
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text(f"mode=create\nuser={user}\n")
+    report.chmod(mode)
+    return report
 
 
-def test_uninstall_keeps_the_system_account_unless_asked(tmp_path: Path) -> None:
+def test_uninstall_keeps_the_system_account_unless_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     runner = FakeRunner()
     manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
-    _account_report(tmp_path)
+    _account_report(tmp_path, monkeypatch)
     said: list[str] = []
     steps = RecordingRunner()
     uninstall(
@@ -1181,10 +1204,12 @@ def test_uninstall_keeps_the_system_account_unless_asked(tmp_path: Path) -> None
     assert any("system account kept" in line for line in said)
 
 
-def test_uninstall_removes_the_account_when_asked(tmp_path: Path) -> None:
+def test_uninstall_removes_the_account_when_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     runner = FakeRunner()
     manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
-    _account_report(tmp_path)
+    _account_report(tmp_path, monkeypatch)
     steps = RecordingRunner()
     uninstall(
         service=manager,
@@ -1197,17 +1222,19 @@ def test_uninstall_removes_the_account_when_asked(tmp_path: Path) -> None:
         execute=steps,
     )
     assert [" ".join(s.command()) for s in steps.steps] == [
-        "sudo userdel --remove nobody",
+        "sudo userdel --remove chief",
         "sudo groupdel --force chief",
     ]
 
 
-def test_keep_account_skips_the_question_and_the_steps(tmp_path: Path) -> None:
+def test_keep_account_skips_the_question_and_the_steps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """--keep-account is the non-interactive "no", and had no coverage at all
     on either side of this change."""
     runner = FakeRunner()
     manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
-    _account_report(tmp_path)
+    _account_report(tmp_path, monkeypatch)
     said: list[str] = []
     steps = RecordingRunner()
     code = uninstall(
@@ -1227,14 +1254,14 @@ def test_keep_account_skips_the_question_and_the_steps(tmp_path: Path) -> None:
 
 
 def test_purging_data_warns_that_a_kept_account_becomes_unremovable(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """--purge-data --yes is the scripted teardown, and keeping is the default,
     so the purge destroys the only record of an account it just kept. Nothing
     can remove it after that, so the manual command has to be said out loud."""
     runner = FakeRunner()
     manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
-    _account_report(tmp_path)
+    _account_report(tmp_path, monkeypatch)
     said: list[str] = []
     uninstall(
         service=manager,
@@ -1245,7 +1272,7 @@ def test_purging_data_warns_that_a_kept_account_becomes_unremovable(
         say=said.append,
         execute=RecordingRunner(),
     )
-    assert any("userdel --remove nobody" in line for line in said)
+    assert any("userdel --remove chief" in line for line in said)
 
 
 def test_uninstall_never_touches_an_account_this_install_did_not_create(
@@ -1274,14 +1301,14 @@ def test_uninstall_never_touches_an_account_this_install_did_not_create(
 
 
 def test_purging_data_does_not_hide_the_account_from_the_same_run(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """--purge-data deletes data/, which is where the account report lives. Read
     it before the rmtree or the run that was told to remove the account finds
     no record of one, keeps it, and says it never existed."""
     runner = FakeRunner()
     manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
-    _account_report(tmp_path)
+    _account_report(tmp_path, monkeypatch)
     said: list[str] = []
     steps = RecordingRunner()
     uninstall(
@@ -1294,21 +1321,19 @@ def test_purging_data_does_not_hide_the_account_from_the_same_run(
         say=said.append,
         execute=steps,
     )
-    assert "sudo userdel --remove nobody" in [
-        " ".join(s.command()) for s in steps.steps
-    ]
-    assert "system account nobody removed." in said
+    assert "sudo userdel --remove chief" in [" ".join(s.command()) for s in steps.steps]
+    assert "system account chief removed." in said
 
 
 def test_uninstall_stops_and_fails_when_a_removal_step_fails(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """groupdel --force after a failed userdel deletes the group out from under
     an account that still exists, and a scripted uninstall reads exit 0 as
     success."""
     runner = FakeRunner()
     manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
-    _account_report(tmp_path)
+    _account_report(tmp_path, monkeypatch)
     steps = RecordingRunner(fail="userdel")
     code = uninstall(
         service=manager,
@@ -1324,11 +1349,13 @@ def test_uninstall_stops_and_fails_when_a_removal_step_fails(
     assert not any("groupdel" in " ".join(s.command()) for s in steps.steps)
 
 
-def test_uninstall_reports_a_failed_account_removal_step(tmp_path: Path) -> None:
+def test_uninstall_reports_a_failed_account_removal_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     manager = ServiceManager(
         platform="linux", home=tmp_path, runner=FakeRunner(), uid=1000
     )
-    _account_report(tmp_path)
+    _account_report(tmp_path, monkeypatch)
     said: list[str] = []
     code = uninstall(
         service=manager,
@@ -1341,8 +1368,101 @@ def test_uninstall_reports_a_failed_account_removal_step(tmp_path: Path) -> None
         execute=RecordingRunner(fail="userdel"),
     )
     assert code == 1
-    assert not any("system account nobody removed" in line for line in said)
+    assert not any("system account chief removed" in line for line in said)
     assert any("userdel" in line and "failed" in line for line in said)
+
+
+def _remove_account(
+    tmp_path: Path, **overrides: Any
+) -> tuple[int, list[str], RecordingRunner]:
+    """Run `uninstall --remove-account --yes` against tmp_path, recording steps."""
+    said: list[str] = []
+    steps = RecordingRunner()
+    kwargs: dict[str, Any] = {
+        "service": ServiceManager(
+            platform="linux", home=tmp_path, runner=FakeRunner(), uid=1000
+        ),
+        "launcher": tmp_path / "chief",
+        "repo_dir": tmp_path,
+        "purge_data": False,
+        "assume_yes": True,
+        "remove_account": True,
+        "say": said.append,
+        "execute": steps,
+    }
+    code = uninstall(**(kwargs | overrides))
+    return code, said, steps
+
+
+@pytest.mark.parametrize("mode", [0o664, 0o646])
+def test_a_report_others_can_write_never_drives_userdel(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: int
+) -> None:
+    """data/ belongs to chief on a dedicated box, so a report chief's group (or
+    anyone) could rewrite would let the less-privileged side pick which account
+    the owner's sudo deletes."""
+    _account_report(tmp_path, monkeypatch, mode=mode)
+    code, said, steps = _remove_account(tmp_path)
+    assert code == 1
+    assert steps.steps == []
+    assert any("left alone" in line for line in said)
+
+
+def test_a_report_owned_by_another_account_never_drives_userdel(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """chief can unlink the sealed report and write its own in its place; that
+    replacement is chief's file, which is what the owner check catches."""
+    _account_report(tmp_path, monkeypatch)
+    real = os.getuid()
+    monkeypatch.setattr(os, "getuid", lambda: real + 1)  # the file is now not ours
+    code, _, steps = _remove_account(tmp_path)
+    assert code == 1
+    assert steps.steps == []
+
+
+def test_a_symlinked_report_is_not_followed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A link planted where the report goes would let chief point the read at
+    any owner-owned file that happens to parse."""
+    elsewhere = _account_report(tmp_path / "elsewhere", monkeypatch)
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "account-setup").symlink_to(elsewhere)
+    code, said, steps = _remove_account(tmp_path)
+    assert code == 1
+    assert steps.steps == []
+    assert any("left alone" in line for line in said)
+
+
+@pytest.mark.parametrize("user", ["root", getpass.getuser()])
+def test_root_and_the_caller_are_never_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, user: str
+) -> None:
+    _account_report(tmp_path, monkeypatch, user=user)
+    code, _, steps = _remove_account(tmp_path, assume_yes=False, confirm=lambda _: user)
+    assert code == 1
+    assert steps.steps == []
+
+
+def test_a_custom_account_name_is_never_removed_on_yes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Any name but the default came from a file on disk: a flag is not enough."""
+    _account_report(tmp_path, monkeypatch, user="custom")
+    code, said, steps = _remove_account(tmp_path)
+    assert code == 0
+    assert steps.steps == []
+    assert any("type it" in line for line in said)
+
+
+@pytest.mark.parametrize(("typed", "removed"), [("custom", True), ("y", False)])
+def test_a_custom_account_name_must_be_typed_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, typed: str, removed: bool
+) -> None:
+    _account_report(tmp_path, monkeypatch, user="custom")
+    _, _, steps = _remove_account(tmp_path, assume_yes=False, confirm=lambda _: typed)
+    assert bool(steps.steps) is removed
 
 
 def test_update_step_edits_only_the_update_blocks_schedule(tmp_path: Path) -> None:
