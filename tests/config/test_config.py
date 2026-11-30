@@ -522,3 +522,13 @@ def test_an_empty_value_reads_as_unset(tmp_path: Path) -> None:
     path = tmp_path / "config.yaml"
     path.write_text("web_port:\ngate:\nimessage:\n  db_path: ''\n")
     assert load_config(path) == load_config(tmp_path / "missing.yaml")
+
+
+def test_a_bad_mcp_server_block_is_named_without_echoing_its_contents(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("mcp_servers:\n  hound: 'Bearer sk-secret'\n")
+    with pytest.raises(ConfigError, match="mcp_servers.hound") as caught:
+        load_config(path)
+    assert "sk-secret" not in str(caught.value)

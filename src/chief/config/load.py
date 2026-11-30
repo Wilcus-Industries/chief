@@ -189,6 +189,12 @@ def _describe(exc: ValidationError) -> str:
     """Name each rejected value by its yaml key path."""
     return "; ".join(
         f"{'.'.join([_yaml_key(str(err['loc'][0])), *map(str, err['loc'][1:])])}: "
-        f"{err['msg']}, got {err['input']!r}"
+        f"{err['msg']}" + _got(err)
         for err in exc.errors()
     )
+
+
+def _got(err: Any) -> str:
+    """Quote the rejected value, unless its block can hold inline credentials."""
+    # An mcp server spec may carry header tokens; the message lands in the log.
+    return "" if err["loc"][0] == "mcp_servers" else f", got {err['input']!r}"
