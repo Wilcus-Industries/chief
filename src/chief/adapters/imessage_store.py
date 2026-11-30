@@ -5,8 +5,9 @@ The concerns living here:
 * the SQL that selects candidate rows past the cursor, and the read-only
   sqlite executors that run it (:func:`open_ro`, :func:`fetch_rows`,
   :func:`head_rowid`);
-* collapsing self-DM twin rows, and one message read from both stores, to
-  one delivery (:class:`RecentDedup`);
+* collapsing self-DM twin rows to one delivery (:class:`RecentDedup`), and
+  one message read from both stores to one (:class:`SeenGuids`,
+  :func:`has_guid`);
 * where chief is in each store — :mod:`.imessage_cursor`;
 * reading a row's ``date`` as when it was sent (:func:`sent_at`);
 * extracting a row's text — which on modern macOS is NOT always in
@@ -18,6 +19,7 @@ The concerns living here:
 
 import sqlite3
 import time
+from collections import OrderedDict
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
@@ -56,6 +58,7 @@ POLL_QUERY = (
     "GROUP BY message.ROWID ORDER BY message.ROWID ASC LIMIT ?"
 )
 HEAD_QUERY = "SELECT COALESCE(MAX(ROWID), 0) FROM message"
+GUID_QUERY = "SELECT 1 FROM message WHERE guid = ? LIMIT 1"
 POLL_BATCH_LIMIT = 200
 
 # macOS records one owner self-DM as several rows — an is_from_me=1 send plus
@@ -73,7 +76,7 @@ _NSSTRING = b"NSString"
 
 
 class RecentDedup:
-    """Collapses a message seen twice within a window to one delivery.
+    """Collapses self-DM twin rows to one delivery.
 
     A ``(thread_key, sender, text)`` key seen again within ``window`` seconds of
     its last sighting is a redelivery of the same logical message — skip it. The
@@ -82,11 +85,6 @@ class RecentDedup:
     the same text (owner types it again minutes on) from being swallowed. State
     is in-memory: a fresh boot re-primes from the store cursor, never replaying
     an already-delivered twin.
-
-    Keyed on ``guid`` alone, it also catches one message present in both
-    stores. That match is exact rather than heuristic: the two copies are the
-    same message, so they carry the same guid, where self-DM twins carry
-    different ones.
 
     Callers pass when the row was sent *after* :func:`sent_at` has made it a
     usable time. A row with no usable date (NULL, 0) is placed at the poll time,
@@ -123,6 +121,57 @@ class RecentDedup:
         prev = self._seen.get(key)
         self._seen[key] = at
         return prev is not None and abs(at - prev) <= self._window
+
+
+class SeenGuids:
+    """Remembers the last ``limit`` message guids, oldest forgotten first.
+
+    One message in both stores carries the same guid in each, where self-DM
+    twins carry different ones, so a repeated guid is exact rather than a
+    heuristic. Bounded by count, not by time: a catch-up batch can put any
+    number of newer rows between the two copies.
+    """
+
+    def __init__(self, limit: int = 10_000) -> None:
+        """Start with nothing seen.
+
+        Args:
+            limit: How many guids to remember.
+        """
+        self._limit = limit
+        self._seen: OrderedDict[str, None] = OrderedDict()
+
+    def seen(self, guid: str) -> bool:
+        """Report whether a guid was already seen, and remember it.
+
+        Args:
+            guid: The row's ``message.guid``.
+
+        Returns:
+            True when ``guid`` is among the last ``limit`` remembered.
+        """
+        if guid in self._seen:
+            return True
+        self._seen[guid] = None
+        if len(self._seen) > self._limit:
+            self._seen.popitem(last=False)
+        return False
+
+
+def has_guid(db_path: Path, guid: str) -> bool:
+    """Report whether a store holds a message with this guid.
+
+    Synchronous; callers thread it off the loop.
+
+    Args:
+        db_path: The ``chat.db`` to read.
+        guid: The ``message.guid`` to look for.
+
+    Returns:
+        True when the store has that message.
+    """
+    with open_ro(db_path) as conn:
+        return conn.execute(GUID_QUERY, (guid,)).fetchone() is not None
 
 
 def sent_at(date: int) -> float:

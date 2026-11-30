@@ -13,7 +13,7 @@ import pytest
 from chief.adapters.base import Message, Requeue
 from chief.adapters.imessage import BOT_PREFIX, IMessageAdapter
 from chief.adapters.imessage_send import owner_send_guard
-from chief.adapters.imessage_store import open_ro
+from chief.adapters.imessage_store import SeenGuids, open_ro
 from chief.agent.restart_gate import NullTicket, RestartBoundary, TurnTicket
 from chief.selfedit.recovery import RestartController
 
@@ -888,8 +888,8 @@ async def test_a_group_delivers_once_whichever_store_sees_it_first(
     """The two stores keep independent cursors and two Messages processes write
     them independently, so the owner's copy can land a tick ahead of chief's.
     Suppressing only on the chief-first order leaves the other order double-
-    delivering — and read skew cannot defeat the guid key, because the window
-    is measured on the row's own date, identical in both stores."""
+    delivering; the guid key is the same in both copies whatever order they
+    are read in."""
     harness = Harness(tmp_path)
     harness.dedicated = True
     harness.owner_store = FakeStore(tmp_path / "owner.db")
@@ -906,6 +906,70 @@ async def test_a_group_delivers_once_whichever_store_sees_it_first(
     await adapter.poll_once()
     await adapter.drain()
     assert [m.text for m in harness.delivered] == ["dinner at 7"]
+
+
+async def test_a_catch_up_batch_from_both_stores_delivers_each_message_once(
+    tmp_path: Path,
+) -> None:
+    """A restart or a backfill hands over each store's backlog in one go, so a
+    message newer by far more than any time window sits between the two
+    copies of the older one."""
+    harness = Harness(tmp_path)
+    harness.dedicated = True
+    harness.owner_store = FakeStore(tmp_path / "owner.db")
+    sent = time.time() - 600
+    for store in (harness.store, harness.owner_store):
+        for n, when in ((1, sent), (2, sent + 10)):
+            store.add_message(
+                "+15557776666",
+                f"m{n}",
+                group=True,
+                date=chat_db_date(when),
+                guid=f"g-m{n}",
+            )
+    adapter = harness.adapter()
+    await adapter.poll_once()
+    await adapter.drain()
+    assert [m.text for m in harness.delivered] == ["m1", "m2"]
+
+
+async def test_the_owners_copy_after_a_restart_is_not_delivered_again(
+    tmp_path: Path,
+) -> None:
+    """In-memory state is gone after a restart, but chief's own store still
+    holds the message it already delivered — that is the record to check."""
+    harness = Harness(tmp_path)
+    harness.dedicated = True
+    harness.owner_store = FakeStore(tmp_path / "owner.db")
+    date = chat_db_date(time.time() - 60)
+    first = harness.adapter()
+    await first.start()
+    harness.store.add_message(
+        "+15557776666", "dinner at 7", group=True, date=date, guid="g-dinner"
+    )
+    await first.poll_once()
+    await first.drain()
+    await first.stop()
+    restarted = harness.adapter()
+    await restarted.start()
+    harness.owner_store.add_message(
+        "+15557776666", "dinner at 7", group=True, date=date, guid="g-dinner"
+    )
+    await restarted.poll_once()
+    await restarted.drain()
+    await restarted.stop()
+    assert [m.text for m in harness.delivered] == ["dinner at 7"]
+
+
+def test_seen_guids_forget_the_oldest_past_their_limit() -> None:
+    guids = SeenGuids(limit=2)
+    assert [guids.seen(g) for g in ("a", "b", "a", "c", "a")] == [
+        False,
+        False,
+        True,
+        False,
+        False,  # "a" was the oldest when "c" pushed the count past 2
+    ]
 
 
 async def test_a_genuine_repeat_in_a_shared_group_is_not_swallowed(

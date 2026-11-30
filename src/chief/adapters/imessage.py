@@ -34,7 +34,7 @@ from chief.adapters.imessage_send import (
     RunJxa,
     run_jxa_subprocess,
 )
-from chief.adapters.imessage_store import RecentDedup
+from chief.adapters.imessage_store import RecentDedup, SeenGuids, has_guid
 from chief.agent.restart_gate import RestartBoundary, TurnTicket
 
 logger = logging.getLogger(__name__)
@@ -103,7 +103,7 @@ class IMessageAdapter(Adapter):
         # mid-turn goes to that turn, its leftover back through the FIFO.
         self._inject = inject
         self._dedup = RecentDedup()
-        self._guids = RecentDedup()
+        self._guids = SeenGuids()
         self._task: asyncio.Task[None] | None = None
         # The worker stashes a photo turn's photos as it starts: a photo still
         # downloading then holds up only its own thread, never the poll loop.
@@ -207,11 +207,7 @@ class IMessageAdapter(Adapter):
                 )
                 if message is None:
                     continue
-                # A group chat both accounts are in holds every message once per
-                # store, under different rowids but one guid — which the text
-                # key cannot tell apart from two people typing "ok". A single
-                # store reads each guid once, so nothing matches there.
-                if guid and self._guids.is_duplicate((guid,), message.at):
+                if guid and await self._read_before(store, guid):
                     continue
                 if not self._dedicated and self._dedup.is_duplicate(
                     (
@@ -239,6 +235,18 @@ class IMessageAdapter(Adapter):
                 ):
                     continue  # taken by the thread's running turn
                 self._fifo.put(message)
+
+    async def _read_before(self, store: Store, guid: str) -> bool:
+        """Say whether this message was already read from either store."""
+        # A group chat both accounts are in holds every message once per store,
+        # under different rowids but one guid — which the text key cannot tell
+        # apart from two people typing "ok". The memory goes with a restart;
+        # chief's own store does not, so an owner-store copy defers to it.
+        if self._guids.seen(guid):
+            return True
+        return not store.mine and await asyncio.to_thread(
+            has_guid, self._stores[0].db_path, guid
+        )
 
     async def _deliver(self, message: Message, ticket: TurnTicket) -> None:
         """The worker's delivery: an owner photo turn's photos stash here."""
