@@ -100,7 +100,7 @@ def neutralize_hook_tags(text: str) -> str:
     return _HOOK_TAG.sub(r"&lt;\1", text)
 
 
-def sanitize_package_name(name: str) -> str:
+def _sanitize_package_name(name: str) -> str:
     """Reduce a package name to the slug charset ``[a-zA-Z0-9._-]``.
 
     A crafted name can then neither break the ``source="..."`` attribute nor
@@ -128,7 +128,7 @@ def is_safe_package_name(name: str) -> bool:
         ``.`` or ``..``.
     """
     return (
-        bool(name) and name == sanitize_package_name(name) and name not in (".", "..")
+        bool(name) and name == _sanitize_package_name(name) and name not in (".", "..")
     )
 
 
@@ -145,7 +145,7 @@ def render_block(package: str, text: str) -> str:
     Returns:
         The ``<hook source="...">`` block, with leading blank lines.
     """
-    source = sanitize_package_name(package)
+    source = _sanitize_package_name(package)
     body = neutralize_hook_tags(text)
     return f'\n\n<hook source="{source}">\n{body}\n</hook>'
 

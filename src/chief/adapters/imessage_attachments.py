@@ -41,7 +41,7 @@ DOWNLOAD_WAIT_SECONDS = 15.0
 Convert = Callable[[Path, Path], bool]
 
 
-def sips_convert(src: Path, dst: Path) -> bool:
+def _sips_convert(src: Path, dst: Path) -> bool:
     """Convert an image to a JPEG with its long edge capped at :data:`MAX_EDGE`.
 
     Args:
@@ -89,7 +89,7 @@ class ImageStash:
     def __init__(
         self,
         folder: Path,
-        convert: Convert = sips_convert,
+        convert: Convert = _sips_convert,
         wait: float = DOWNLOAD_WAIT_SECONDS,
     ) -> None:
         """Set up a stash with no failures recorded.

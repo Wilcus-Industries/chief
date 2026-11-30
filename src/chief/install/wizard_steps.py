@@ -20,7 +20,7 @@ from chief.install.wizard_io import MIN_PASSWORD_LENGTH, KeyValidator, WizardIO
 DEFAULT_UPDATE_SPEC = "0 9 * * *"
 
 
-def write_secret(secrets_dir: Path, name: str, value: str) -> None:
+def _write_secret(secrets_dir: Path, name: str, value: str) -> None:
     """Write a secret file readable only by the owner.
 
     Args:
@@ -56,7 +56,7 @@ def password_step(
         if len(from_env) < MIN_PASSWORD_LENGTH:
             io.say("owner password: CHIEF_OWNER_PASSWORD too short — skipped.")
             return "skipped"
-        write_secret(secrets_dir, "web_password", from_env)
+        _write_secret(secrets_dir, "web_password", from_env)
         return "set"
     if not interactive:
         io.say(
@@ -73,7 +73,7 @@ def password_step(
         if password != io.prompt_secret("  confirm: "):
             io.say("  passwords do not match — try again.")
             continue
-        write_secret(secrets_dir, "web_password", password)
+        _write_secret(secrets_dir, "web_password", password)
         io.say("owner password: set.")
         return "set"
 
@@ -105,7 +105,7 @@ def key_step(
     if env_key:
         error = validate(env_key)
         if error is None:
-            write_secret(secrets_dir, "openrouter_api_key", env_key)
+            _write_secret(secrets_dir, "openrouter_api_key", env_key)
             io.say("model auth: OpenRouter key (from env) validated and saved.")
             return "set"
         io.say(f"model auth: CHIEF_OPENROUTER_KEY rejected — {error}")
@@ -126,7 +126,7 @@ def key_step(
             return "skipped"
         error = validate(key)
         if error is None:
-            write_secret(secrets_dir, "openrouter_api_key", key)
+            _write_secret(secrets_dir, "openrouter_api_key", key)
             io.say("model auth: OpenRouter key validated and saved.")
             return "set"
         io.say(f"  {error} — check the key and try again.")
@@ -163,7 +163,7 @@ def typesafe_step(
             "models.screen_fallback model (weaker)."
         )
         return "skipped"
-    write_secret(secrets_dir, "typesafe_api_key", key)
+    _write_secret(secrets_dir, "typesafe_api_key", key)
     io.say("injection screen: TypeSafe key saved.")
     return "set"
 

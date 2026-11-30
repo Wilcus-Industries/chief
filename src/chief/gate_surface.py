@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 Pointer = Callable[[str], Awaitable[None]]
 
 
-def pointer_text(thread_key: str) -> str:
+def _pointer_text(thread_key: str) -> str:
     """Build the one-line pointer for a card raised in a non-owner thread.
 
     Args:
@@ -37,7 +37,7 @@ def pointer_text(thread_key: str) -> str:
 
 
 def card_pointer(dispatcher: Dispatcher, target: tuple[str, str]) -> Pointer:
-    """Build a sender of :func:`pointer_text` to the owner's primary surface.
+    """Build a sender of :func:`_pointer_text` to the owner's primary surface.
 
     Best effort: a send failure is logged, not raised.
 
@@ -54,7 +54,7 @@ def card_pointer(dispatcher: Dispatcher, target: tuple[str, str]) -> Pointer:
         # A dead primary channel must not turn the card into a failed tool call;
         # the card still waits in the cockpit.
         try:
-            await dispatcher.adapter(channel).send(thread, pointer_text(thread_key))
+            await dispatcher.adapter(channel).send(thread, _pointer_text(thread_key))
         except Exception:
             logger.exception("failed to send the card pointer for %s", thread_key)
 

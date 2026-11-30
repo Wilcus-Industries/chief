@@ -101,8 +101,8 @@ class LoginFlow:
         )
         record.flow = self._flow = flow
         try:
-            link = with_scopes(url, record.config.scopes)
-            await self._send(attempt.surface, link_message(record.config.name, link))
+            link = _with_scopes(url, record.config.scopes)
+            await self._send(attempt.surface, _link_message(record.config.name, link))
         except BaseException:
             record.flow = None
             raise
@@ -185,7 +185,7 @@ def new_provider(
     return provider
 
 
-def with_scopes(url: str, scopes: tuple[str, ...] | None) -> str:
+def _with_scopes(url: str, scopes: tuple[str, ...] | None) -> str:
     """Return ``url`` asking for the configured scopes instead of the SDK's pick.
 
     Args:
@@ -204,7 +204,7 @@ def with_scopes(url: str, scopes: tuple[str, ...] | None) -> str:
     return urlunsplit(parts._replace(query=urlencode(query)))
 
 
-def link_message(server: str, url: str) -> str:
+def _link_message(server: str, url: str) -> str:
     """Return the chat text that asks the owner to open ``url`` and paste back.
 
     Args:

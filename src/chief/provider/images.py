@@ -61,7 +61,7 @@ def with_images(
         }
     ]
     for path in paths[stubbed:]:
-        url = data_url(Path(path))
+        url = _data_url(Path(path))
         if url is None:
             parts.append({"type": "text", "text": MISSING})
         else:
@@ -69,7 +69,7 @@ def with_images(
     return parts
 
 
-def data_url(path: Path) -> str | None:
+def _data_url(path: Path) -> str | None:
     """Read the image at ``path`` as a base64 data URL.
 
     Args:

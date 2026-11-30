@@ -66,9 +66,9 @@ class Namer:
         Returns:
             True for chief's own or the owner's line.
         """
-        return line.mine or self.is_owner(line.sender)
+        return line.mine or self._is_owner(line.sender)
 
-    def is_owner(self, handle: str) -> bool:
+    def _is_owner(self, handle: str) -> bool:
         """Report whether a handle is one of the owner's.
 
         Args:
@@ -97,7 +97,7 @@ class Namer:
             first = name.split()[0] if name else ""
             label = (name if firsts.count(first) > 1 else first) if name else ""
             label = label or safe_handle(handle) or "someone"
-            if self.is_owner(handle):
+            if self._is_owner(handle):
                 label = f"{label} (owner)" if name else "(owner)"
             elif label.casefold() in RESERVED_LABELS:
                 label = f"{label} (contact)"

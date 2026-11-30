@@ -36,7 +36,7 @@ def new_run_id(parent_key: str) -> str:
     return f"sub:{parent_key}:{secrets.token_hex(3)}"
 
 
-def interrupt_text(run_id: str, question: str) -> str:
+def _interrupt_text(run_id: str, question: str) -> str:
     """Build what a ``wait=true`` spawn returns when its subagent asks something.
 
     Args:
@@ -176,7 +176,7 @@ class SubagentPool:
         if run is None:
             return
         run.messaged_parent = True
-        if self._interrupt(run, interrupt_text(run.id, message.text)):
+        if self._interrupt(run, _interrupt_text(run.id, message.text)):
             return
         rendered = render(message, subagent_label(run.id, run.agent.name), warning)
         self._deliver(run.parent_key, run.parent_channel, rendered)

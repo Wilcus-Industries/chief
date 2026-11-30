@@ -77,12 +77,12 @@ def message_tokens(messages: list[dict[str, Any]]) -> int:
     Returns:
         The rough token count.
     """
-    if messages and is_note(messages[0]):
+    if messages and _is_note(messages[0]):
         messages = messages[1:]
     return estimate_tokens(messages)
 
 
-def is_note(message: dict[str, Any]) -> bool:
+def _is_note(message: dict[str, Any]) -> bool:
     """Report whether ``message`` is a compaction summary note."""
     return message.get("role") == "system" and str(
         message.get("content", "")

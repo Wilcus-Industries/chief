@@ -35,7 +35,7 @@ def _capture(
     return proc.returncode, proc.stdout
 
 
-async def run_check(cmd: Sequence[str], root: Path) -> tuple[int, str]:
+async def _run_check(cmd: Sequence[str], root: Path) -> tuple[int, str]:
     """Run one done-check command off the event loop, bounded by a timeout.
 
     Args:
@@ -59,7 +59,7 @@ async def run_checks(checks: Sequence[Sequence[str]], root: Path) -> str | None:
         The failing command and the tail of its output, or ``None`` if all pass.
     """
     for cmd in checks:
-        code, output = await run_check(cmd, root)
+        code, output = await _run_check(cmd, root)
         if code != 0:
             return f"$ {' '.join(cmd)}\n{output[-4000:]}"
     return None

@@ -24,7 +24,7 @@ from chief.install.wizard_io import (
 __all__ = ["MIN_PASSWORD_LENGTH", "WizardIO", "WizardResult", "run_wizard"]
 
 
-def validate_openrouter_key(key: str) -> str | None:
+def _validate_openrouter_key(key: str) -> str | None:
     """Check a key with one real key-status call against OpenRouter.
 
     Args:
@@ -68,7 +68,7 @@ def run_wizard(
     io: WizardIO,
     interactive: bool,
     env: Mapping[str, str],
-    validate: KeyValidator = validate_openrouter_key,
+    validate: KeyValidator = _validate_openrouter_key,
 ) -> WizardResult:
     """Run the five wizard steps in order.
 

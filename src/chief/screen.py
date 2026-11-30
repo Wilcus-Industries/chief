@@ -192,7 +192,7 @@ class Screen:
         return Verdict(False, None, "fallback")
 
 
-def screens_tool(name: str, patterns: tuple[str, ...] = SCREENED_TOOLS) -> bool:
+def _screens_tool(name: str, patterns: tuple[str, ...] = SCREENED_TOOLS) -> bool:
     """Tell whether a tool's results are screened.
 
     Args:
@@ -225,7 +225,7 @@ def tool_screen_hook(
     """
 
     async def hook(call: ToolCall, result: str) -> PostToolVerdict:
-        if not screens_tool(call.name, patterns) or not result.strip():
+        if not _screens_tool(call.name, patterns) or not result.strip():
             return None
         try:
             verdict = await asyncio.wait_for(
