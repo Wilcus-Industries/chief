@@ -14,6 +14,7 @@ from chief.monitors.service import WakeAgent
 from chief.persistence.db import SessionFactory
 from chief.persistence.models import ScheduleRow
 from chief.persistence.store import MessageStore
+from chief.wake_target import RetargetStatus, delete_row, repoint
 
 logger = logging.getLogger(__name__)
 
@@ -115,11 +116,8 @@ class CronService:
         target: str | None,
         default_channel: str,
         default_thread: str,
-    ) -> tuple[str, str]:
+    ) -> tuple[RetargetStatus, str]:
         """Re-point a prompt schedule's wake.
-
-        The target is resolved only after the other checks, so a rejected
-        retarget writes nothing.
 
         Args:
             schedule_id: The schedule to re-point.
@@ -128,23 +126,15 @@ class CronService:
             default_thread: Thread used when ``target`` is None.
 
         Returns:
-            The status, ``"ok"``, ``"missing"``, ``"command"`` or
-            ``"unknown-target"``, and the new wake thread (empty unless ``"ok"``).
+            The status and the new wake thread (empty unless ``"ok"``).
         """
         async with self._factory() as db:
             row = await db.get(ScheduleRow, schedule_id)
-            if row is None:
-                return "missing", ""
-            if row.command:  # command rows wake no session
+            if row is not None and row.command:  # command rows wake no session
                 return "command", ""
-            resolved = await self.store.resolve_wake_target(
-                target, default_channel, default_thread
+            return await repoint(
+                db, self.store, row, target, default_channel, default_thread
             )
-            if resolved is None:
-                return "unknown-target", ""
-            row.wake_channel, row.wake_thread = resolved
-            await db.commit()
-            return "ok", resolved[1]
 
     async def list_enabled(self) -> list[ScheduleRow]:
         """List the enabled schedules in id order.
@@ -167,13 +157,7 @@ class CronService:
         Returns:
             True if it existed.
         """
-        async with self._factory() as db:
-            row = await db.get(ScheduleRow, schedule_id)
-            if row is None:
-                return False
-            await db.delete(row)
-            await db.commit()
-            return True
+        return await delete_row(self._factory, ScheduleRow, schedule_id)
 
     async def _loop(self) -> None:
         while True:

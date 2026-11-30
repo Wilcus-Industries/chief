@@ -28,6 +28,7 @@ from chief.persistence.db import SessionFactory
 from chief.persistence.models import MonitorRow
 from chief.persistence.store import MessageStore
 from chief.screen import Screen
+from chief.wake_target import RetargetStatus, delete_row, repoint
 
 logger = logging.getLogger(__name__)
 
@@ -151,11 +152,8 @@ class MonitorService:
         target: str | None,
         default_channel: str,
         default_thread: str,
-    ) -> tuple[str, str]:
+    ) -> tuple[RetargetStatus, str]:
         """Re-point which session a monitor wakes.
-
-        The target is resolved only after the row is found, so a rejected
-        retarget writes nothing.
 
         Args:
             monitor_id: The monitor to re-point.
@@ -164,22 +162,16 @@ class MonitorService:
             default_thread: Thread used when ``target`` is None.
 
         Returns:
-            The status, ``"ok"``, ``"missing"`` or ``"unknown-target"``, and
-            the new wake thread (empty unless ``"ok"``).
+            The status and the new wake thread (empty unless ``"ok"``).
         """
         async with self._factory() as db:
             row = await db.get(MonitorRow, monitor_id)
-            if row is None:
-                return "missing", ""
-            resolved = await self.store.resolve_wake_target(
-                target, default_channel, default_thread
+            result = await repoint(
+                db, self.store, row, target, default_channel, default_thread
             )
-            if resolved is None:
-                return "unknown-target", ""
-            row.wake_channel, row.wake_thread = resolved
-            await db.commit()
-        self._cursors.forget_monitor(monitor_id)  # the new session has no context
-        return "ok", resolved[1]
+        if result[0] == "ok":
+            self._cursors.forget_monitor(monitor_id)  # the new session has no context
+        return result
 
     async def delete(self, monitor_id: int) -> bool:
         """Delete a monitor and forget its cursors.
@@ -190,12 +182,8 @@ class MonitorService:
         Returns:
             True if it existed.
         """
-        async with self._factory() as db:
-            row = await db.get(MonitorRow, monitor_id)
-            if row is None:
-                return False
-            await db.delete(row)
-            await db.commit()
+        if not await delete_row(self._factory, MonitorRow, monitor_id):
+            return False
         self._cursors.forget_monitor(monitor_id)  # sqlite may reuse the id
         return True
 
