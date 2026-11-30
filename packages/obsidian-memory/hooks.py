@@ -2,7 +2,7 @@
 
 The boot loader imports this file by path and calls ``register``. It is kept
 deliberately import-light — it pulls in only the subpackage's config-light hook
-module, never the vector stack (chromadb, model2vec), which the hook imports
+module, never the vector stack (sqlite-vec, model2vec), which the hook imports
 lazily the moment ambient recall actually fires. So boot stays fast even with
 the package installed.
 """

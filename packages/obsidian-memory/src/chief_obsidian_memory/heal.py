@@ -10,9 +10,9 @@ until a full ``reindex`` — the documented, accepted corner.
 """
 
 import hashlib
+import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from chief_obsidian_memory.chunk import iter_note_paths
 from chief_obsidian_memory.config import MemorySettings
@@ -42,21 +42,22 @@ class IndexedNote:
     content_hash: str
 
 
-def indexed_meta(collection: Any) -> dict[str, IndexedNote]:
-    """Read each note's indexed mtime and content hash from the collection.
+def indexed_meta(conn: sqlite3.Connection) -> dict[str, IndexedNote]:
+    """Read each note's indexed mtime and content hash from the store.
 
     Args:
-        collection: The chroma collection.
+        conn: An open connection to the index store.
 
     Returns:
         One record per note path.
     """
-    # A note has one metadata row per chunk, all carrying the same mtime and
-    # hash; collapsing on note_path leaves one record each.
-    got = collection.get(include=["metadatas"])
+    # A note has one row per chunk, all carrying the same mtime and hash;
+    # DISTINCT collapses them to one record each.
     return {
-        m["note_path"]: IndexedNote(mtime=m["mtime"], content_hash=m["content_hash"])
-        for m in got["metadatas"] or []
+        note_path: IndexedNote(mtime=mtime, content_hash=digest)
+        for note_path, mtime, digest in conn.execute(
+            "SELECT DISTINCT note_path, mtime, content_hash FROM chunks"
+        )
     }
 
 
