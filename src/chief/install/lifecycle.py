@@ -14,7 +14,7 @@ import httpx
 
 from chief.config import load_config
 from chief.install.account import DEFAULT_GROUP, DEFAULT_USER
-from chief.install.account_steps import record_path, remove_steps
+from chief.install.account_steps import Step, record_path, remove_steps
 from chief.install.dedicated import StepRunner, _run, default_step_runner
 from chief.install.posture import ACCOUNT_REPORT, UntrustedRecord, chief_account
 from chief.install.service import ServiceManager
@@ -111,9 +111,8 @@ def uninstall(
         if answer.strip().lower() not in ("y", "yes"):
             say("aborted — nothing removed.")
             return 1
-    account, refusal = _recorded(
-        record_path(service.platform), repo_dir / ACCOUNT_REPORT
-    )
+    record = record_path(service.platform)
+    account, refusal = _recorded(record, repo_dir / ACCOUNT_REPORT)
     service.uninstall()
     launcher.unlink(missing_ok=True)
     say("service + launcher removed.")
@@ -133,7 +132,15 @@ def uninstall(
         say("no dedicated system account is recorded for this install.")
         return 0
     user = account[0]
-    steps = remove_steps(service.platform, user, group)
+    steps = (
+        *remove_steps(service.platform, user, group),
+        # Last, once the account it names is gone; _run stops before it if not.
+        Step(
+            "forget the sealed account record",
+            ("rm", "-f", str(record)),
+            run_as="root",
+        ),
+    )
     if keep_account or not _account_wanted(remove_account, assume_yes, user, confirm):
         say(f"system account kept (pass --remove-account to delete {user}).")
         if remove_account and assume_yes and user != DEFAULT_USER:

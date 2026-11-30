@@ -1345,9 +1345,12 @@ def test_uninstall_removes_the_account_when_asked(
         say=lambda _: None,
         execute=steps,
     )
+    # The record goes last, once the account it names is gone: a stale one
+    # would name a uid a later account could be given.
     assert [" ".join(s.command()) for s in steps.steps] == [
         "sudo userdel --remove chief",
         "sudo groupdel --force chief",
+        f"sudo rm -f {_record(tmp_path)}",
     ]
 
 
@@ -1530,17 +1533,37 @@ def test_a_report_others_can_write_never_drives_userdel(
     assert any("left alone" in line for line in said)
 
 
-def test_a_report_owned_by_another_account_never_drives_userdel(
+def test_a_record_under_directories_owned_by_another_account_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """chief can unlink the sealed report and write its own in its place; that
-    replacement is chief's file, which is what the owner check catches."""
+    """Whoever owns a directory above the record can replace what is below it.
+    Seen from another uid, every tmp directory here is someone else's."""
     _account_report(tmp_path, monkeypatch)
     real = os.getuid()
-    monkeypatch.setattr(os, "getuid", lambda: real + 1)  # the file is now not ours
+    monkeypatch.setattr(os, "getuid", lambda: real + 1)
     code, _, steps = _remove_account(tmp_path)
     assert code == 1
     assert steps.steps == []
+
+
+def test_a_record_file_owned_by_another_account_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The directories all pass; only the record itself belongs to someone
+    else — what a record written by chief, not root, looks like."""
+    _account_report(tmp_path, monkeypatch)
+    real_fstat = os.fstat
+
+    def someone_elses(fd: int) -> os.stat_result:
+        info = list(real_fstat(fd)[:10])
+        info[4] = os.getuid() + 1  # st_uid
+        return os.stat_result(info)
+
+    monkeypatch.setattr(os, "fstat", someone_elses)
+    code, said, steps = _remove_account(tmp_path)
+    assert code == 1
+    assert steps.steps == []
+    assert any("could have been written by another account" in m for m in said)
 
 
 @pytest.mark.parametrize("link", ["record", "parent"])

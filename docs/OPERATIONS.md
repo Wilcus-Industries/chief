@@ -142,7 +142,8 @@ root-owned directory chief cannot write: `/Library/Application Support/chief/acc
 on macOS, `/var/lib/chief/account` on Linux. The account step writes it as
 root (`install -o root -m 0644`) once the account exists, whether it ran from
 `install.sh` or a bare `chief account`; re-runs that skip or decline the offer
-leave it alone, and `--purge-data` never touches it.
+leave it alone, and `--purge-data` never touches it. A successful account
+removal deletes it as its last root step.
 
 Uninstall believes the record only when it is a single-linked regular file
 owned by root or by you, writable by nobody else, in a directory chain with no
