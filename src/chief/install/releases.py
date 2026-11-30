@@ -13,6 +13,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from chief.gitrun import run_git
+
 #: Bounded like every other git call chief makes — a stalled repo must degrade
 #: to "no answer", never to a hung dispatcher.
 GIT_TIMEOUT_SECONDS = 30.0
@@ -166,12 +168,7 @@ def write_project_version(pyproject: Path, version: Version) -> None:
 
 def _git(repo_dir: Path, *args: str) -> str | None:
     try:
-        result = subprocess.run(
-            ["git", "-C", str(repo_dir), *args],
-            capture_output=True,
-            text=True,
-            timeout=GIT_TIMEOUT_SECONDS,
-        )
+        result = run_git(repo_dir, *args, timeout=GIT_TIMEOUT_SECONDS, no_prompt=False)
     except subprocess.TimeoutExpired:
         return None
     return result.stdout if result.returncode == 0 else None

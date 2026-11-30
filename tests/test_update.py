@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from chief.gitrun import run_git
 from chief.install import basepin, layer, migrate, releases, updatecheck
 from chief.install.commands import main
 from chief.install.release import cut_release
@@ -588,3 +589,23 @@ def test_pending_record_is_json_a_human_can_read(box: Path) -> None:
     basepin.record_pending(box, commit="abc", version="v9.9.9", head="def")
     raw = json.loads((box / basepin.PENDING_NAME).read_text())
     assert raw == {"commit": "abc", "version": "v9.9.9", "head": "def"}
+
+
+def test_run_git_runs_in_the_repo_without_prompting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    git(tmp_path, "init", "-q")
+    assert run_git(tmp_path, "rev-parse", "--git-dir", timeout=10).returncode == 0
+    seen: list[object] = []
+
+    def fake_run(cmd: list[str], **kwargs: object) -> None:
+        seen.extend([cmd, kwargs["env"]])
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    run_git(None, "clone", "url", timeout=1)
+    run_git(tmp_path, "status", timeout=1, no_prompt=False)
+    cmd, env, local_cmd, local_env = seen
+    assert cmd == ["git", "clone", "url"]
+    assert isinstance(env, dict) and env["GIT_TERMINAL_PROMPT"] == "0"
+    assert local_cmd == ["git", "-C", str(tmp_path), "status"]
+    assert local_env is None

@@ -23,9 +23,10 @@ exactly that; see :func:`clear_pending`.
 
 import json
 import logging
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+
+from chief.gitrun import run_git
 
 logger = logging.getLogger(__name__)
 
@@ -160,12 +161,7 @@ def resolve_pending(repo_dir: Path) -> str | None:
 
 
 def _git(repo_dir: Path, *args: str) -> str | None:
-    result = subprocess.run(
-        ["git", "-C", str(repo_dir), *args],
-        capture_output=True,
-        text=True,
-        timeout=30.0,
-    )
+    result = run_git(repo_dir, *args, timeout=30.0, no_prompt=False)
     if result.returncode != 0:
         return None
     return result.stdout.strip() or None

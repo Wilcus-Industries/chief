@@ -6,10 +6,11 @@ here hangs the entire daemon — which is exactly what an unbounded clone did
 once. A stale clone is always the better failure.
 """
 
-import os
 import subprocess
 import sys
 from pathlib import Path
+
+from chief.gitrun import run_git
 
 #: Hard ceiling on the one-time clone so a stalled network or auth prompt can never
 #: wedge `chief-pkg` (and, through the single dispatcher, the whole daemon).
@@ -36,11 +37,13 @@ def clone_if_missing(repo_url: str, dest: Path) -> None:
         return
     dest.parent.mkdir(parents=True, exist_ok=True)
     try:
-        result = subprocess.run(
-            ["git", "clone", "--depth", "1", repo_url, str(dest)],
-            capture_output=True,
-            text=True,
-            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        result = run_git(
+            None,
+            "clone",
+            "--depth",
+            "1",
+            repo_url,
+            str(dest),
             timeout=CLONE_TIMEOUT_SECONDS,
         )
     except subprocess.TimeoutExpired:
@@ -71,13 +74,7 @@ def pull_clone(dest: Path) -> str:
     if not (dest / ".git").is_dir():
         return "no clone to update"
     try:
-        result = subprocess.run(
-            ["git", "-C", str(dest), "pull", "--ff-only"],
-            capture_output=True,
-            text=True,
-            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
-            timeout=PULL_TIMEOUT_SECONDS,
-        )
+        result = run_git(dest, "pull", "--ff-only", timeout=PULL_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         message = f"pull timed out after {PULL_TIMEOUT_SECONDS:g}s — clone left as is"
         print(f"warning: {message}", file=sys.stderr)

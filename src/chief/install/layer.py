@@ -18,17 +18,13 @@ strategy flag is the bug this replaces: ``-X theirs`` discarded self-edits
 silently.
 """
 
-import os
 import subprocess
 from pathlib import Path
 
+from chief.gitrun import run_git
+
 #: Exit code for "applied, but some files collided and need resolving".
 CONFLICTS_EXIT = 2
-
-#: Never let a git call block on an interactive credential prompt — an
-#: auth-required fetch must fail fast, not hang until the timeout. Mirrors the
-#: hardening in :mod:`.updatecheck`.
-_NO_PROMPT_ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
 
 #: Local git work is fast; a fetch is not, so it carries its own bound.
 GIT_TIMEOUT_SECONDS = 60.0
@@ -186,13 +182,7 @@ def _run(repo_dir: Path, args: tuple[str, ...], timeout: float) -> tuple[int, st
     # stderr stays separate: merge-tree's stdout is parsed record-by-record, so
     # a warning must never land inside it.
     try:
-        result = subprocess.run(
-            ["git", "-C", str(repo_dir), *args],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            env=_NO_PROMPT_ENV,
-        )
+        result = run_git(repo_dir, *args, timeout=timeout)
     except subprocess.TimeoutExpired:
         return 1, "", f"git {args[0]} timed out after {timeout:.0f}s"
     return result.returncode, result.stdout, result.stderr

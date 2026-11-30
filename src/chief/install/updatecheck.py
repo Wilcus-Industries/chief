@@ -15,13 +15,13 @@ layer, and the only question is whether a newer release exists.
 import asyncio
 import json
 import logging
-import os
 import subprocess
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from chief.gitrun import run_git
 from chief.hooks.context import TurnContext
 from chief.install import basepin, releases
 
@@ -74,10 +74,14 @@ def refresh(repo_dir: Path, *, status_path: Path = STATUS_PATH) -> UpdateStatus 
     Returns:
         The fresh verdict, or ``None`` if git cannot answer.
     """
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
     try:
-        fetched = _git(
-            ["git", "-C", str(repo_dir), "fetch", "--quiet", "--tags", "origin"], env
+        fetched = run_git(
+            repo_dir,
+            "fetch",
+            "--quiet",
+            "--tags",
+            "origin",
+            timeout=FETCH_TIMEOUT_SECONDS,
         )
     except subprocess.TimeoutExpired:
         logger.warning("update check timed out after %ss", FETCH_TIMEOUT_SECONDS)
@@ -106,16 +110,6 @@ def _pinned_tag(repo_dir: Path) -> str:
         if release.commit == base:
             return release.tag
     return ""
-
-
-def _git(argv: list[str], env: dict[str, str]) -> "subprocess.CompletedProcess[str]":
-    return subprocess.run(
-        argv,
-        capture_output=True,
-        text=True,
-        env=env,
-        timeout=FETCH_TIMEOUT_SECONDS,
-    )
 
 
 def _write(status: UpdateStatus, status_path: Path) -> None:

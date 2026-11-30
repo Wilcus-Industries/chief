@@ -6,11 +6,11 @@ done-check: every box in the fleet applies its own self-edits onto whatever
 this publishes, so shipping a broken tree costs a rollback everywhere at once.
 """
 
-import os
 import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from chief.gitrun import run_git
 from chief.install import releases
 from chief.selfedit.checks import DEFAULT_CHECKS
 
@@ -20,9 +20,6 @@ Publish = Callable[[str, str], None]
 
 #: A full done-check run is minutes, not seconds.
 CHECK_TIMEOUT_SECONDS = 1800.0
-
-#: A push that needs auth must fail fast, not hang on a credential prompt.
-_NO_PROMPT_ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
 
 
 def cut_release(
@@ -146,13 +143,7 @@ def _tag_exists(repo_dir: Path, tag: str) -> bool:
 
 def _git(repo_dir: Path, *args: str) -> str:
     try:
-        result = subprocess.run(
-            ["git", "-C", str(repo_dir), *args],
-            capture_output=True,
-            text=True,
-            timeout=120.0,
-            env=_NO_PROMPT_ENV,
-        )
+        result = run_git(repo_dir, *args, timeout=120.0)
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(f"git {' '.join(args)} timed out") from exc
     if result.returncode != 0:
