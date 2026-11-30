@@ -536,7 +536,11 @@ What the boundary buys:
   nor a symlink out smuggles anything in, and the home root itself, `/`, and
   every system root are refused along with it (`chmod -R g+rwX /etc` would
   hand chief group-write on `sudoers`, which is the escalation the bullet above
-  rules out) (`install/account.py`, `grant_reason`).
+  rules out). The resolved path is what gets granted and shown, and a grant is
+  refused when any directory above it is owned by someone other than you or
+  root, or writable by others (sticky ones like `/tmp` aside), since that
+  account could swap the path between the check and the `chgrp`
+  (`install/account.py`, `grant_reason`).
 - **Chief cannot choose which account uninstall deletes.** The record naming
   chief's account is sealed by root outside the tree, in a directory chief
   cannot write, and uninstall re-checks its ownership, mode, link count, every

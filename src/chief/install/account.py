@@ -9,6 +9,8 @@ The ``Step`` primitive and the account/group commands that differ by OS live
 in :mod:`.account_steps`; this module is the order they run in.
 """
 
+import os
+import stat
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,6 +34,7 @@ __all__ = [
     "default_home",
     "grant_reason",
     "grant_steps",
+    "trusted_inode",
 ]
 
 
@@ -136,7 +139,28 @@ def grant_reason(path: Path, home: Path) -> str | None:
     # tree steps have already landed.
     if not target.is_dir():
         return f"{path} is not an existing directory"
+    # Whoever can write a directory above it can swap the rest of the path for
+    # a symlink between this check and the chgrp.
+    for directory in target.parents:
+        if not trusted_inode(os.stat(directory), sticky_ok=True):
+            return f"{directory} can be changed by another account"
     return None
+
+
+def trusted_inode(info: os.stat_result, *, sticky_ok: bool) -> bool:
+    """Say whether only root or the caller can change this file or directory.
+
+    Args:
+        info: Its stat result.
+        sticky_ok: Accept a sticky directory others can write, like ``/tmp``:
+            they can add entries there but not replace ours.
+
+    Returns:
+        True when no other account can change it.
+    """
+    if info.st_uid not in (0, os.getuid()):
+        return False
+    return not info.st_mode & 0o022 or (sticky_ok and bool(info.st_mode & stat.S_ISVTX))
 
 
 def grant_steps(

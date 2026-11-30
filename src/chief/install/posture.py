@@ -13,6 +13,7 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
+from chief.install.account import trusted_inode
 from chief.install.session import disk_encrypted
 from chief.install.units import Runner, default_runner
 
@@ -66,14 +67,6 @@ def chief_account(
     return entry.pw_name, entry.pw_uid
 
 
-def _trusted(info: os.stat_result, *, sticky_ok: bool) -> bool:
-    """Say whether only root or the caller can change this inode."""
-    if info.st_uid not in (0, os.getuid()):
-        return False
-    # A sticky directory (/tmp) lets others add entries but not replace ours.
-    return not info.st_mode & 0o022 or (sticky_ok and bool(info.st_mode & stat.S_ISVTX))
-
-
 def _read_sealed(report: Path) -> str:
     """Read the report through one no-follow fd, refusing one others could swap."""
     # Every directory on the path is checked, not just the file: a writable or
@@ -83,7 +76,7 @@ def _read_sealed(report: Path) -> str:
     parent = report.parent
     for directory in (parent, *parent.parents):
         info = os.lstat(directory)
-        if stat.S_ISLNK(info.st_mode) or not _trusted(
+        if stat.S_ISLNK(info.st_mode) or not trusted_inode(
             info, sticky_ok=directory != parent
         ):
             raise UntrustedRecord(f"{directory} could be changed by another account")
@@ -97,7 +90,7 @@ def _read_sealed(report: Path) -> str:
         info = os.fstat(f.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
             raise UntrustedRecord(f"{report} is not a single-linked regular file")
-        if not _trusted(info, sticky_ok=False):
+        if not trusted_inode(info, sticky_ok=False):
             raise UntrustedRecord(
                 f"{report} could have been written by another account"
             )

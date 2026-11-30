@@ -83,7 +83,8 @@ def _dirs(io: WizardIO, verb: str, home: Path) -> tuple[Path, ...]:
         if reason:
             io.say(f"  skipped — {reason}")
             continue
-        chosen.append(path)
+        # The resolved path, so what runs (and is shown) is what was checked.
+        chosen.append(path.resolve())
     return tuple(chosen)
 
 

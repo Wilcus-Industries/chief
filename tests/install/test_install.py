@@ -943,6 +943,32 @@ def test_granted_directories_are_group_permissions_and_never_the_home_root(
     assert f"sudo chgrp -R chief {home}" not in ran
 
 
+def test_a_symlinked_grant_names_the_directory_that_was_checked(
+    tmp_path: Path,
+) -> None:
+    """chgrp -R and chmod -R treat a symlink argument differently on each OS,
+    so the command run (and shown) must be the resolved path the check saw."""
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    (tmp_path / "link").symlink_to(notes)
+    prompts = iter(["e", "", str(tmp_path / "link"), ""])
+    io = WizardIO(
+        prompt=lambda _: next(prompts), prompt_secret=lambda _: "", say=lambda _: None
+    )
+    assert ask(io, home=tmp_path).read == (notes,)
+
+
+def test_a_grant_under_a_directory_others_can_write_is_refused(
+    tmp_path: Path,
+) -> None:
+    """Whoever can write a directory on the path can swap the rest of it for a
+    symlink between the check and the chgrp."""
+    shared = tmp_path / "shared"
+    (shared / "notes").mkdir(parents=True)
+    shared.chmod(0o777)
+    assert grant_reason(shared / "notes", tmp_path) is not None
+
+
 def test_a_grant_that_reaches_past_the_home_root_is_refused(
     tmp_path: Path,
 ) -> None:
