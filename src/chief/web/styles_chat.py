@@ -1,8 +1,7 @@
 """Transcript styles for the web UI.
 
 Messages, markdown, activity groups (tool calls +
-thinking), approval cards, pending sends. Split out of styles.py to keep it
-under the length cap; concatenated into /app.css.
+thinking), approval cards, pending sends. Concatenated into /app.css.
 """
 
 CHAT_STYLES = """

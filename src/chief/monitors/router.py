@@ -8,7 +8,7 @@ fired monitor carrying the thread since that monitor's last wake (wake.py).
 import logging
 from collections.abc import Awaitable, Callable
 
-from chief.adapters.base import Message
+from chief.adapters.base import SYSTEM, Message
 from chief.bus import Event
 from chief.monitors.gate import MonitorGate
 from chief.monitors.history import Line
@@ -158,7 +158,7 @@ class MonitorRouter:
         await self._wake(
             Message(
                 channel=monitor.wake_channel,
-                sender="system",
+                sender=SYSTEM,
                 thread_key=monitor.wake_thread,
                 text=text,
                 attachments=images,

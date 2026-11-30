@@ -35,6 +35,12 @@ class Message:
     rowid: int = field(default=0, compare=False)
 
 
+# The two senders that run a turn: the owner, and chief's own wakes (monitor,
+# cron, peer, resume), which are never re-published to the bus.
+OWNER = "owner"
+SYSTEM = "system"
+
+
 # ``Dispatcher.try_inject``: offer a message to its thread's running turn, with
 # the caller's own queue path to hand it back through if the turn ends first —
 # along with its in-flight record, which the queue path must keep alive.

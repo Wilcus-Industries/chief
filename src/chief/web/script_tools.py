@@ -6,8 +6,7 @@ Expanded, it lists each step; a tool step's args + result are fetched lazily
 off its own expand (``/history/tool``), and what the owner opened stays open
 across re-renders. An approval card renders yes/always/no buttons that POST
 /approve, answering the same broker the origin channel's reply would (#267).
-Split out of script.py to keep that file under the length cap (#261, #263);
-all JS is concatenated into one global scope.
+All JS is concatenated into one global scope.
 """
 
 TOOL_SCRIPT = """

@@ -1,8 +1,4 @@
-"""Boot phase for MCP: the server configs, the OAuth broker, and the manager.
-
-Kept out of ``chief.wiring`` so that file stays under the 200-line cap, the way
-``chief.peers.wiring`` keeps messaging out of ``chief.app``.
-"""
+"""Boot phase for MCP: the server configs, the OAuth broker, and the manager."""
 
 from chief.audit import AuditLog
 from chief.commands import CommandSet

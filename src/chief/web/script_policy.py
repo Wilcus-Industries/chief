@@ -4,8 +4,7 @@ Shows the resolved
 policy and its provenance (channel default vs a per-thread override), and
 flips one field at a time — each change POSTs straight to /policy, no save
 button, no page reload; the very next turn streams under it since dispatch
-re-resolves the policy fresh every turn. Split out to keep script.py under
-the length cap (#261, #263).
+re-resolves the policy fresh every turn.
 """
 
 POLICY_SCRIPT = """

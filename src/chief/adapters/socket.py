@@ -12,7 +12,7 @@ from collections.abc import Callable, Coroutine
 from pathlib import Path
 from typing import Any
 
-from chief.adapters.base import Adapter, Message
+from chief.adapters.base import OWNER, Adapter, Message
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +104,7 @@ class SocketAdapter(Adapter):
         # Last connection to speak on a thread receives its replies.
         self._writers[thread_key] = writer
         message = Message(
-            channel=self.name, sender="owner", thread_key=thread_key, text=text
+            channel=self.name, sender=OWNER, thread_key=thread_key, text=text
         )
         task = asyncio.create_task(self._handle(message))
         self._tasks.add(task)

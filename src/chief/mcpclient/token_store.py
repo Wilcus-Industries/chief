@@ -12,7 +12,6 @@ token endpoint is), which the SDK itself never restores.
 import json
 import logging
 import os
-import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -27,9 +26,10 @@ from mcp.shared.auth import (
 )
 from mcp.shared.auth_utils import calculate_token_expiry
 
+from chief.mcpclient.headers import SAFE_NAME
+
 logger = logging.getLogger(__name__)
 
-_SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 
 #: How long before the server's own expiry a token stops being trusted (never
 #: more than half its lifetime, so a short-lived token is not born spent).
@@ -70,7 +70,7 @@ class FileTokenStorage:
         Raises:
             ValueError: If ``server`` is not safe to use as a file name.
         """
-        if not _SAFE_NAME.fullmatch(server):
+        if not SAFE_NAME.fullmatch(server):
             raise ValueError(f"unsafe mcp server name {server!r} for a token file")
         self._path = directory / f"{server}.json"
         self._binding = {"url": url, "redirect_uri": redirect_uri}

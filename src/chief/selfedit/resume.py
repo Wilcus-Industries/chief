@@ -18,13 +18,12 @@ import dataclasses
 import logging
 from typing import Protocol
 
-from chief.adapters.base import Message
+from chief.adapters.base import SYSTEM, Message
 from chief.agent.restart_gate import TurnTicket
 from chief.selfedit.inflight import Interrupted
 
 logger = logging.getLogger(__name__)
 
-SYSTEM = "system"
 RESUME_NOTE = (
     "[chief restarted] The daemon restarted while your previous turn in this "
     "thread was still running, so it was cut off before it finished. Any tool "

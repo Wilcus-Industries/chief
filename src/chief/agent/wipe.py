@@ -1,7 +1,4 @@
-"""The one guarded path for wiping a thread (``clear`` / ``delete``).
-
-Split from ``chief.agent.manager`` to keep it under the length cap.
-"""
+"""The one guarded path for wiping a thread (``clear`` / ``delete``)."""
 
 from collections.abc import Awaitable, Callable
 

@@ -1,8 +1,7 @@
 """Map one polled ``chat.db`` row to the Message chief delivers, or skip it.
 
-Split from ``imessage.py`` (the poll loop) to keep it under the length cap:
-this is the pure part — who the sender is, which thread, whether it is
-chief's own echo — with no I/O.
+This is the pure part of the poll loop — who the sender is, which thread,
+whether it is chief's own echo — with no I/O.
 """
 
 from chief.adapters.base import Message

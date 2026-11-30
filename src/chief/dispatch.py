@@ -43,7 +43,7 @@ import asyncio
 import logging
 from typing import Protocol
 
-from chief.adapters.base import Adapter, Message, Requeue
+from chief.adapters.base import OWNER, SYSTEM, Adapter, Message, Requeue
 from chief.agent.inbox import Injected
 from chief.agent.manager import SessionManager
 from chief.agent.restart_gate import NullTicket, TurnTicket
@@ -111,8 +111,6 @@ class CommandRunner(Protocol):
 
 logger = logging.getLogger(__name__)
 
-OWNER = "owner"
-SYSTEM = "system"
 WEB_CHANNEL = "web"
 PREVIEW_CHARS = 120
 

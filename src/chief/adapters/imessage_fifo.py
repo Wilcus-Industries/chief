@@ -1,9 +1,8 @@
 """Per-thread FIFO delivery for the iMessage adapter.
 
 One queue and one worker per thread: parallel across threads, strictly ordered
-within one. Split out of ``imessage.py`` to keep that file under the length
-cap; the poll loop only ever calls :meth:`ThreadFifo.put`, so a slow or hung
-turn can never stall polling.
+within one. The poll loop only ever calls :meth:`ThreadFifo.put`, so a slow or
+hung turn can never stall polling.
 
 A message is recorded in flight (``track``) as it is enqueued: its cursor is
 already saved, so the record is all that lets the next boot replay it if this

@@ -1,11 +1,10 @@
 """The dashboard's ``/send`` route: queue a turn, or interrupt a running one.
 
-Split out of ``app.py`` to keep that file under the length cap. The reply body
-names what became of the message, so the client knows when its pending bubble
-resolves: ``queued`` and ``injected`` both stream an ``inbound`` frame once the
-agent actually takes the text; ``answered`` (it resolved an approval card) and
-``command`` (a slash command, answered without the text joining a turn
-verbatim) never do, so the client settles those itself.
+The reply body names what became of the message, so the client knows when its
+pending bubble resolves: ``queued`` and ``injected`` both stream an ``inbound``
+frame once the agent actually takes the text; ``answered`` (it resolved an
+approval card) and ``command`` (a slash command, answered without the text
+joining a turn verbatim) never do, so the client settles those itself.
 """
 
 import asyncio
@@ -16,7 +15,7 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
 from starlette.routing import Route
 
-from chief.adapters.base import Inject, Message
+from chief.adapters.base import OWNER, Inject, Message
 from chief.adapters.socket import HandleMessage
 from chief.agent.restart_gate import TurnTicket
 from chief.approvals import ApprovalBroker
@@ -74,7 +73,7 @@ def build_send_route(
         if approvals.resolve(thread_key, text):
             return PlainTextResponse("answered", status_code=202)
         message = Message(
-            channel=channel, sender="owner", thread_key=thread_key, text=text
+            channel=channel, sender=OWNER, thread_key=thread_key, text=text
         )
         loop = asyncio.get_running_loop()
 

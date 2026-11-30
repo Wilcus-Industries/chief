@@ -3,7 +3,7 @@
 Covers the list, delete, the inline new-buffer field,
 and the narrow-screen drawer. Only web scratch buffers can be deleted — the
 same rule the ``/delete`` route enforces; the primary and every real channel
-are permanent. Split out of script.py (length cap); concatenated into /app.js.
+are permanent. Concatenated into /app.js.
 """
 
 # Pure (no DOM), so tests run it under node on its own.

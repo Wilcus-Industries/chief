@@ -1,10 +1,8 @@
 """iMessage outbound: the JXA send path and the out-of-band send guard.
 
-Split out of ``imessage.py`` (which owns the poll loop and per-thread FIFO
-dispatch) so the adapter file stays inside the length cap: everything here is
-about *writing* into Messages — the fixed JXA script chief's own ``send()``
-runs, and the shell-tool guard that blocks any other route to the owner's
-handle.
+Everything here is about *writing* into Messages — the fixed JXA script
+chief's own ``send()`` runs, and the shell-tool guard that blocks any other
+route to the owner's handle.
 """
 
 import asyncio

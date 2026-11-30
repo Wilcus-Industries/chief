@@ -2,8 +2,7 @@
 
 ``/posture`` is the web half of the boot check (#286) — automatic login is
 documented to break silently after an OS update, so the owner must be able to
-see chief's session state rather than notice its absence. Split out of
-``app.py`` to keep that file under the length cap (#261 precedent).
+see chief's session state rather than notice its absence.
 """
 
 import asyncio

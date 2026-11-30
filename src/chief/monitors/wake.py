@@ -11,7 +11,6 @@ earlier lines, so chief never starts a conversation cold.
 """
 
 import asyncio
-import re
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -19,14 +18,13 @@ from typing import Any
 
 from chief.monitors.history import HistorySource, Line, SeenCursors, payload_line
 from chief.monitors.predicate import in_scope
-from chief.monitors.transcript import Namer, render
+from chief.monitors.transcript import Namer, render, safe_handle
 from chief.persistence.models import MonitorRow
 
 JUDGE_CONTEXT = 8  # earlier lines a judge reads beside the new one
 FRESH_CONTEXT = 10  # earlier lines a wake carries when its session has none
 NEW_CAP = 40  # newest lines one wake carries when much was said since the last
 READ_LIMIT = NEW_CAP + FRESH_CONTEXT
-_UNSAFE = re.compile(r"[^\w@+.:;\-]")
 
 
 @dataclass(frozen=True)
@@ -240,7 +238,7 @@ class WakeLog:
             The body text.
         """
         new = sum(1 for line in lines if line.id > new_after and not line.mine)
-        thread = _UNSAFE.sub("", log.thread_key)[:64]
+        thread = safe_handle(log.thread_key)
         head = [
             f"thread {thread}: {new} new since you last looked "
             '(▶ marks new; "you" is you)'

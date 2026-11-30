@@ -26,9 +26,7 @@ from pathlib import Path
 from chief.config import Config, load_config, load_raw
 from chief.pkg import CLONED_PACKAGES_DIR, Package, PackageLibrary, dep_importable
 from chief.pkg.sync import clone_if_missing, pull_clone
-from chief.registry_apply import load_installed as _load_installed
-
-INSTALLED_REGISTRY = Path("data/installed.yaml")
+from chief.registry_apply import INSTALLED_REGISTRY, load_installed
 
 
 @dataclass(frozen=True)
@@ -199,7 +197,7 @@ def _run_verify(name: str, config: Config) -> None:
     package = library.get(name)
     if package is None:
         raise SystemExit(f"no such package: {name}")
-    problems = verify_install(package, _load_installed(INSTALLED_REGISTRY), load_raw())
+    problems = verify_install(package, load_installed(INSTALLED_REGISTRY), load_raw())
     if problems:
         print(f"{name}: install INCOMPLETE")
         for problem in problems:
@@ -233,6 +231,6 @@ def main(argv: list[str] | None = None) -> None:
         _run_verify(args[1], config)
         return
     rows = discover(
-        config.packages_dir, CLONED_PACKAGES_DIR, _load_installed(INSTALLED_REGISTRY)
+        config.packages_dir, CLONED_PACKAGES_DIR, load_installed(INSTALLED_REGISTRY)
     )
     print(_run(args, rows))

@@ -1,9 +1,8 @@
 """Boot-time assembly of the hook registry.
 
-Lifted out of ``chief.app`` so ``build_app`` stays a table of contents under
-the 200-line cap. The cwd-relative discovery constants are imported here now,
-so this module — not ``chief.app`` — is what tests patch to isolate a boot
-from the operator's install state (see ``tests/conftest.py``).
+The cwd-relative discovery constants are imported here, so this module is what
+tests patch to isolate a boot from the operator's install state (see
+``tests/conftest.py``).
 """
 
 from pathlib import Path

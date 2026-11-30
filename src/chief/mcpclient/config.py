@@ -1,20 +1,15 @@
-"""MCP server config: one ``mcp_servers`` entry from config.yaml, parsed.
-
-Split out of ``manager`` (file-length cap); ``manager`` re-exports the public names.
-"""
+"""MCP server config: one ``mcp_servers`` entry from config.yaml, parsed."""
 
 import fnmatch
 import logging
-import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from chief.mcpclient.headers import expand_headers
+from chief.mcpclient.headers import SAFE_NAME, expand_headers
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_CONNECT_TIMEOUT_SECONDS = 30.0
-_SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 
 
 @dataclass(frozen=True)
@@ -154,7 +149,7 @@ def _auth(name: str, entry: dict[str, Any]) -> Literal["oauth"] | None:
         raise ValueError(f"auth must be 'oauth', got {auth!r}")
     if entry.get("command"):
         raise ValueError("auth applies to url servers only")
-    if not _SAFE_NAME.fullmatch(name):
+    if not SAFE_NAME.fullmatch(name):
         raise ValueError("an oauth server's name may only use letters, digits, - and _")
     return "oauth"
 

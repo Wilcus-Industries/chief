@@ -1,8 +1,8 @@
 """The ``Step`` primitive, and the account/group commands that differ by OS.
 
-Split from :mod:`.account` so that module stays under the file-length cap: the
-plan (what runs, in what order) lives there, the platform-divergent argv lives
-here. Both halves stay pure — nothing in this file touches the machine.
+The plan (what runs, in what order) lives in :mod:`.account`; the
+platform-divergent argv lives here. Both halves stay pure — nothing in this
+file touches the machine.
 
 ``run_as`` says whose authority a step needs: ``None`` is the owner running the
 installer, ``"root"`` escalates, and chief's own name is used for the steps that
@@ -28,11 +28,6 @@ class Step:
     argv: tuple[str, ...]
     run_as: str | None = None
     stdin: str | None = None
-
-    @property
-    def privileged(self) -> bool:
-        """Report whether this step needs root."""
-        return self.run_as == "root"
 
     def command(self) -> tuple[str, ...]:
         """Return the argv as actually invoked, escalation prefix included."""

@@ -27,6 +27,13 @@ NEW_MARK = "▶ "
 WITHHELD = "[text withheld]"
 
 _UNSAFE = re.compile(r"[^\w@+.:;\-]")  # a handle shown bare: no free text
+
+
+def safe_handle(handle: str) -> str:
+    """Strip a handle to the characters safe to show bare, capped at 64."""
+    return _UNSAFE.sub("", handle)[:64]
+
+
 _CONTROL = re.compile(r"[\x00-\x1f\x7f\x85\u2028\u2029]+")
 # Separators json.dumps leaves raw with ensure_ascii=False.
 _SEPARATORS = {"\x85": "\\u0085", "\u2028": "\\u2028", "\u2029": "\\u2029"}
@@ -89,7 +96,7 @@ class Namer:
         for handle, name in full.items():
             first = name.split()[0] if name else ""
             label = (name if firsts.count(first) > 1 else first) if name else ""
-            label = label or _UNSAFE.sub("", handle)[:64] or "someone"
+            label = label or safe_handle(handle) or "someone"
             if self.is_owner(handle):
                 label = f"{label} (owner)" if name else "(owner)"
             elif label.casefold() in RESERVED_LABELS:
@@ -109,9 +116,9 @@ class Namer:
             The ``label = handle`` pairs joined by ``;``.
         """
         pairs = [
-            f"{label} = {_UNSAFE.sub('', handle)[:64]}"
+            f"{label} = {safe_handle(handle)}"
             for handle, label in self.labels(lines).items()
-            if label != _UNSAFE.sub("", handle)[:64]
+            if label != safe_handle(handle)
         ]
         return "; ".join(pairs)
 

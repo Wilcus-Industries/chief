@@ -1,7 +1,6 @@
 """Messages ``chat.db`` read layer: poll query + executor, cursor, decoding.
 
-Split out of ``imessage.py`` to keep that file under the length cap. The
-concerns living here:
+The concerns living here:
 
 * the SQL that selects candidate rows past the cursor, and the read-only
   sqlite executors that run it (:func:`fetch_rows`, :func:`head_rowid`);

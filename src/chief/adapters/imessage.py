@@ -24,7 +24,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from chief.adapters.base import Adapter, Inject, Message
+from chief.adapters.base import OWNER, Adapter, Inject, Message
 from chief.adapters.imessage_attachments import ImageStash, Labelled
 from chief.adapters.imessage_cursor import RowCursor, Store
 from chief.adapters.imessage_fifo import HandleTicketed, ThreadFifo, Track
@@ -218,7 +218,7 @@ class IMessageAdapter(Adapter):
                 ):
                     continue  # twin rows are a self-DM artefact only
                 message = replace(message, store=str(store.db_path), rowid=rowid)
-                photo = labelled.owner_photos and message.sender == "owner"
+                photo = labelled.owner_photos and message.sender == OWNER
                 if photo:
                     self._photo_rows.add((message.store, rowid))
                 if self._resolve_approval is not None and self._resolve_approval(

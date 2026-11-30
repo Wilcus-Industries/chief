@@ -1,9 +1,7 @@
 """The strings the gate emits.
 
-These are the announce line to the owner and the denial back to the model.
-
-Split from ``gate.py`` (which decides and enforces) so wording changes don't
-push that file past the 200-line cap.
+These are the announce line to the owner and the denial back to the model;
+``gate.py`` decides and enforces.
 
 The old denial ("denied by the gate") said only that something refused, which
 reliably produced the wrong next move — denied ``write_file``, the model

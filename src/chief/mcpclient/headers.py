@@ -14,7 +14,7 @@ from pathlib import Path
 from chief.config.coerce import read_secret
 
 _REF = re.compile(r"\$\{secret:([^}]*)\}")
-_SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
+SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 
 
 def expand_headers(
@@ -35,7 +35,7 @@ def _expand(header: str, value: str, read: Callable[[Path], str]) -> str:
 
 
 def _resolve(header: str, name: str, read: Callable[[Path], str]) -> str:
-    if not _SAFE_NAME.fullmatch(name):
+    if not SAFE_NAME.fullmatch(name):
         raise ValueError(
             f"header {header!r}: {name!r} is not a valid secret name "
             "(letters, digits, '-' and '_' only)"

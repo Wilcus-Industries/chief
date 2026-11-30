@@ -1,8 +1,7 @@
 """The dashboard's live surface: the SSE stream and the card-answer route.
 
-Split out of ``app.py`` to keep that file under the length cap (#261
-precedent) — ``/events`` and ``/approve`` share the hub and the approvals
-broker and belong together (#267).
+``/events`` and ``/approve`` share the hub and the approvals broker and belong
+together.
 """
 
 import json

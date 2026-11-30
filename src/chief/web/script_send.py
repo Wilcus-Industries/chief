@@ -5,8 +5,8 @@ its own container so a history re-render can never wipe it — until the server
 streams its ``inbound`` frame (the turn actually took the text), and only then
 joins the transcript. Enter queues behind a running turn; Ctrl/Cmd+Enter
 interrupts it (the agent sees the text at its next tool boundary). On a touch
-device there is no Ctrl key, so Enter interrupts there. Split out of script.py
-to keep that file under the length cap; concatenated into one global scope.
+device there is no Ctrl key, so Enter interrupts there. Concatenated into one
+global scope.
 """
 
 # Pure (no DOM), so tests run it under node on its own.

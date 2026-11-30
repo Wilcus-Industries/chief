@@ -8,7 +8,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from chief.adapters.base import Message
+from chief.adapters.base import SYSTEM, Message
 from chief.cron.timing import QuietHours, next_fire, utcnow, validate_spec
 from chief.monitors.service import WakeAgent
 from chief.persistence.db import SessionFactory
@@ -229,7 +229,7 @@ class CronService:
         await self._wake(
             Message(
                 channel=schedule.wake_channel,
-                sender="system",
+                sender=SYSTEM,
                 thread_key=schedule.wake_thread,
                 text=text,
             )

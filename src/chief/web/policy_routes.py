@@ -3,8 +3,7 @@
 The focused buffer reads its resolved policy plus provenance (override vs
 channel default), and flips it — the write lands on the session row, so the
 very next turn's ``dispatch._run_turn`` (which re-resolves fresh every turn)
-streams under it, no restart needed. Split out of ``app.py`` to keep that file
-under the length cap (#261 precedent).
+streams under it, no restart needed.
 """
 
 from collections.abc import Callable
