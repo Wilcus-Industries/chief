@@ -12,8 +12,9 @@ import pytest
 from chief.adapters.base import Message, Requeue
 from chief.adapters.imessage import BOT_PREFIX, IMessageAdapter
 from chief.adapters.imessage_send import owner_send_guard
-from chief.agent.restart_gate import NullTicket, TurnTicket
-from chief.selfedit.recovery import RestartBoundary, RestartController
+from chief.adapters.imessage_store import open_ro
+from chief.agent.restart_gate import NullTicket, RestartBoundary, TurnTicket
+from chief.selfedit.recovery import RestartController
 
 OWNER = "+15550001111"
 CHIEF = "chief@example.com"  # chief's own Apple ID handle (dedicated mode)
@@ -912,3 +913,15 @@ async def test_one_store_when_no_owner_store_is_configured(tmp_path: Path) -> No
     await adapter.start()
     await adapter.stop()
     assert not (tmp_path / "cursor.owner").exists()
+
+
+def test_open_ro_reads_refuses_writes_and_closes(tmp_path: Path) -> None:
+    path = tmp_path / "chat.db"
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE t (x INTEGER)")
+    with open_ro(path) as ro:
+        assert ro.execute("SELECT COUNT(*) FROM t").fetchone() == (0,)
+        with pytest.raises(sqlite3.OperationalError):
+            ro.execute("INSERT INTO t VALUES (1)")
+    with pytest.raises(sqlite3.ProgrammingError):
+        ro.execute("SELECT 1")

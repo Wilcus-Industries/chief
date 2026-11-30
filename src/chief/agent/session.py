@@ -18,7 +18,7 @@ from chief.agent.inbox import Inbox, Injected, OnInterim
 from chief.agent.loop import OnTool, OnToolResult, TurnResult, run_turn
 from chief.agent.model_call import OnDelta
 from chief.agent.prompt import read_soul
-from chief.agent.restart_gate import RestartGate, TurnTicket, _NullGate
+from chief.agent.restart_gate import NullGate, RestartGate, TurnTicket
 from chief.agent.timestamps import user_message
 from chief.agent.turn_budget import refuse_over_budget, settle_budget
 from chief.budget import Budget, BudgetState
@@ -92,7 +92,7 @@ class Session:
         self._budget = budget
         self._downgrade_model = downgrade_model
         self._compactor = compactor
-        self._gate: RestartGate = restart_gate or _NullGate()
+        self._gate: RestartGate = restart_gate or NullGate()
         self._origin_channel = origin_channel
         self._read_soul = soul_reader or read_soul
         self._hooks = hooks

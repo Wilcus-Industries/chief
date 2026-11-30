@@ -20,9 +20,10 @@ import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
-from chief.adapters.imessage_attachments import ImageStash
-from chief.adapters.imessage_store import sent_at, text_of
+from chief.adapters.imessage_attachments import OBJECT_MARK, ImageStash
+from chief.adapters.imessage_store import open_ro, sent_at, text_of
 from chief.monitors.history import Line
 from chief.policy import normalize_handle
 
@@ -52,7 +53,7 @@ class HistoryStore:
     """
 
     db_path: Path
-    from_me: str
+    from_me: Literal["chief", "owner", "prefixed"]
 
 
 class IMessageHistory:
@@ -120,13 +121,10 @@ class IMessageHistory:
     ) -> list[Line]:
         bound = upto if upto is not None else 2**62
         try:
-            conn = sqlite3.connect(f"file:{store.db_path}?mode=ro", uri=True)
-            try:
+            with open_ro(store.db_path) as conn:
                 rows = conn.execute(
                     HISTORY_QUERY, (thread_key, bound, limit)
                 ).fetchall()
-            finally:
-                conn.close()
         except sqlite3.Error as exc:
             # Unreadable now (locked, Full Disk Access lost): the wake falls
             # back to the event alone, so say why.
@@ -165,7 +163,7 @@ class IMessageHistory:
             id=int(rowid),
             at=sent_at(int(date or 0)),
             sender=str(sender),
-            text=said.replace("￼", "").strip(),
+            text=said.replace(OBJECT_MARK, "").strip(),
             mine=mine,
             owner_photos=owner_photos,
             shared=shared,

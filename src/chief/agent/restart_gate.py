@@ -3,7 +3,7 @@
 A pending restart drains the turn before exec. Kept apart from the session so
 the turn path stays focused on assembling and running turns.
 ``chief.selfedit.recovery.RestartController`` is the production implementation;
-``_NullGate`` is the no-op used by tests and non-daemon runs.
+``NullGate`` is the no-op used by tests and non-daemon runs.
 """
 
 from typing import Protocol
@@ -30,14 +30,28 @@ class RestartGate(Protocol):
         ...
 
 
-class _NullGate:
+class RestartBoundary(Protocol):
+    """The outermost side-effect boundary a caller fires after a turn.
+
+    It runs once the turn's reply (and any cursor) is durable, so a pending
+    self-edit execs last. Satisfied by ``RestartController``; a no-op elsewhere.
+    """
+
+    async def fire_if_requested(self) -> None:
+        """Restart now if one is pending."""
+
+
+class NullGate:
     """No-op gate for sessions with no restart coordinator (tests, non-daemon)."""
 
-    async def enter_turn(self) -> None: ...
+    async def enter_turn(self) -> None:
+        """Do nothing."""
 
-    def leave_turn(self) -> None: ...
+    def leave_turn(self) -> None:
+        """Do nothing."""
 
-    async def fire_if_requested(self) -> None: ...
+    async def fire_if_requested(self) -> None:
+        """Do nothing."""
 
 
 class TurnTicket(Protocol):

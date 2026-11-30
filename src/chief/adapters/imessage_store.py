@@ -3,7 +3,9 @@
 The concerns living here:
 
 * the SQL that selects candidate rows past the cursor, and the read-only
-  sqlite executors that run it (:func:`fetch_rows`, :func:`head_rowid`);
+  sqlite executors that run it (:func:`open_ro`, :func:`fetch_rows`,
+  :func:`head_rowid`);
+* collapsing self-DM twin rows to one delivery (:class:`RecentDedup`);
 * where chief is in each store — :mod:`.imessage_cursor`;
 * reading a row's ``date`` as when it was sent (:func:`sent_at`);
 * extracting a row's text — which on modern macOS is NOT always in
@@ -15,6 +17,7 @@ The concerns living here:
 
 import sqlite3
 import time
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -187,6 +190,18 @@ def text_of(text: object, body: object) -> str:
     return ""
 
 
+def open_ro(db_path: Path) -> closing[sqlite3.Connection]:
+    """Open a ``chat.db`` read-only, closed when the ``with`` block exits.
+
+    Args:
+        db_path: The ``chat.db`` to read.
+
+    Returns:
+        A context manager yielding the connection.
+    """
+    return closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True))
+
+
 #: One polled row: (rowid, sender, text, from_me, group_chat, in_self, date);
 #: ``date`` is the raw ``message.date``, 0 when the store has none.
 PolledRow = tuple[int, str, str, int, str | None, int, int]
@@ -212,8 +227,7 @@ def fetch_rows(
     scope = ",".join("?" for _ in handles) if handles else "NULL"
     query = POLL_QUERY.format(scope=scope)
     params: tuple[object, ...] = (*handles, after, POLL_BATCH_LIMIT)
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    try:
+    with open_ro(db_path) as conn:
         cur = conn.execute(query, params)
         return [
             (
@@ -227,8 +241,6 @@ def fetch_rows(
             )
             for r in cur.fetchall()
         ]
-    finally:
-        conn.close()
 
 
 def head_rowid(db_path: Path) -> int:
@@ -240,8 +252,5 @@ def head_rowid(db_path: Path) -> int:
     Returns:
         The highest rowid, or 0 for an empty store.
     """
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    try:
+    with open_ro(db_path) as conn:
         return int(conn.execute(HEAD_QUERY).fetchone()[0])
-    finally:
-        conn.close()

@@ -19,6 +19,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from chief.adapters.base import Message
+from chief.adapters.imessage_store import open_ro
 
 logger = logging.getLogger(__name__)
 
@@ -159,11 +160,8 @@ class ImageStash:
 
     def _images(self, db_path: Path, rowid: int) -> list[tuple[Path, str, int]]:
         try:
-            conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-            try:
+            with open_ro(db_path) as conn:
                 rows = conn.execute(ATTACHMENT_QUERY, (rowid,)).fetchall()
-            finally:
-                conn.close()
         except sqlite3.Error as exc:
             logger.warning(
                 "attachments of row %s in %s unreadable: %s", rowid, db_path, exc

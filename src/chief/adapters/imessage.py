@@ -35,8 +35,7 @@ from chief.adapters.imessage_send import (
     run_jxa_subprocess,
 )
 from chief.adapters.imessage_store import RecentDedup
-from chief.agent.restart_gate import TurnTicket
-from chief.selfedit.recovery import RestartBoundary
+from chief.agent.restart_gate import RestartBoundary, TurnTicket
 
 logger = logging.getLogger(__name__)
 

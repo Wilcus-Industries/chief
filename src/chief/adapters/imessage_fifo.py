@@ -15,8 +15,7 @@ import logging
 from collections.abc import Awaitable, Callable
 
 from chief.adapters.base import Message
-from chief.agent.restart_gate import NullTicket, TurnTicket
-from chief.selfedit.recovery import RestartBoundary
+from chief.agent.restart_gate import NullTicket, RestartBoundary, TurnTicket
 
 logger = logging.getLogger(__name__)
 

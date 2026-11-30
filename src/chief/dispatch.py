@@ -46,7 +46,7 @@ from typing import Protocol
 from chief.adapters.base import OWNER, SYSTEM, Adapter, Message, Requeue
 from chief.agent.inbox import Injected
 from chief.agent.manager import SessionManager
-from chief.agent.restart_gate import NullTicket, TurnTicket
+from chief.agent.restart_gate import NullTicket, RestartBoundary, TurnTicket
 from chief.approvals import ApprovalBroker
 from chief.bus import Event, EventBus
 from chief.hub import ObserverHub
@@ -60,7 +60,6 @@ from chief.policy import (
     tool_frame,
 )
 from chief.provider.base import ProviderError, ToolCall
-from chief.selfedit.recovery import RestartBoundary
 from chief.strangers import StrangerLog
 
 
