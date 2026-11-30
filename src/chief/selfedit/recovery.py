@@ -144,9 +144,7 @@ def rollback_if_marked(repo_root: Path) -> bool:
     target = str(json.loads(marker.read_text())["rollback_to"])
     marker.unlink()
     logger.error("boot failed after self-edit; rolling back to %s", target)
-    subprocess.run(
-        ["git", "reset", "--hard", target], cwd=repo_root, check=True
-    )
+    subprocess.run(["git", "reset", "--hard", target], cwd=repo_root, check=True)
     return True
 
 

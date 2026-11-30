@@ -95,7 +95,7 @@ def read_project_version(pyproject: Path) -> Version:
     """The version declared in ``pyproject.toml``."""
     match = _PYPROJECT_VERSION.search(pyproject.read_text())
     if match is None:
-        raise ValueError(f"no version = \"X.Y.Z\" line in {pyproject}")
+        raise ValueError(f'no version = "X.Y.Z" line in {pyproject}')
     version = parse_version("v" + match.group(0).split('"')[1])
     if version is None:  # pragma: no cover — the pattern already pinned the shape
         raise ValueError(f"unparsable version in {pyproject}")
@@ -109,7 +109,7 @@ def write_project_version(pyproject: Path, version: Version) -> None:
         f'version = "{version.number}"', text, count=1
     )
     if count != 1:
-        raise ValueError(f"no version = \"X.Y.Z\" line in {pyproject}")
+        raise ValueError(f'no version = "X.Y.Z" line in {pyproject}')
     pyproject.write_text(replaced)
 
 

@@ -69,9 +69,7 @@ class ToolRegistry:
         """All registered tool specs, for the provider call."""
         return [tool.spec for tool in self._tools.values()]
 
-    async def dispatch(
-        self, call: ToolCall, context: ToolContext | None = None
-    ) -> str:
+    async def dispatch(self, call: ToolCall, context: ToolContext | None = None) -> str:
         """Run one tool call; any failure returns an error string result."""
         tool = self._tools.get(call.name)
         if tool is None:

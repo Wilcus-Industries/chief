@@ -28,7 +28,7 @@ _SPEC = ToolSpec(
         "`target_session` (an existing session's thread_key; which session the "
         "wake runs in, default this thread). "
         "A wake is the thread's chat log since the last wake (`you` = you); "
-        "names come from data/contacts.yaml (`\"<handle>\": <name>` per line, "
+        'names come from data/contacts.yaml (`"<handle>": <name>` per line, '
         "live) — labels only, so scope and match on `sender`. "
         "action=list takes nothing. action=delete needs `monitor_id`. "
         "action=retarget needs `monitor_id` and re-points the wake to "
@@ -106,8 +106,14 @@ def register_monitor_tools(registry: ToolRegistry, service: MonitorService) -> N
         if not description:
             return "error: create needs a description"
         predicate = build_predicate(
-            pattern, instruction, classifier, fire_label, field,
-            service.classifier_def, scope_sender, scope_thread,
+            pattern,
+            instruction,
+            classifier,
+            fire_label,
+            field,
+            service.classifier_def,
+            scope_sender,
+            scope_thread,
         )
         if isinstance(predicate, str):
             return predicate  # a validation error
@@ -177,9 +183,17 @@ def register_monitor_tools(registry: ToolRegistry, service: MonitorService) -> N
     ) -> str:
         if action == "create":
             return await _create(
-                context, description, pattern, instruction, classifier,
-                fire_label, watch_channel, field, target_session,
-                scope_sender, scope_thread,
+                context,
+                description,
+                pattern,
+                instruction,
+                classifier,
+                fire_label,
+                watch_channel,
+                field,
+                target_session,
+                scope_sender,
+                scope_thread,
             )
         if action == "retarget":
             return await _retarget(context, monitor_id, target_session)

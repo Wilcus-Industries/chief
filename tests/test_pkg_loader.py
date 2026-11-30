@@ -276,8 +276,21 @@ _FOR = re.compile(r"^\s*for\s+(\w+)\s+in\b", re.M)
 _READ = re.compile(r"\bread\s+((?:-\w+\s+)*)([\w\s]+)")
 # Set by the shell itself, never assigned by the script.
 _SHELL_PROVIDED = {
-    "BASH_SOURCE", "HOME", "IFS", "PATH", "PWD", "USER", "UID", "OSTYPE",
-    "RANDOM", "LINENO", "FUNCNAME", "SHELL", "TMPDIR", "HOSTNAME", "PS1",
+    "BASH_SOURCE",
+    "HOME",
+    "IFS",
+    "PATH",
+    "PWD",
+    "USER",
+    "UID",
+    "OSTYPE",
+    "RANDOM",
+    "LINENO",
+    "FUNCNAME",
+    "SHELL",
+    "TMPDIR",
+    "HOSTNAME",
+    "PS1",
 }
 
 
@@ -333,10 +346,10 @@ def test_the_check_catches_the_bug_that_shipped() -> None:
     is gone, its use is not.
     """
     broken = (
-        'set -euo pipefail\n'
+        "set -euo pipefail\n"
         'WRITABLE_PATHS="${WRITABLE_PATHS:-}"\n'
         ': "${VAULT_PATH:?set VAULT_PATH}"\n'
-        'uv run python -m chief.config_apply '
+        "uv run python -m chief.config_apply "
         '"obsidian_memory.writable_paths=$writable_yaml"\n'
     )
     assert unguarded_undefined_vars(broken) == {"writable_yaml"}

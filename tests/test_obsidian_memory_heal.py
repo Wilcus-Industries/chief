@@ -62,9 +62,7 @@ def test_search_reembeds_a_note_that_drifted_out_of_band(
     assert any(h.note_path == "tomatoes.md" and h.heading == "Blight" for h in hits)
 
 
-def test_dropped_collection_auto_rebuilds_on_search(
-    vault: Path, embedder: Any
-) -> None:
+def test_dropped_collection_auto_rebuilds_on_search(vault: Path, embedder: Any) -> None:
     index = _index(vault, embedder)
     index.build()
     # A missing/corrupt collection at open must trigger a full rebuild, never a

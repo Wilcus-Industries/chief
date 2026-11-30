@@ -52,8 +52,7 @@ class StreamPolicy:
         results = merged["results"]
         if results not in RESULT_MODES:
             raise ValueError(
-                f"stream policy results must be one of {RESULT_MODES}, "
-                f"got {results!r}"
+                f"stream policy results must be one of {RESULT_MODES}, got {results!r}"
             )
         return cls(
             deltas=bool(merged["deltas"]),
@@ -123,10 +122,8 @@ def frame_untrusted(body: str, opener: str = UNTRUSTED_OPEN) -> str:
     """Wrap a non-owner's words that enter a turn as trusted-origin text — a
     monitor wake (#285), a peer message from a non-owner thread (#308)."""
     nonce = secrets.token_hex(3)
-    return (
-        f"{opener.format(n=nonce)}\n{body}\n"
-        f"{UNTRUSTED_CLOSE.format(n=nonce)}"
-    )
+    return f"{opener.format(n=nonce)}\n{body}\n{UNTRUSTED_CLOSE.format(n=nonce)}"
+
 
 def guard_audience(
     channel: str,
@@ -190,5 +187,4 @@ def result_frame(
 ) -> dict[str, object] | None:
     if not (policy.tools and policy.results == "inline"):
         return None
-    return {"type": "result", "thread": thread, "call_id": call_id,
-            "result": result}
+    return {"type": "result", "thread": thread, "call_id": call_id, "result": result}

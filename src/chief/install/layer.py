@@ -130,9 +130,7 @@ def _conflicted_paths(records: list[str]) -> list[str]:
     return paths
 
 
-def _run(
-    repo_dir: Path, args: tuple[str, ...], timeout: float
-) -> tuple[int, str, str]:
+def _run(repo_dir: Path, args: tuple[str, ...], timeout: float) -> tuple[int, str, str]:
     """(exit code, stdout, stderr). Kept apart: merge-tree's stdout is parsed
     record-by-record, so a warning on stderr must never land inside it."""
     try:

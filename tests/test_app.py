@@ -216,14 +216,18 @@ async def test_nonweb_turn_ticks_through_real_dispatch(
     try:
         await app.dispatcher.handle(
             Message(
-                channel="cli", sender="system",
-                thread_key="cli:home", text="ping",
+                channel="cli",
+                sender="system",
+                thread_key="cli:home",
+                text="ping",
             )
         )
         tick = await asyncio.wait_for(queue.get(), timeout=5)
         assert tick == {
-            "type": "tick", "thread": "cli:home",
-            "channel": "cli", "preview": "hi back",
+            "type": "tick",
+            "thread": "cli:home",
+            "channel": "cli",
+            "preview": "hi back",
         }
     finally:
         await shutdown(app, streams)
@@ -257,20 +261,23 @@ async def test_focused_nonweb_turn_streams_over_real_dispatch(
     queue = app.hub.listen("cli:home")
     try:
         await app.dispatcher.handle(
-            Message(
-                channel="cli", sender="system", thread_key="cli:home", text="ping"
-            )
+            Message(channel="cli", sender="system", thread_key="cli:home", text="ping")
         )
         frames = _drain_hub(queue)
     finally:
         await shutdown(app, streams)
     by_type = {f["type"]: f for f in frames}
     assert by_type["inbound"] == {
-        "type": "inbound", "thread": "cli:home", "text": "ping"
+        "type": "inbound",
+        "thread": "cli:home",
+        "text": "ping",
     }
     # Name only — no args/result on the wire (they load via lazy fetch, AC6).
     assert by_type["tool"] == {
-        "type": "tool", "thread": "cli:home", "call_id": "c1", "name": "read_file"
+        "type": "tool",
+        "thread": "cli:home",
+        "call_id": "c1",
+        "name": "read_file",
     }
     assert [f for f in frames if f["type"] == "delta"], "expected live deltas"
     assert by_type["tick"]["thread"] == "cli:home"
@@ -515,9 +522,7 @@ async def test_gray_tool_raises_an_approval_card_first_answer_wins(
         await shutdown(app, streams)
 
 
-async def test_denied_card_blocks_the_tool(
-    tmp_path: Path, sock_path: Path
-) -> None:
+async def test_denied_card_blocks_the_tool(tmp_path: Path, sock_path: Path) -> None:
     create = ToolCall(
         id="c1",
         name="schedule",
@@ -653,7 +658,10 @@ async def test_web_send_drives_the_real_cross_channel_dispatch_path(
         probe.bind(("127.0.0.1", 0))
         free_port = probe.getsockname()[1]
     config = make_config(
-        tmp_path, sock_path, web_password="hunter2", web_port=free_port,
+        tmp_path,
+        sock_path,
+        web_password="hunter2",
+        web_port=free_port,
         imessage_owner_handles=("+15551234567",),
     )
     app, streams = await boot(config, FakeProvider([text_turn("on my way")]))
@@ -681,8 +689,10 @@ async def test_web_send_drives_the_real_cross_channel_dispatch_path(
     assert device.sent == [("+15551234567", "on my way")]
     # …and mirrored to the hub as the coarse tick the cockpit watches.
     assert tick == {
-        "type": "tick", "thread": "+15551234567",
-        "channel": "imessage", "preview": "on my way",
+        "type": "tick",
+        "thread": "+15551234567",
+        "channel": "imessage",
+        "preview": "on my way",
     }
 
 
@@ -692,9 +702,7 @@ async def test_scheduled_command_gets_the_owner_send_guard(
     # The shell tool's echo-loop seatbelt must also cover cron's unattended
     # runner — an approved schedule is otherwise a way around it, with nobody
     # present to notice the loop start.
-    config = make_config(
-        tmp_path, sock_path, imessage_owner_handles=("+15551234567",)
-    )
+    config = make_config(tmp_path, sock_path, imessage_owner_handles=("+15551234567",))
     app = await build_app(config, provider=FakeProvider([]))
     marker = tmp_path / "sent.txt"
     # Created before start(): the loop sleeps its full poll when it boots empty.

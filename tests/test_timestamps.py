@@ -213,7 +213,9 @@ def test_a_user_message_keeps_its_text_raw_and_carries_the_arrival_stamp(
     zone("UTC")
 
     assert user_message("deploy it", ARRIVED) == {
-        "role": "user", "content": "deploy it", "stamp": ARRIVED_STAMP,
+        "role": "user",
+        "content": "deploy it",
+        "stamp": ARRIVED_STAMP,
     }
 
 
@@ -317,8 +319,10 @@ def test_for_model_folds_the_stamp_in_front_and_drops_its_key() -> None:
 
 
 def test_for_model_passes_unstamped_messages_through() -> None:
-    legacy = [{"role": "user", "content": "from before stamps"},
-              {"role": "assistant", "content": "ok"}]
+    legacy = [
+        {"role": "user", "content": "from before stamps"},
+        {"role": "assistant", "content": "ok"},
+    ]
 
     assert for_model(legacy) == legacy
 
@@ -363,14 +367,18 @@ async def test_the_loop_stores_a_tool_result_raw_and_sends_it_stamped() -> None:
     messages: list[dict[str, Any]] = [{"role": "user", "content": "x"}]
 
     await run_turn(
-        provider=provider, model="m", messages=messages, tools=echo_registry(),
+        provider=provider,
+        model="m",
+        messages=messages,
+        tools=echo_registry(),
         on_delta=noop_delta,
     )
 
     assert messages[2]["content"] == "echo: hi"
     assert is_recent(messages[2][STAMP_KEY])
     assert split_stamp(provider.calls[1][-1]["content"]) == (
-        messages[2][STAMP_KEY], "echo: hi",
+        messages[2][STAMP_KEY],
+        "echo: hi",
     )
 
 
@@ -388,7 +396,8 @@ async def test_a_user_turn_is_stored_raw_and_sent_to_the_model_stamped(
     await session.run_turn("deploy it", noop_delta, at=ARRIVED)
 
     assert provider.calls[0][1] == {
-        "role": "user", "content": f"{ARRIVED_STAMP} deploy it",
+        "role": "user",
+        "content": f"{ARRIVED_STAMP} deploy it",
     }
     user, reply = await store.load("cli:t")
     assert user == {"role": "user", "content": "deploy it", "stamp": ARRIVED_STAMP}
@@ -447,7 +456,7 @@ async def test_a_backlog_message_reaches_the_model_unchanged_on_every_later_call
     assert backlog == {
         "role": "user",
         "content": "[2026-11-12 17:28:02 EST, UTC-05:00; read 18:58:02] "
-                   "remind me in an hour",
+        "remind me in an hour",
     }
     assert json.dumps(first.calls[1][1]) == json.dumps(backlog)
     assert json.dumps(after_restart.calls[0][1]) == json.dumps(backlog)
@@ -548,7 +557,8 @@ async def test_a_tool_result_filled_in_after_a_crash_is_stamped_like_any_other(
     store: MessageStore,
 ) -> None:
     call = {
-        "id": "c1", "type": "function",
+        "id": "c1",
+        "type": "function",
         "function": {"name": "slow", "arguments": "{}"},
     }
     await store.ensure_session("cli:t", "cli")
@@ -588,11 +598,14 @@ async def test_an_injected_message_is_stamped_when_it_arrived_not_at_the_tool_bo
     await turn
 
     assert provider.calls[1][-1] == {
-        "role": "user", "content": f"{ARRIVED_STAMP} change course",
+        "role": "user",
+        "content": f"{ARRIVED_STAMP} change course",
     }
     stored = [m for m in await store.load("cli:t") if m["role"] == "user"]
     assert stored[-1] == {
-        "role": "user", "content": "change course", "stamp": ARRIVED_STAMP,
+        "role": "user",
+        "content": "change course",
+        "stamp": ARRIVED_STAMP,
     }
 
 
@@ -614,8 +627,7 @@ async def test_a_message_injected_before_a_long_tool_call_ends_says_when_it_was_
 
     assert provider.calls[1][-1] == {
         "role": "user",
-        "content": "[2026-11-12 23:58:00 UTC, UTC+00:00; read 23:59:30] "
-                   "change course",
+        "content": "[2026-11-12 23:58:00 UTC, UTC+00:00; read 23:59:30] change course",
     }
 
 
@@ -678,7 +690,9 @@ async def test_hooks_see_the_model_view_while_user_text_stays_as_written(
 
 
 async def test_a_replayed_message_keeps_the_time_it_arrived_and_says_when_it_was_read(
-    store: MessageStore, tmp_path: Path, zone: Callable[[str], None],
+    store: MessageStore,
+    tmp_path: Path,
+    zone: Callable[[str], None],
     clock: Callable[[float], None],
 ) -> None:
     zone("UTC")
@@ -706,7 +720,11 @@ async def test_a_replayed_message_keeps_the_time_it_arrived_and_says_when_it_was
 
 
 RESEARCHER = AgentDef(
-    name="researcher", description=".", system_prompt="Go.", tools=None, model=None,
+    name="researcher",
+    description=".",
+    system_prompt="Go.",
+    tools=None,
+    model=None,
 )
 
 
@@ -761,5 +779,7 @@ async def test_a_subagent_stamps_its_messages_the_same_idle_or_mid_turn(
     assert all(is_recent(m[STAMP_KEY]) for m in notes)
     sent = provider.calls[-1]
     assert [split_stamp(sent[i]["content"])[1] for i in (1, 3, 5)] == [
-        "dig in", "mid-turn note", "idle note",
+        "dig in",
+        "mid-turn note",
+        "idle note",
     ]

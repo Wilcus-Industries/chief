@@ -85,11 +85,14 @@ class Screen:
         self._audit = audit
 
     async def check(
-        self, text: str, *, spend_key: str,
+        self,
+        text: str,
+        *,
+        spend_key: str,
         extra: dict[str, dict[str, Any]] | None = None,
     ) -> Verdict:
         step = CHUNK_CHARS - CHUNK_OVERLAP
-        chunks = [text[i:i + CHUNK_CHARS] for i in range(0, len(text), step)]
+        chunks = [text[i : i + CHUNK_CHARS] for i in range(0, len(text), step)]
         try:
             definition = self.classifier.definition(SCREEN_CLASSIFIER)
         except Exception:
@@ -104,14 +107,22 @@ class Screen:
             ) or await self._fallback(chunks)
         try:
             if self._audit is not None:
-                self._audit.record("screen", where=spend_key, flagged=verdict.flagged,
-                                   score=verdict.score, source=verdict.source)
+                self._audit.record(
+                    "screen",
+                    where=spend_key,
+                    flagged=verdict.flagged,
+                    score=verdict.score,
+                    source=verdict.source,
+                )
         except Exception:
             logger.exception("screen: audit write failed")
         return verdict
 
     async def _typesafe(
-        self, chunks: list[str], instructions: str, spend_key: str,
+        self,
+        chunks: list[str],
+        instructions: str,
+        spend_key: str,
         extra: dict[str, dict[str, Any]],
     ) -> Verdict | None:
         client = self.classifier.typesafe
@@ -123,8 +134,9 @@ class Screen:
                 questions = {"injection": noul(instructions)}
                 if index == 0:
                     questions |= extra
-                got = await client.ask({"content": chunk}, questions,
-                                       spend_key=spend_key)
+                got = await client.ask(
+                    {"content": chunk}, questions, spend_key=spend_key
+                )
                 injection = got["injection"]
                 if injection.type != "noul" or injection.noul is None:
                     raise TypeSafeError(f"injection answer not a noul: {injection}")
@@ -140,7 +152,9 @@ class Screen:
         try:
             for chunk in chunks:
                 label = await self.classifier.classify(
-                    SCREEN_CLASSIFIER, chunk, model=self._fallback_model,
+                    SCREEN_CLASSIFIER,
+                    chunk,
+                    model=self._fallback_model,
                     typesafe=False,
                 )
                 if label == "INJECTION":
@@ -171,8 +185,9 @@ def tool_screen_hook(
                 timeout_s,
             )
         except TimeoutError:
-            logger.warning("screen: %s result timed out after %ss",
-                           call.name, timeout_s)
+            logger.warning(
+                "screen: %s result timed out after %ss", call.name, timeout_s
+            )
             verdict = UNAVAILABLE
         except Exception:
             # The hook runner would drop a raise and pass the result silently;

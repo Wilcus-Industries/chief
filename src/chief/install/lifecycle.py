@@ -80,9 +80,7 @@ def uninstall(
         say("data + secrets removed.")
     else:
         say("data + secrets kept (pass --purge-data to remove them).")
-    if not keep_account and _account_wanted(
-        remove_account, assume_yes, user, confirm
-    ):
+    if not keep_account and _account_wanted(remove_account, assume_yes, user, confirm):
         for step in remove_steps(service.platform, user, group):
             say(f"  {step.description}")
             execute(step)
@@ -103,7 +101,6 @@ def _account_wanted(
     if assume_yes:
         return False
     answer = confirm(
-        f"Delete the {user} system account, its home and its message store "
-        "too? [y/N] "
+        f"Delete the {user} system account, its home and its message store too? [y/N] "
     )
     return answer.strip().lower() in ("y", "yes")

@@ -47,9 +47,7 @@ def password_step(
         return "skipped"
     io.say("Choose the owner password — it is the web UI login.")
     while True:
-        password = io.prompt_secret(
-            f"  password (min {MIN_PASSWORD_LENGTH} chars): "
-        )
+        password = io.prompt_secret(f"  password (min {MIN_PASSWORD_LENGTH} chars): ")
         if len(password) < MIN_PASSWORD_LENGTH:
             io.say(f"  must be at least {MIN_PASSWORD_LENGTH} characters.")
             continue
@@ -69,9 +67,7 @@ def key_step(
     env: Mapping[str, str],
     validate: KeyValidator,
 ) -> str:
-    if (secrets_dir / "openrouter_api_key").exists() or env.get(
-        "OPENROUTER_API_KEY"
-    ):
+    if (secrets_dir / "openrouter_api_key").exists() or env.get("OPENROUTER_API_KEY"):
         io.say("model auth: OpenRouter key found — keeping it.")
         return "kept"
     env_key = env.get("CHIEF_OPENROUTER_KEY", "").strip()
@@ -84,11 +80,15 @@ def key_step(
         io.say(f"model auth: CHIEF_OPENROUTER_KEY rejected — {error}")
         return "skipped"
     if not interactive:
-        io.say("model auth: none — chatting needs an OpenRouter key; re-run "
-               "`chief wizard`.")
+        io.say(
+            "model auth: none — chatting needs an OpenRouter key; re-run "
+            "`chief wizard`."
+        )
         return "skipped"
-    io.say("chief needs an OpenRouter API key to chat "
-           "(https://openrouter.ai/settings/keys).")
+    io.say(
+        "chief needs an OpenRouter API key to chat "
+        "(https://openrouter.ai/settings/keys)."
+    )
     while True:
         key = io.prompt_secret("  OpenRouter API key (empty to skip): ").strip()
         if not key:
@@ -114,12 +114,16 @@ def typesafe_step(
         return "kept"
     key = env.get("CHIEF_TYPESAFE_KEY", "").strip()
     if not key and interactive:
-        io.say("Optional: a TypeSafe key (https://typesafe.ai) screens inbound "
-               "messages and tool output for prompt injection.")
+        io.say(
+            "Optional: a TypeSafe key (https://typesafe.ai) screens inbound "
+            "messages and tool output for prompt injection."
+        )
         key = io.prompt_secret("  TypeSafe API key (empty to skip): ").strip()
     if not key:
-        io.say("injection screen: no TypeSafe key — screening falls back to the "
-               "models.screen_fallback model (weaker).")
+        io.say(
+            "injection screen: no TypeSafe key — screening falls back to the "
+            "models.screen_fallback model (weaker)."
+        )
         return "skipped"
     write_secret(secrets_dir, "typesafe_api_key", key)
     io.say("injection screen: TypeSafe key saved.")
@@ -151,8 +155,9 @@ def budget_step(
         io.say(f"budget cap: {raw!r} is not a number — skipped.")
         return "skipped"
     updated = (
-        text[: match.start()] + f"{match.group(1)}cap_usd: {cap:g}"
-        + text[match.end():]
+        text[: match.start()]
+        + f"{match.group(1)}cap_usd: {cap:g}"
+        + text[match.end() :]
     )
     config_path.write_text(updated)
     io.say(f"budget cap: ${cap:g}/month.")
@@ -190,7 +195,7 @@ def update_step(
     updated = (
         text[: match.start()]
         + f'{match.group(1)}schedule: "{spec}"'
-        + text[match.end():]
+        + text[match.end() :]
     )
     config_path.write_text(updated)
     io.say(f"auto-update: scheduled ({spec}, UTC).")

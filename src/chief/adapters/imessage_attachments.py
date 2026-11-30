@@ -42,8 +42,17 @@ Convert = Callable[[Path, Path], bool]
 
 def sips_convert(src: Path, dst: Path) -> bool:
     """``src`` as a JPEG at ``dst``, long edge capped at :data:`MAX_EDGE`."""
-    command = ["sips", "-s", "format", "jpeg", "-Z", str(MAX_EDGE),
-               str(src), "--out", str(dst)]
+    command = [
+        "sips",
+        "-s",
+        "format",
+        "jpeg",
+        "-Z",
+        str(MAX_EDGE),
+        str(src),
+        "--out",
+        str(dst),
+    ]
     try:
         done = subprocess.run(command, capture_output=True, timeout=30, check=False)
     except (OSError, subprocess.TimeoutExpired):
@@ -66,7 +75,9 @@ class ImageStash:
     """Where the owner's photos land, and the lookups that find them."""
 
     def __init__(
-        self, folder: Path, convert: Convert = sips_convert,
+        self,
+        folder: Path,
+        convert: Convert = sips_convert,
         wait: float = DOWNLOAD_WAIT_SECONDS,
     ) -> None:
         self._folder = folder
@@ -92,8 +103,11 @@ class ImageStash:
         """The row's photos as stashed JPEG paths. Call it for the owner's
         rows only (the caller knows who sent it)."""
         sources = [src for src, _, _ in self._images(db_path, rowid)]
-        return tuple(p for i, src in enumerate(sources)
-                     if (p := self._stash(db_path, rowid, i, src)))
+        return tuple(
+            p
+            for i, src in enumerate(sources)
+            if (p := self._stash(db_path, rowid, i, src))
+        )
 
     def attach(self, message: Message) -> Message:
         """An owner photo turn with its row's photos stashed onto it."""
@@ -109,15 +123,18 @@ class ImageStash:
             finally:
                 conn.close()
         except sqlite3.Error as exc:
-            logger.warning("attachments of row %s in %s unreadable: %s",
-                           rowid, db_path, exc)
+            logger.warning(
+                "attachments of row %s in %s unreadable: %s", rowid, db_path, exc
+            )
             return []
         home = db_path.parents[2] if len(db_path.parents) > 2 else Path.home()
         found = []
         for filename, mime, transfer, size in rows:
             name = str(filename or "")
-            if name and (str(mime or "").startswith("image/")
-                         or name.lower().endswith(IMAGE_SUFFIXES)):
+            if name and (
+                str(mime or "").startswith("image/")
+                or name.lower().endswith(IMAGE_SUFFIXES)
+            ):
                 # "~" is the home of whoever owns this store, not chief's.
                 path = home / name[2:] if name.startswith("~/") else Path(name)
                 found.append((path, str(transfer or path.name), int(size or 0)))

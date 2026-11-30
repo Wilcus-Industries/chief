@@ -63,9 +63,14 @@ __all__ = ["App", "build_app"]
 
 
 async def _build_agent_core(
-    config: Config, provider: Provider, store: MessageStore,
-    factory: SessionFactory, gate: Gate, skills: SkillLibrary,
-    shell_service: ShellService, shell_guards: tuple[ShellGuard, ...],
+    config: Config,
+    provider: Provider,
+    store: MessageStore,
+    factory: SessionFactory,
+    gate: Gate,
+    skills: SkillLibrary,
+    shell_service: ShellService,
+    shell_guards: tuple[ShellGuard, ...],
 ) -> Core:
     """Budget, bus, registry, the manager/dispatcher/tools_factory trio, and the
     monitor/cron services. The trio stays in one scope so ``tools_factory``'s
@@ -87,8 +92,11 @@ async def _build_agent_core(
         announce = channel_announcer(dispatcher, audience)
         return GatedTools(
             registry=SubagentScope(registry) if subagent else registry,
-            policy=gate.policy, audit=gate.audit,
-            context=context, ask=ask, on_always=gate.allow_always,
+            policy=gate.policy,
+            audit=gate.audit,
+            context=context,
+            ask=ask,
+            on_always=gate.allow_always,
             announce=announce if config.gate_announce and not subagent else None,
         )
 
@@ -111,9 +119,14 @@ async def _build_agent_core(
         hooks_timeout_seconds=config.hooks_timeout_seconds,
     )
     dispatcher = Dispatcher(
-        manager, bus=bus, hub=hub, approvals=gate.approvals,
-        strangers=StrangerLog(factory), restart=restart,
-        channel_defaults=config.stream_channel_defaults, audience=audience,
+        manager,
+        bus=bus,
+        hub=hub,
+        approvals=gate.approvals,
+        strangers=StrangerLog(factory),
+        restart=restart,
+        channel_defaults=config.stream_channel_defaults,
+        audience=audience,
         inflight=inflight,
     )
     pointer = card_pointer(dispatcher, primary_target(config))
@@ -123,13 +136,29 @@ async def _build_agent_core(
     )
     manager.set_on_wipe(monitors.forget_wake)
     cron = CronService(
-        factory, dispatcher.handle, parse_quiet_hours(config.quiet_hours),
+        factory,
+        dispatcher.handle,
+        parse_quiet_hours(config.quiet_hours),
         run_command=guarded_runner(shell_service, shell_guards),
     )
     # Subagent turns get the same post_tool seam (core injection screen first).
     post_tool = tool_screener(hooks, config.hooks_timeout_seconds, logger)
-    return Core(budget, bus, hub, registry, restart, manager, dispatcher,
-                monitors, cron, hooks, post_tool, ask, tools_factory, inflight)
+    return Core(
+        budget,
+        bus,
+        hub,
+        registry,
+        restart,
+        manager,
+        dispatcher,
+        monitors,
+        cron,
+        hooks,
+        post_tool,
+        ask,
+        tools_factory,
+        inflight,
+    )
 
 
 async def build_app(config: Config, provider: Provider | None = None) -> App:
@@ -163,27 +192,49 @@ async def build_app(config: Config, provider: Provider | None = None) -> App:
         manager=core.manager,
         monitor_service=core.monitors,
         cron_service=core.cron,
-        selfedit_pipeline=selfedit_pipeline, skills=skills,
-        shell_service=shell_service, agents_dir=config.agents_dir,
-        root=Path.cwd(), shell_guards=shell_guards, model_aliases=model_aliases,
-        ask=core.ask, router=peers.router, pool=peers.pool,
-        owner_handles=config.imessage_owner_handles, primary=primary,
+        selfedit_pipeline=selfedit_pipeline,
+        skills=skills,
+        shell_service=shell_service,
+        agents_dir=config.agents_dir,
+        root=Path.cwd(),
+        shell_guards=shell_guards,
+        model_aliases=model_aliases,
+        ask=core.ask,
+        router=peers.router,
+        pool=peers.pool,
+        owner_handles=config.imessage_owner_handles,
+        primary=primary,
     )
     await ensure_update_schedule(core.cron, config)
     commands = CommandSet(
-        core.manager, core.monitors, core.cron, store, skills=skills,
-        model_aliases=model_aliases, pool=peers.pool,
+        core.manager,
+        core.monitors,
+        core.cron,
+        store,
+        skills=skills,
+        model_aliases=model_aliases,
+        pool=peers.pool,
     )
     core.dispatcher.set_commands(commands)
     mcp_manager, mcp_configs, broker = build_mcp(config, core, commands, gate.audit)
     adapters = build_adapters(config, core, store, commands, gate.approvals, broker)
 
     return App(
-        config=config, engine=engine, store=store, dispatcher=core.dispatcher,
-        socket_adapter=adapters.socket, monitor_service=core.monitors,
-        cron_service=core.cron, bus=core.bus, hub=core.hub,
-        web_adapter=adapters.web_adapter, web_server=adapters.web_server,
-        mcp_manager=mcp_manager, mcp_configs=mcp_configs,
-        imessage_adapter=adapters.imessage, shell_service=shell_service,
-        peers=peers, inflight=core.inflight,
+        config=config,
+        engine=engine,
+        store=store,
+        dispatcher=core.dispatcher,
+        socket_adapter=adapters.socket,
+        monitor_service=core.monitors,
+        cron_service=core.cron,
+        bus=core.bus,
+        hub=core.hub,
+        web_adapter=adapters.web_adapter,
+        web_server=adapters.web_server,
+        mcp_manager=mcp_manager,
+        mcp_configs=mcp_configs,
+        imessage_adapter=adapters.imessage,
+        shell_service=shell_service,
+        peers=peers,
+        inflight=core.inflight,
     )

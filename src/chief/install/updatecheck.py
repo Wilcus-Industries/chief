@@ -56,9 +56,7 @@ class UpdateStatus:
         return bool(self.latest) and self.latest != self.current
 
 
-def refresh(
-    repo_dir: Path, *, status_path: Path = STATUS_PATH
-) -> UpdateStatus | None:
+def refresh(repo_dir: Path, *, status_path: Path = STATUS_PATH) -> UpdateStatus | None:
     """Fetch tags and re-resolve, writing the cache. ``None`` if git can't answer."""
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
     try:

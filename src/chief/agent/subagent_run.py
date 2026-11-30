@@ -66,8 +66,11 @@ class SubagentRun:
         """The last assistant text so far, cut short — the 'partial progress'
         in a kill or cancel notice. Read off the transcript, which the loop
         grows in place, so a run killed mid-turn reports where it got to."""
-        said = (m["content"] for m in reversed(self.messages)
-                if m["role"] == "assistant" and m.get("content"))
+        said = (
+            m["content"]
+            for m in reversed(self.messages)
+            if m["role"] == "assistant" and m.get("content")
+        )
         text = next(said, "(none yet)")
         return text if len(text) <= PROGRESS_CHARS else text[:PROGRESS_CHARS] + "…"
 

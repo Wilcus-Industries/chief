@@ -107,9 +107,7 @@ class GatedTools:
     def specs(self) -> list[ToolSpec]:
         return self._registry.specs()
 
-    async def dispatch(
-        self, call: ToolCall, context: ToolContext | None = None
-    ) -> str:
+    async def dispatch(self, call: ToolCall, context: ToolContext | None = None) -> str:
         if call.name not in {spec.name for spec in self._registry.specs()}:
             # A hallucinated tool name must never interrupt the owner with an
             # approval card (or worse, persist an "always" for a name that

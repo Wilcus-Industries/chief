@@ -27,13 +27,23 @@ def photo_stash(config: Config) -> ImageStash:
 
 
 def build_monitors(
-    config: Config, factory: SessionFactory, bus: EventBus, wake: WakeAgent,
-    classifier: Classifier, screen: Screen | None,
+    config: Config,
+    factory: SessionFactory,
+    bus: EventBus,
+    wake: WakeAgent,
+    classifier: Classifier,
+    screen: Screen | None,
 ) -> MonitorService:
     data = config.db_path.parent
     return MonitorService(
-        factory, bus, wake, classifier, screen, config.imessage_owner_handles,
-        Roster(data / "contacts.yaml"), histories(config),
+        factory,
+        bus,
+        wake,
+        classifier,
+        screen,
+        config.imessage_owner_handles,
+        Roster(data / "contacts.yaml"),
+        histories(config),
         SeenCursors(data / CURSORS_FILE),
     )
 
@@ -48,5 +58,8 @@ def histories(config: Config) -> dict[str, HistorySource]:
             stores.append(HistoryStore(config.imessage_owner_db_path, "owner"))
     else:
         stores = [HistoryStore(config.imessage_db_path, "prefixed")]
-    return {"imessage": IMessageHistory(
-        stores, config.imessage_owner_handles, BOT_PREFIX, photo_stash(config))}
+    return {
+        "imessage": IMessageHistory(
+            stores, config.imessage_owner_handles, BOT_PREFIX, photo_stash(config)
+        )
+    }

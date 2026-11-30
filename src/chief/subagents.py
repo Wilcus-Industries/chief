@@ -84,7 +84,9 @@ class FilteredTools:
     ``revert_edits`` never are: no turn boundary would fire the exec."""
 
     def __init__(
-        self, inner: ToolDispatcher, allow: tuple[str, ...] | None,
+        self,
+        inner: ToolDispatcher,
+        allow: tuple[str, ...] | None,
         subagent: bool = False,
     ) -> None:
         self._inner = inner
@@ -100,9 +102,7 @@ class FilteredTools:
     def specs(self) -> list[ToolSpec]:
         return [s for s in self._inner.specs() if self._allowed(s.name)]
 
-    async def dispatch(
-        self, call: ToolCall, context: ToolContext | None = None
-    ) -> str:
+    async def dispatch(self, call: ToolCall, context: ToolContext | None = None) -> str:
         if not self._allowed(call.name):
             return f"error: tool '{call.name}' not allowed for this agent"
         return await self._inner.dispatch(call, context)
@@ -121,9 +121,7 @@ class SubagentScope:
     def specs(self) -> list[ToolSpec]:
         return self._inner.specs()
 
-    async def dispatch(
-        self, call: ToolCall, context: ToolContext | None = None
-    ) -> str:
+    async def dispatch(self, call: ToolCall, context: ToolContext | None = None) -> str:
         if call.name != "send_msg" and not call.name.startswith("mcp_"):
             context = None
         return await self._inner.dispatch(call, context)
@@ -153,14 +151,19 @@ _SPAWN_SPEC = ToolSpec(
     },
 )
 
+
 def register_spawn_tool(
     registry: ToolRegistry, agents: AgentRegistry, pool: "SubagentPool"
 ) -> None:
     """Expose spawn_agent (spawn/list/cancel), scoped to the caller's own runs."""
 
     async def spawn_agent(
-        context: ToolContext | None, action: str = "spawn", name: str = "",
-        task: str = "", wait: bool = False, id: str = "",  # noqa: A002 - tool arg
+        context: ToolContext | None,
+        action: str = "spawn",
+        name: str = "",
+        task: str = "",
+        wait: bool = False,
+        id: str = "",  # noqa: A002 - tool arg
     ) -> str:
         if context is None:
             return "error: spawn_agent needs a session context"

@@ -32,9 +32,7 @@ def test_every_spec_adds_seconds() -> None:
 
 
 def test_cron_spec_uses_croniter() -> None:
-    assert next_fire("0 9 * * *", NOON, None) == datetime(
-        2026, 7, 16, 9, 0, tzinfo=UTC
-    )
+    assert next_fire("0 9 * * *", NOON, None) == datetime(2026, 7, 16, 9, 0, tzinfo=UTC)
 
 
 def test_parse_quiet_hours() -> None:
@@ -153,9 +151,12 @@ async def test_schedule_tool_create_list_delete(engine: AsyncEngine) -> None:
         )
     )
     assert deleted == "schedule #1 deleted"
-    assert await registry.dispatch(
-        ToolCall(id="5", name="schedule", arguments={"action": "list"})
-    ) == "no schedules"
+    assert (
+        await registry.dispatch(
+            ToolCall(id="5", name="schedule", arguments={"action": "list"})
+        )
+        == "no schedules"
+    )
 
 
 async def test_schedule_tool_create_targets_another_session(
@@ -173,9 +174,17 @@ async def test_schedule_tool_create_targets_another_session(
     context = ToolContext(thread_key="cli:home", channel="cli")
 
     created = await registry.dispatch(
-        ToolCall(id="1", name="schedule", arguments={
-            "action": "create", "description": "errand", "spec": "@every 0.05",
-            "prompt": "do it", "target_session": "web:errands"}),
+        ToolCall(
+            id="1",
+            name="schedule",
+            arguments={
+                "action": "create",
+                "description": "errand",
+                "spec": "@every 0.05",
+                "prompt": "do it",
+                "target_session": "web:errands",
+            },
+        ),
         context,
     )
     assert created == "schedule #1 created"
@@ -198,9 +207,17 @@ async def test_schedule_tool_create_rejects_an_unknown_target(
     register_cron_tools(registry, service)
     context = ToolContext(thread_key="cli:home", channel="cli")
     result = await registry.dispatch(
-        ToolCall(id="1", name="schedule", arguments={
-            "action": "create", "description": "errand", "spec": "0 9 * * *",
-            "prompt": "do it", "target_session": "web:new"}),
+        ToolCall(
+            id="1",
+            name="schedule",
+            arguments={
+                "action": "create",
+                "description": "errand",
+                "spec": "0 9 * * *",
+                "prompt": "do it",
+                "target_session": "web:new",
+            },
+        ),
         context,
     )
     assert result == "error: no such session 'web:new'"
@@ -218,9 +235,17 @@ async def test_schedule_tool_command_rejects_a_target(
     registry = ToolRegistry()
     register_cron_tools(registry, service)
     result = await registry.dispatch(
-        ToolCall(id="1", name="schedule", arguments={
-            "action": "create", "description": "d", "spec": "@every 60",
-            "command": "ls", "target_session": "web:x"}),
+        ToolCall(
+            id="1",
+            name="schedule",
+            arguments={
+                "action": "create",
+                "description": "d",
+                "spec": "@every 60",
+                "command": "ls",
+                "target_session": "web:x",
+            },
+        ),
         ToolContext(thread_key="cli:home", channel="cli"),
     )
     assert result.startswith("error:")
@@ -239,15 +264,28 @@ async def test_schedule_tool_retarget_repoints_the_wake(
     register_cron_tools(registry, service)
     context = ToolContext(thread_key="cli:home", channel="cli")
     await registry.dispatch(
-        ToolCall(id="1", name="schedule", arguments={
-            "action": "create", "description": "standup", "spec": "0 9 * * *",
-            "prompt": "post"}),
+        ToolCall(
+            id="1",
+            name="schedule",
+            arguments={
+                "action": "create",
+                "description": "standup",
+                "spec": "0 9 * * *",
+                "prompt": "post",
+            },
+        ),
         context,
     )
     retargeted = await registry.dispatch(
-        ToolCall(id="2", name="schedule", arguments={
-            "action": "retarget", "schedule_id": 1,
-            "target_session": "web:errands"}),
+        ToolCall(
+            id="2",
+            name="schedule",
+            arguments={
+                "action": "retarget",
+                "schedule_id": 1,
+                "target_session": "web:errands",
+            },
+        ),
         context,
     )
     assert retargeted == "schedule #1 now wakes web:errands"
@@ -265,8 +303,15 @@ async def test_schedule_tool_retarget_unknown_id_leaves_no_orphan(
     registry = ToolRegistry()
     register_cron_tools(registry, service)
     result = await registry.dispatch(
-        ToolCall(id="1", name="schedule", arguments={
-            "action": "retarget", "schedule_id": 999, "target_session": "x:y"}),
+        ToolCall(
+            id="1",
+            name="schedule",
+            arguments={
+                "action": "retarget",
+                "schedule_id": 999,
+                "target_session": "x:y",
+            },
+        ),
         ToolContext(thread_key="cli:home", channel="cli"),
     )
     assert result == "error: no such schedule"
@@ -283,15 +328,28 @@ async def test_schedule_tool_retarget_rejects_an_unknown_target(
     register_cron_tools(registry, service)
     context = ToolContext(thread_key="cli:home", channel="cli")
     await registry.dispatch(
-        ToolCall(id="1", name="schedule", arguments={
-            "action": "create", "description": "standup", "spec": "0 9 * * *",
-            "prompt": "post"}),
+        ToolCall(
+            id="1",
+            name="schedule",
+            arguments={
+                "action": "create",
+                "description": "standup",
+                "spec": "0 9 * * *",
+                "prompt": "post",
+            },
+        ),
         context,
     )
     result = await registry.dispatch(
-        ToolCall(id="2", name="schedule", arguments={
-            "action": "retarget", "schedule_id": 1,
-            "target_session": "web:ghost"}),
+        ToolCall(
+            id="2",
+            name="schedule",
+            arguments={
+                "action": "retarget",
+                "schedule_id": 1,
+                "target_session": "web:ghost",
+            },
+        ),
         context,
     )
     assert result == "error: no such session 'web:ghost'"
@@ -313,14 +371,28 @@ async def test_schedule_tool_retarget_rejects_a_command_schedule(
     register_cron_tools(registry, service, ask=ask)
     context = ToolContext(thread_key="cli:home", channel="cli")
     await registry.dispatch(
-        ToolCall(id="1", name="schedule", arguments={
-            "action": "create", "description": "prune", "spec": "0 4 * * *",
-            "command": "ls"}),
+        ToolCall(
+            id="1",
+            name="schedule",
+            arguments={
+                "action": "create",
+                "description": "prune",
+                "spec": "0 4 * * *",
+                "command": "ls",
+            },
+        ),
         context,
     )
     result = await registry.dispatch(
-        ToolCall(id="2", name="schedule", arguments={
-            "action": "retarget", "schedule_id": 1, "target_session": "web:x"}),
+        ToolCall(
+            id="2",
+            name="schedule",
+            arguments={
+                "action": "retarget",
+                "schedule_id": 1,
+                "target_session": "web:x",
+            },
+        ),
         context,
     )
     assert "command schedule wakes no session" in result

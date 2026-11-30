@@ -140,9 +140,7 @@ def setup_account(
     )
     steps = (
         *plan.steps,
-        *grant_steps(
-            group=plan.group, read=answers.read, write=answers.write
-        ),
+        *grant_steps(group=plan.group, read=answers.read, write=answers.write),
         *session.steps,
     )
     io.say(f"About to run {len(steps)} steps as root — sudo will prompt:")
@@ -183,6 +181,5 @@ def _manual(answers: Answers, session: SessionPlan) -> tuple[str, ...]:
         f"make sure `uv` is on {answers.user}'s PATH — the service runs the "
         f"launcher, which runs uv",
         *session.manual,
-        "the daemon is not started: its service loads at "
-        f"{answers.user}'s next login",
+        f"the daemon is not started: its service loads at {answers.user}'s next login",
     )

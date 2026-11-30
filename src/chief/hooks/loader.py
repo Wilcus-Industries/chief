@@ -60,16 +60,24 @@ def load_hooks(
                 )
             continue
         if not is_safe_package_name(pkg.name):
-            logger.error(
-                "package %r has an unsafe name; skipping its hooks", pkg.name
-            )
+            logger.error("package %r has an unsafe name; skipping its hooks", pkg.name)
             continue
         try:
             _register_package(
-                pkg.name, pkg.path / pkg.hooks.module, pkg.hooks,
-                registry, _context(pkg.name, pkg.config_keys, raw_config,
-                                   provider, models, budget, data_root,
-                                   classifier),
+                pkg.name,
+                pkg.path / pkg.hooks.module,
+                pkg.hooks,
+                registry,
+                _context(
+                    pkg.name,
+                    pkg.config_keys,
+                    raw_config,
+                    provider,
+                    models,
+                    budget,
+                    data_root,
+                    classifier,
+                ),
             )
         except Exception:
             logger.error(
@@ -88,8 +96,11 @@ def _looks_half_installed(
 
 
 def _register_package(
-    name: str, module_path: Path, spec: HookSpec,
-    registry: HookRegistry, context: HookContext,
+    name: str,
+    module_path: Path,
+    spec: HookSpec,
+    registry: HookRegistry,
+    context: HookContext,
 ) -> None:
     loaded = importlib.util.spec_from_file_location(f"chief_hook_{name}", module_path)
     if loaded is None or loaded.loader is None:
@@ -101,8 +112,13 @@ def _register_package(
 
 
 def _context(
-    name: str, config_keys: tuple[str, ...], raw_config: Mapping[str, Any],
-    provider: Provider, models: Mapping[str, str], budget: Budget, data_root: Path,
+    name: str,
+    config_keys: tuple[str, ...],
+    raw_config: Mapping[str, Any],
+    provider: Provider,
+    models: Mapping[str, str],
+    budget: Budget,
+    data_root: Path,
     classifier: Classifier,
 ) -> HookContext:
     data_dir = data_root / name

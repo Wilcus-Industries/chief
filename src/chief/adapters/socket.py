@@ -59,9 +59,7 @@ class SocketAdapter(Adapter):
                 "no live connection for thread %s; dropping frame", thread_key
             )
             return
-        writer.write(
-            json.dumps({"thread": thread_key, **frame}).encode() + b"\n"
-        )
+        writer.write(json.dumps({"thread": thread_key, **frame}).encode() + b"\n")
         await writer.drain()
 
     async def _on_connect(

@@ -36,9 +36,7 @@ async def send_once(
         streamed: list[str] = []
         while True:
             try:
-                line = await asyncio.wait_for(
-                    reader.readline(), timeout=read_timeout
-                )
+                line = await asyncio.wait_for(reader.readline(), timeout=read_timeout)
             except TimeoutError as exc:
                 raise ConnectionError(
                     f"daemon silent for {read_timeout:.0f}s — giving up"

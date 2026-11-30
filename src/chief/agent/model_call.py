@@ -39,24 +39,32 @@ async def stream_once(
     ``[photo]`` stubs, so one picture can never brick a thread."""
     started: list[bool] = []
     try:
-        return await _stream(provider, model, messages, tools, on_delta,
-                             on_reasoning, True, started)
+        return await _stream(
+            provider, model, messages, tools, on_delta, on_reasoning, True, started
+        )
     except ProviderError:
         if started or not image_count(messages):
             raise
         logger.warning("model %s refused the photos; retrying without them", model)
-        return await _stream(provider, model, messages, tools, on_delta,
-                             on_reasoning, False, started)
+        return await _stream(
+            provider, model, messages, tools, on_delta, on_reasoning, False, started
+        )
 
 
 async def _stream(
-    provider: Provider, model: str, messages: list[dict[str, Any]],
-    tools: ToolDispatcher, on_delta: OnDelta, on_reasoning: OnDelta | None,
-    images: bool, started: list[bool],
+    provider: Provider,
+    model: str,
+    messages: list[dict[str, Any]],
+    tools: ToolDispatcher,
+    on_delta: OnDelta,
+    on_reasoning: OnDelta | None,
+    images: bool,
+    started: list[bool],
 ) -> Completion:
     completion: Completion | None = None
     stream = provider.stream(
-        model=model, messages=for_model(messages, images=images),
+        model=model,
+        messages=for_model(messages, images=images),
         tools=tools.specs(),
     )
     async for event in stream:

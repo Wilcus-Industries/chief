@@ -143,8 +143,16 @@ class Session:
                     if on_begin is not None:
                         await on_begin()
                     return await self._one_turn(
-                        user_text, on_delta, sender, on_tool, on_tool_result,
-                        on_interim, on_reasoning, ticket, at, images,
+                        user_text,
+                        on_delta,
+                        sender,
+                        on_tool,
+                        on_tool_result,
+                        on_interim,
+                        on_reasoning,
+                        ticket,
+                        at,
+                        images,
                     )
                 finally:
                     try:
@@ -218,8 +226,11 @@ class Session:
         self._messages.extend(new_messages)
         if self._hooks is not None:
             await run_post_turn(
-                self._hooks.post_turn(), result, for_model(new_messages),
-                self._hooks_timeout_seconds, logger,
+                self._hooks.post_turn(),
+                result,
+                for_model(new_messages),
+                self._hooks_timeout_seconds,
+                logger,
             )
         return await settle_budget(self._budget, self.thread_key, result, status)
 

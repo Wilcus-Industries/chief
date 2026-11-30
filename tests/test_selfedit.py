@@ -183,24 +183,19 @@ async def test_confirm_preview_runs_no_checks(repo: Path, tmp_path: Path) -> Non
     assert not restart.called
 
 
-async def test_confirmed_commit_records_file_list(
-    repo: Path, tmp_path: Path
-) -> None:
+async def test_confirmed_commit_records_file_list(repo: Path, tmp_path: Path) -> None:
     pipeline, _ = make_pipeline(repo, tmp_path, "true")
     (repo / "greeting.txt").write_text("v2\n")
     (repo / "extra.txt").write_text("debris\n")
     await pipeline.restart("labeled change", confirm=True)
     entries = [
-        json.loads(line)
-        for line in (tmp_path / "audit.jsonl").read_text().splitlines()
+        json.loads(line) for line in (tmp_path / "audit.jsonl").read_text().splitlines()
     ]
     restarting = [e for e in entries if e.get("outcome") == "restarting"]
     assert sorted(restarting[-1]["files"]) == ["extra.txt", "greeting.txt"]
 
 
-async def test_failure_streak_escalates_after_three(
-    repo: Path, tmp_path: Path
-) -> None:
+async def test_failure_streak_escalates_after_three(repo: Path, tmp_path: Path) -> None:
     # Circuit breaker (audit H3): the third consecutive red tells the agent to
     # stop editing forward and surface the diff / revert.
     pipeline, _ = make_pipeline(repo, tmp_path, "false")
@@ -271,9 +266,7 @@ async def test_dirty_files_reports_rename_destination(repo: Path) -> None:
 
 def test_capture_times_out_hung_check(tmp_path: Path) -> None:
     # A hung done-check must fail, not hold the restart lock forever (audit H2).
-    code, output = gitops._capture(
-        ("sleep", "60"), tmp_path, timeout=0.2
-    )
+    code, output = gitops._capture(("sleep", "60"), tmp_path, timeout=0.2)
     assert code == 1
     assert "timed out" in output
 
@@ -330,9 +323,7 @@ async def test_write_then_restart_commits(repo: Path, tmp_path: Path) -> None:
     assert "self-edit: agent edit" in git(repo, "log", "--oneline")
 
 
-async def test_write_then_failed_restart_keeps_edit(
-    repo: Path, tmp_path: Path
-) -> None:
+async def test_write_then_failed_restart_keeps_edit(repo: Path, tmp_path: Path) -> None:
     registry, restart = _edit_registry(repo, tmp_path, "false")
     await registry.dispatch(
         ToolCall(
@@ -377,9 +368,7 @@ async def test_restart_hands_the_requesting_thread_to_the_reboot(
     assert "config reload" in restart.notice.text()
 
 
-async def test_failed_check_hands_over_no_notice(
-    repo: Path, tmp_path: Path
-) -> None:
+async def test_failed_check_hands_over_no_notice(repo: Path, tmp_path: Path) -> None:
     pipeline, restart = make_pipeline(repo, tmp_path, "false")
     origin = ToolContext(thread_key="cli:t", channel="cli")
     await pipeline.restart("broken", confirm=True, origin=origin)

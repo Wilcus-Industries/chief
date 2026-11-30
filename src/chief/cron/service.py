@@ -86,8 +86,11 @@ class CronService:
             return row.id
 
     async def retarget(
-        self, schedule_id: int, target: str | None,
-        default_channel: str, default_thread: str,
+        self,
+        schedule_id: int,
+        target: str | None,
+        default_channel: str,
+        default_thread: str,
     ) -> tuple[str, str]:
         """Re-point a schedule's wake. Returns (status, wake_thread), status
         ``ok`` | ``missing`` | ``command`` | ``unknown-target``. Resolve runs
@@ -150,9 +153,7 @@ class CronService:
                 # A row whose spec predates validation (or was written by hand)
                 # raises every tick. Skipping it keeps one poison row from
                 # starving every schedule after it in the list.
-                logger.exception(
-                    "schedule %s skipped: %s", schedule.id, schedule.spec
-                )
+                logger.exception("schedule %s skipped: %s", schedule.id, schedule.spec)
                 continue
             soonest = min(soonest, (fire - now).total_seconds())
         return max(soonest, 0.01)
@@ -203,6 +204,4 @@ class CronService:
             # take the whole schedule loop down with it.
             logger.exception("schedule %s command failed: %s", schedule_id, command)
             return
-        logger.info(
-            "schedule %s command exit=%s", schedule_id, result.get("exit_code")
-        )
+        logger.info("schedule %s command exit=%s", schedule_id, result.get("exit_code"))

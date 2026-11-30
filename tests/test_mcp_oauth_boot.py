@@ -238,7 +238,9 @@ async def test_a_login_asked_from_a_non_owner_thread_never_sends_its_link_there(
     # (PRD #308) — an authorization link included. It goes to the owner's primary
     # surface, which names the thread that asked.
     async with login_asked_from(tmp_path, sock_path, fake, STRANGER) as (
-        device, web, provider,
+        device,
+        web,
+        provider,
     ):
         assert device.sent == []
         ((thread, text),) = web.sent
@@ -252,7 +254,9 @@ async def test_a_login_asked_from_the_owners_own_thread_is_sent_right_there(
     tmp_path: Path, sock_path: Path, fake: FakeOAuth
 ) -> None:
     async with login_asked_from(tmp_path, sock_path, fake, OWNER_HANDLE) as (
-        device, web, _provider,
+        device,
+        web,
+        _provider,
     ):
         links = [(t, text) for t, text in device.sent if "Open this link" in text]
         assert [thread for thread, _ in links] == [OWNER_HANDLE]

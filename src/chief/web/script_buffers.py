@@ -19,7 +19,9 @@ function plainSnippet(text){
 }
 """
 
-BUFFERS_SCRIPT = BUFFERS_PURE_SCRIPT + """
+BUFFERS_SCRIPT = (
+    BUFFERS_PURE_SCRIPT
+    + """
 function renderBuffers(){
   const list = el("buflist"); list.replaceChildren();
   state.sessions.forEach((s, i) => {
@@ -100,3 +102,4 @@ el("newbuf").onclick = () => {
 el("menu").onclick = () => document.body.classList.toggle("drawer");
 const closeDrawer = () => document.body.classList.remove("drawer");
 """
+)

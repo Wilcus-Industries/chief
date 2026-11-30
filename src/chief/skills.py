@@ -26,9 +26,7 @@ def _skill_files(root: Path) -> list[Path]:
     case-sensitivity never decides whether a skill exists.
     """
     return sorted(
-        path
-        for path in root.glob("*/*.md")
-        if path.name.lower() == "skill.md"
+        path for path in root.glob("*/*.md") if path.name.lower() == "skill.md"
     )
 
 

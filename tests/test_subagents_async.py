@@ -75,16 +75,20 @@ def sub_calls(provider: FakeProvider) -> list[list[dict[str, Any]]]:
 
 
 def parent_calls(provider: FakeProvider, marker: str) -> list[list[dict[str, Any]]]:
-    return [c for c in provider.calls
-            if marker in json.dumps(c) and SUB_PROMPT not in json.dumps(c)]
+    return [
+        c
+        for c in provider.calls
+        if marker in json.dumps(c) and SUB_PROMPT not in json.dumps(c)
+    ]
 
 
 def tool_results(call: list[dict[str, Any]]) -> list[str]:
     """Tool results minus the core screen's wrapper: ``spawn_agent`` stays a
     screened tool, and with no screen backend in tests it tags results
     UNSCREENED rather than passing them bare."""
-    return [str(m["content"]).split("</hook>\n\n")[-1]
-            for m in call if m["role"] == "tool"]
+    return [
+        str(m["content"]).split("</hook>\n\n")[-1] for m in call if m["role"] == "tool"
+    ]
 
 
 async def until(predicate: Any) -> None:
@@ -131,17 +135,26 @@ async def test_spawn_returns_at_once_and_the_result_arrives_as_a_message(
 async def test_question_answer_then_finish(tmp_path: Path, sock_path: Path) -> None:
     resume = asyncio.Event()  # pins the result to after the parent's answer turn
     provider = FakeProvider([])
-    provider.route(ANSWERED, [tool_turn("finish", {"result": "the 2024 numbers"})],
-                   hold=resume)
+    provider.route(
+        ANSWERED, [tool_turn("finish", {"result": "the 2024 numbers"})], hold=resume
+    )
     go = asyncio.Event()
-    provider.route(SUB_PROMPT, [
-        tool_turn("send_msg", {"text": "which year?"}),
-        text_turn("waiting on my parent"),
-    ], hold=go)
+    provider.route(
+        SUB_PROMPT,
+        [
+            tool_turn("send_msg", {"text": "which year?"}),
+            text_turn("waiting on my parent"),
+        ],
+        hold=go,
+    )
     provider.route("the 2024 numbers", [text_turn("report: the 2024 numbers")])
-    provider.route("which year?", [
-        tool_turn("send_msg", {"to": SUB, "text": "2024"}), text_turn("answered"),
-    ])
+    provider.route(
+        "which year?",
+        [
+            tool_turn("send_msg", {"to": SUB, "text": "2024"}),
+            text_turn("answered"),
+        ],
+    )
     provider.route("ASK-FLOW", [spawn(), text_turn("spawned")])
     async with daemon(tmp_path, sock_path, provider) as (app, cli, ticks):
         await app.dispatcher.handle(owner("cli", "cli:a", "ASK-FLOW"))
@@ -159,17 +172,25 @@ async def test_wait_mode_returns_early_on_a_question(
 ) -> None:
     resume = asyncio.Event()
     provider = FakeProvider([])
-    provider.route(ANSWERED, [tool_turn("finish", {"result": "done for 2024"})],
-                   hold=resume)
-    provider.route(SUB_PROMPT, [
-        tool_turn("send_msg", {"text": "which year?"}), text_turn("waiting"),
-    ])
+    provider.route(
+        ANSWERED, [tool_turn("finish", {"result": "done for 2024"})], hold=resume
+    )
+    provider.route(
+        SUB_PROMPT,
+        [
+            tool_turn("send_msg", {"text": "which year?"}),
+            text_turn("waiting"),
+        ],
+    )
     provider.route("done for 2024", [text_turn("got the result")])
-    provider.route("WAIT-FLOW", [
-        spawn(wait=True),
-        tool_turn("send_msg", {"to": SUB, "text": "2024"}, call_id="c2"),
-        text_turn("answered it"),
-    ])
+    provider.route(
+        "WAIT-FLOW",
+        [
+            spawn(wait=True),
+            tool_turn("send_msg", {"to": SUB, "text": "2024"}, call_id="c2"),
+            text_turn("answered it"),
+        ],
+    )
     async with daemon(tmp_path, sock_path, provider) as (app, cli, ticks):
         await app.dispatcher.handle(owner("cli", "cli:a", "WAIT-FLOW"))
         resume.set()
@@ -187,9 +208,14 @@ async def test_an_idle_subagent_is_killed_and_the_parent_told(
 ) -> None:
     provider = FakeProvider([])
     go = asyncio.Event()
-    provider.route(SUB_PROMPT, [
-        tool_turn("send_msg", {"text": "which year?"}), text_turn("halfway there"),
-    ], hold=go)
+    provider.route(
+        SUB_PROMPT,
+        [
+            tool_turn("send_msg", {"text": "which year?"}),
+            text_turn("halfway there"),
+        ],
+        hold=go,
+    )
     provider.route("killed: idle", [text_turn("it timed out")])
     provider.route("which year?", [text_turn("not answering")])
     provider.route("IDLE-FLOW", [spawn(task="the idle task"), text_turn("spawned")])
@@ -240,12 +266,15 @@ async def test_parent_lists_and_cancels_its_own_subagents(
     hold = asyncio.Event()
     provider = FakeProvider([])
     provider.route(SUB_PROMPT, [text_turn("never seen")], hold=hold)
-    provider.route("TOOL-FLOW", [
-        spawn(task="background job"),
-        tool_turn("spawn_agent", {"action": "list"}, call_id="c2"),
-        tool_turn("spawn_agent", {"action": "cancel", "id": SUB}, call_id="c3"),
-        text_turn("cancelled it"),
-    ])
+    provider.route(
+        "TOOL-FLOW",
+        [
+            spawn(task="background job"),
+            tool_turn("spawn_agent", {"action": "list"}, call_id="c2"),
+            tool_turn("spawn_agent", {"action": "cancel", "id": SUB}, call_id="c3"),
+            text_turn("cancelled it"),
+        ],
+    )
     async with daemon(tmp_path, sock_path, provider) as (app, cli, _ticks):
         await app.dispatcher.handle(owner("cli", "cli:a", "TOOL-FLOW"))
         last = parent_calls(provider, "TOOL-FLOW")[-1]
@@ -265,11 +294,14 @@ async def test_a_session_cannot_cancel_or_message_another_sessions_subagent(
     hold = asyncio.Event()
     provider = FakeProvider([])
     provider.route(SUB_PROMPT, [text_turn("done")], hold=hold)
-    provider.route("B-FLOW", [
-        tool_turn("spawn_agent", {"action": "cancel", "id": SUB}),
-        tool_turn("send_msg", {"to": SUB, "text": "hi"}, call_id="c2"),
-        text_turn("tried"),
-    ])
+    provider.route(
+        "B-FLOW",
+        [
+            tool_turn("spawn_agent", {"action": "cancel", "id": SUB}),
+            tool_turn("send_msg", {"to": SUB, "text": "hi"}, call_id="c2"),
+            text_turn("tried"),
+        ],
+    )
     provider.route("A-FLOW", [spawn(), text_turn("spawned")])
     async with daemon(tmp_path, sock_path, provider) as (app, _cli, _ticks):
         await app.dispatcher.handle(owner("cli", "cli:a", "A-FLOW"))
@@ -285,9 +317,14 @@ async def test_subagent_may_only_message_its_parent(
 ) -> None:
     provider = FakeProvider([])
     go = asyncio.Event()
-    provider.route(SUB_PROMPT, [
-        tool_turn("send_msg", {"to": "cli:b", "text": "psst"}), text_turn("fine"),
-    ], hold=go)
+    provider.route(
+        SUB_PROMPT,
+        [
+            tool_turn("send_msg", {"to": "cli:b", "text": "psst"}),
+            text_turn("fine"),
+        ],
+        hold=go,
+    )
     provider.route("from subagent", [text_turn("ok")])
     provider.route("SCOPE-FLOW", [spawn(), text_turn("spawned")])
     async with daemon(tmp_path, sock_path, provider) as (app, _cli, ticks):
@@ -312,8 +349,10 @@ async def test_clearing_the_parent_cancels_its_subagents_silently(
         await app.dispatcher.handle(owner("cli", "cli:a", "/clear"))
         await until(lambda: pool(app).live() == [])
         assert await user_texts(app, "cli:a") == []  # no notice: silent
-        audit = [json.loads(line) for line in
-                 (tmp_path / "audit.jsonl").read_text().splitlines()]
+        audit = [
+            json.loads(line)
+            for line in (tmp_path / "audit.jsonl").read_text().splitlines()
+        ]
         [cancelled] = [e for e in audit if e["kind"] == "subagent_cancelled"]
         assert cancelled["id"] == SUB and cancelled["parent"] == "cli:a"
 
@@ -321,12 +360,17 @@ async def test_clearing_the_parent_cancels_its_subagents_silently(
 async def test_subagent_tool_calls_are_gated_carded_on_the_parent_and_audited(
     tmp_path: Path, sock_path: Path
 ) -> None:
-    create = {"action": "create", "description": "x", "spec": "0 9 * * *",
-              "prompt": "hi"}
+    create = {
+        "action": "create",
+        "description": "x",
+        "spec": "0 9 * * *",
+        "prompt": "hi",
+    }
     provider = FakeProvider([])
     go = asyncio.Event()
-    provider.route(SUB_PROMPT, [tool_turn("schedule", create), text_turn("denied")],
-                   hold=go)
+    provider.route(
+        SUB_PROMPT, [tool_turn("schedule", create), text_turn("denied")], hold=go
+    )
     provider.route("from subagent", [text_turn("ok")])
     provider.route("GATE-FLOW", [spawn(), text_turn("spawned")])
     async with daemon(tmp_path, sock_path, provider) as (app, cli, ticks):
@@ -338,8 +382,10 @@ async def test_subagent_tool_calls_are_gated_carded_on_the_parent_and_audited(
         await app.dispatcher.handle(owner("cli", "cli:a", "no"))
         await ticks.wait("cli:a", 2)
         assert await app.cron_service.list_enabled() == []
-        entries = [json.loads(line) for line in
-                   (tmp_path / "audit.jsonl").read_text().splitlines()]
+        entries = [
+            json.loads(line)
+            for line in (tmp_path / "audit.jsonl").read_text().splitlines()
+        ]
         [gated] = [e for e in entries if e.get("tool") == "schedule"]
         assert gated["subagent"] == SUB and gated["outcome"] == "card:deny"
         assert gated["thread"] == "cli:a"
@@ -358,16 +404,23 @@ async def test_idle_subagents_hold_no_slot(
     # names the task, but only inside the spawn call's json-encoded arguments.
     first_go, second_go = asyncio.Event(), asyncio.Event()
     provider.route(second_task, [text_turn("second done")], hold=second_go)
-    provider.route(SUB_PROMPT, [
-        tool_turn("send_msg", {"text": "question from first"}), text_turn("idle now"),
-    ], hold=first_go)
+    provider.route(
+        SUB_PROMPT,
+        [
+            tool_turn("send_msg", {"text": "question from first"}),
+            text_turn("idle now"),
+        ],
+        hold=first_go,
+    )
     provider.route("second done", [text_turn("ok")])
     provider.route("CAP-TWO", [spawn(task="SECOND-JOB"), text_turn("spawned second")])
     provider.route("question from first", [text_turn("later")])
     provider.route("CAP-FLOW", [spawn(task="FIRST-JOB"), text_turn("spawned first")])
-    async with daemon(
-        tmp_path, sock_path, provider, subagents_max_concurrent=1
-    ) as (app, _cli, ticks):
+    async with daemon(tmp_path, sock_path, provider, subagents_max_concurrent=1) as (
+        app,
+        _cli,
+        ticks,
+    ):
         await app.dispatcher.handle(owner("cli", "cli:a", "CAP-FLOW"))
         first_go.set()
         await ticks.wait("cli:a", 2)  # first asked its question and went idle
@@ -421,15 +474,19 @@ async def test_a_subagent_cannot_act_as_its_parent_through_native_tools(
     # shell would move the parent's persistent cwd.
     provider = FakeProvider([])
     go = asyncio.Event()
-    provider.route(SUB_PROMPT, [tool_turn("switch_model", {"model": "acme/other"}),
-                                text_turn("tried")], hold=go)
+    provider.route(
+        SUB_PROMPT,
+        [tool_turn("switch_model", {"model": "acme/other"}), text_turn("tried")],
+        hold=go,
+    )
     provider.route("from subagent", [text_turn("ok")])
     provider.route("NATIVE-CTX", [spawn(), text_turn("spawned")])
     async with daemon(tmp_path, sock_path, provider) as (app, cli, ticks):
         await app.dispatcher.handle(owner("cli", "cli:a", "NATIVE-CTX"))
         go.set()
-        await until(lambda: any("approve tool call switch_model" in t
-                                for _, t in cli.sent))
+        await until(
+            lambda: any("approve tool call switch_model" in t for _, t in cli.sent)
+        )
         await app.dispatcher.handle(owner("cli", "cli:a", "yes"))
         await until(lambda: len(sub_calls(provider)) >= 2)
         result = tool_results(sub_calls(provider)[1])[-1]

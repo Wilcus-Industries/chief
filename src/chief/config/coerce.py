@@ -40,7 +40,7 @@ def as_handles(value: Any) -> tuple[str, ...]:
         return tuple(str(v) for v in value)
     raise ConfigError(
         "imessage.owner_handles must be a quoted handle or a list of quoted "
-        f"handles (e.g. [\"+15551234567\"]), got {type(value).__name__} "
+        f'handles (e.g. ["+15551234567"]), got {type(value).__name__} '
         f"{value!r} — quote it so YAML keeps the leading '+'."
     )
 
@@ -66,8 +66,7 @@ def autonomy(value: Any) -> str:
     parsed = str(value).strip()
     if parsed not in AUTONOMY_VALUES:
         raise ConfigError(
-            "update.autonomy must be "
-            f"{', '.join(AUTONOMY_VALUES)} — got {parsed!r}"
+            f"update.autonomy must be {', '.join(AUTONOMY_VALUES)} — got {parsed!r}"
         )
     return parsed
 
@@ -82,8 +81,7 @@ def imessage_mode(value: Any) -> str:
     parsed = str(value).strip()
     if parsed not in IMESSAGE_MODES:
         raise ConfigError(
-            f"imessage.mode must be {' or '.join(IMESSAGE_MODES)} — "
-            f"got {parsed!r}"
+            f"imessage.mode must be {' or '.join(IMESSAGE_MODES)} — got {parsed!r}"
         )
     return parsed
 
@@ -147,9 +145,7 @@ def stream_channel_defaults(raw: Any) -> dict[str, StreamPolicy]:
         try:
             out[str(channel)] = StreamPolicy.from_dict(dict(spec or {}))
         except ValueError as exc:
-            raise ConfigError(
-                f"stream.channel_defaults.{channel}: {exc}"
-            ) from exc
+            raise ConfigError(f"stream.channel_defaults.{channel}: {exc}") from exc
     return out
 
 

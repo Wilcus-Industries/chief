@@ -15,8 +15,15 @@ RESERVED_SENDERS = ("owner", "system")
 
 
 def map_row(
-    channel: str, sender: str, text: str, from_me: int, group_chat: str | None,
-    in_self: int, date: int, owner_handles: frozenset[str], dedicated: bool,
+    channel: str,
+    sender: str,
+    text: str,
+    from_me: int,
+    group_chat: str | None,
+    in_self: int,
+    date: int,
+    owner_handles: frozenset[str],
+    dedicated: bool,
 ) -> Message | None:
     """Turn a polled row into a deliverable Message, or None to skip it.
 
@@ -38,10 +45,11 @@ def map_row(
         # the one-to-one send path cannot address — and would let anyone in
         # the group present as the owner (docs/SECURITY.md).
         return Message(
-            channel=channel, sender=raw, thread_key=group_chat,
-            text=text, at=at,
+            channel=channel,
+            sender=raw,
+            thread_key=group_chat,
+            text=text,
+            at=at,
         )
     mapped = "owner" if (in_self or sender in owner_handles) else raw
-    return Message(
-        channel=channel, sender=mapped, thread_key=raw, text=text, at=at
-    )
+    return Message(channel=channel, sender=mapped, thread_key=raw, text=text, at=at)

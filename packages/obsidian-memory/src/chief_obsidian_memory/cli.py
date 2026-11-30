@@ -90,9 +90,7 @@ def _search(args: argparse.Namespace) -> int:
     if not hits:
         # Name the resolved paths so an empty answer is checkable, never
         # mistaken for a broken tool.
-        print(
-            f"no matches (vault={_vault(settings)}, index={_index_home(args)})"
-        )
+        print(f"no matches (vault={_vault(settings)}, index={_index_home(args)})")
         return 0
     vault = _vault(settings)
     for hit in hits:
@@ -130,9 +128,7 @@ def _links(args: argparse.Namespace) -> int:
 
 def _related(args: argparse.Namespace) -> int:
     vault = _vault(_settings(args))
-    for note_path in related(
-        _index(args), _graph(args), args.query, args.k, args.hops
-    ):
+    for note_path in related(_index(args), _graph(args), args.query, args.k, args.hops):
         print(vault / note_path)
     return 0
 

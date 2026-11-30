@@ -57,7 +57,5 @@ class Auth:
     def is_authed(self, request: Request) -> bool:
         cookie = request.cookies.get(COOKIE_NAME, "")
         return (
-            self.enabled
-            and bool(cookie)
-            and hmac.compare_digest(cookie, self._token)
+            self.enabled and bool(cookie) and hmac.compare_digest(cookie, self._token)
         )

@@ -55,9 +55,7 @@ class ThreadFifo:
             ticket = self._track(message) if self._track else NullTicket()
         queue.put_nowait((message, ticket))
 
-    async def _worker(
-        self, thread_key: str, queue: _Queue
-    ) -> None:
+    async def _worker(self, thread_key: str, queue: _Queue) -> None:
         """Drain one thread's queue serially, firing any pending self-edit
         restart after each turn commits. The cursor is already durable (saved
         at read), so the restart can never re-deliver an unanswered row."""

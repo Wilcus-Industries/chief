@@ -29,8 +29,11 @@ from .fakes import CapturingAdapter, FakeProvider, text_turn
 
 
 def make_dispatcher(
-    provider: FakeProvider, store: MessageStore, log: InflightLog,
-    gate: RestartController | None = None, bus: EventBus | None = None,
+    provider: FakeProvider,
+    store: MessageStore,
+    log: InflightLog,
+    gate: RestartController | None = None,
+    bus: EventBus | None = None,
 ) -> tuple[Dispatcher, CapturingAdapter]:
     manager = SessionManager(
         provider=provider,
@@ -56,9 +59,7 @@ def leftovers(tmp_path: Path) -> list[tuple[str, bool]]:
     return [(t.text, t.started) for t in InflightLog(tmp_path).take_interrupted()]
 
 
-async def boot(
-    dispatcher: Dispatcher, log: InflightLog
-) -> list[asyncio.Task[None]]:
+async def boot(dispatcher: Dispatcher, log: InflightLog) -> list[asyncio.Task[None]]:
     """The entrypoint's order: plan and hold, (adapters start), resume."""
     plan = resume_plan(log.take_interrupted())
     dispatcher.hold(list(plan))
@@ -158,9 +159,7 @@ def test_a_record_from_before_recorded_existed_is_aged_by_its_arrival(
         entry.pop("recorded", None)
     stale["at"] = time.time() - STALE_SECONDS - 1
     path.write_text(json.dumps(data))
-    assert [t.text for t in InflightLog(tmp_path).take_interrupted()] == [
-        fresh["text"]
-    ]
+    assert [t.text for t in InflightLog(tmp_path).take_interrupted()] == [fresh["text"]]
 
 
 def test_corrupt_and_malformed_records_never_block_a_boot(tmp_path: Path) -> None:

@@ -77,9 +77,7 @@ def load_config(path: Path = Path("config.yaml")) -> Config:
     imessage_mode = coerce.imessage_mode(imessage.get("mode", "self"))
     self_handles = coerce.as_handles(imessage.get("self_handles"))
     owner_db_path = (
-        Path(str(imessage["owner_db_path"]))
-        if imessage.get("owner_db_path")
-        else None
+        Path(str(imessage["owner_db_path"])) if imessage.get("owner_db_path") else None
     )
     if imessage_mode == "dedicated" and owner_db_path and not self_handles:
         # Fail closed like imessage.mode itself: without self_handles, chief's
@@ -158,13 +156,17 @@ def load_config(path: Path = Path("config.yaml")) -> Config:
             stream.get("channel_defaults")
         ),
         subagents_max_concurrent=coerce.positive_int(
-            subagents.get("max_concurrent", 6), "subagents.max_concurrent"),
+            subagents.get("max_concurrent", 6), "subagents.max_concurrent"
+        ),
         subagents_idle_timeout_s=coerce.positive_int(
-            subagents.get("idle_timeout_s", 1800), "subagents.idle_timeout_s"),
+            subagents.get("idle_timeout_s", 1800), "subagents.idle_timeout_s"
+        ),
         peers_loop_warn_count=coerce.positive_int(
-            peers.get("loop_warn_count", 8), "peers.loop_warn_count"),
+            peers.get("loop_warn_count", 8), "peers.loop_warn_count"
+        ),
         peers_loop_window_s=coerce.positive_int(
-            peers.get("loop_window_s", 600), "peers.loop_window_s"),
+            peers.get("loop_window_s", 600), "peers.loop_window_s"
+        ),
     )
 
 

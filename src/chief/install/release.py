@@ -108,9 +108,7 @@ def _gh_release(tag: str, notes: str) -> None:
         raise RuntimeError(result.stderr.strip() or "gh release create failed")
 
 
-def _first_failing(
-    checks: Sequence[Sequence[str]], repo_dir: Path
-) -> str | None:
+def _first_failing(checks: Sequence[Sequence[str]], repo_dir: Path) -> str | None:
     for cmd in checks:
         try:
             result = subprocess.run(

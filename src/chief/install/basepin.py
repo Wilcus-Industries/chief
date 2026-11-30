@@ -67,15 +67,11 @@ def write_base(repo_dir: Path, commit: str) -> bool:
     return True
 
 
-def record_pending(
-    repo_dir: Path, *, commit: str, version: str, head: str
-) -> None:
+def record_pending(repo_dir: Path, *, commit: str, version: str, head: str) -> None:
     """Note the release just applied and the HEAD it was applied on top of."""
     path = repo_dir / PENDING_NAME
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps({"commit": commit, "version": version, "head": head})
-    )
+    path.write_text(json.dumps({"commit": commit, "version": version, "head": head}))
 
 
 def clear_pending(repo_dir: Path) -> None:

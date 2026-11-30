@@ -47,9 +47,7 @@ def test_yaml_values_override_defaults(tmp_path: Path) -> None:
     assert config.max_concurrent_sessions == 2
 
 
-def test_env_overrides_yaml(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_env_overrides_yaml(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = tmp_path / "config.yaml"
     path.write_text("db_path: /tmp/from_yaml.db\n")
     monkeypatch.setenv("CHIEF_DB_PATH", "/tmp/from_env.db")
@@ -311,9 +309,7 @@ def test_default_classifier_role_survives_alongside_default(tmp_path: Path) -> N
 
 
 def test_classifiers_dir_default_and_override(tmp_path: Path) -> None:
-    assert load_config(tmp_path / "missing.yaml").classifiers_dir == Path(
-        "classifiers"
-    )
+    assert load_config(tmp_path / "missing.yaml").classifiers_dir == Path("classifiers")
     path = tmp_path / "config.yaml"
     path.write_text("classifiers_dir: custom/dir\n")
     assert load_config(path).classifiers_dir == Path("custom/dir")
@@ -344,8 +340,7 @@ def test_load_raw_rejects_duplicate_top_level_keys(tmp_path: Path) -> None:
     # check in prod (audit H5) — the strict loader fails the second copy.
     path = tmp_path / "config.yaml"
     path.write_text(
-        "obsidian_memory:\n  ambient_n: 3\n"
-        "obsidian_memory:\n  ambient_n: 3\n"
+        "obsidian_memory:\n  ambient_n: 3\nobsidian_memory:\n  ambient_n: 3\n"
     )
     with pytest.raises(ConfigError, match="duplicate key 'obsidian_memory'"):
         load_raw(path)
@@ -374,9 +369,7 @@ def test_update_autonomy_defaults_to_asking_before_resolving(tmp_path: Path) -> 
 def test_update_autonomy_accepts_the_three_values(tmp_path: Path) -> None:
     for value in ("off", "clean-only", "full"):
         path = tmp_path / f"{value}.yaml"
-        path.write_text(
-            f"update:\n  autonomy: '{value}'\n  schedule: '0 9 * * *'\n"
-        )
+        path.write_text(f"update:\n  autonomy: '{value}'\n  schedule: '0 9 * * *'\n")
         config = load_config(path)
         assert config.update_autonomy == value
         assert config.update_schedule == "0 9 * * *"

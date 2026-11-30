@@ -44,12 +44,16 @@ async def _drop_delta(text: str) -> None:
 
 
 async def drive(
-    run: SubagentRun, tools: ToolDispatcher, deps: RunDeps,
-    report: Report, idle_timeout: Callable[[], float],
+    run: SubagentRun,
+    tools: ToolDispatcher,
+    deps: RunDeps,
+    report: Report,
+    idle_timeout: Callable[[], float],
 ) -> None:
     """Run turns until the run finishes, times out idle, fails, or is cancelled;
     every ending is reported to the parent (except a silent cancel).
     ``idle_timeout`` is read when the run goes idle, so a retune applies."""
+
     async def spent(usage: Usage) -> None:  # per call: a cancel loses nothing
         if deps.budget is not None:
             await deps.budget.record(f"subagent:{run.agent.name}", usage.cost)
@@ -63,9 +67,13 @@ async def drive(
                 run.running = True
                 try:
                     result = await run_turn(
-                        provider=deps.provider, model=model,
-                        messages=run.messages, tools=tools, on_delta=_drop_delta,
-                        post_tool=deps.post_tool, injections=run,
+                        provider=deps.provider,
+                        model=model,
+                        messages=run.messages,
+                        tools=tools,
+                        on_delta=_drop_delta,
+                        post_tool=deps.post_tool,
+                        injections=run,
                         stop=lambda: run.finished_result is not None,
                         on_usage=spent,
                     )

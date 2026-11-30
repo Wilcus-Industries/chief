@@ -388,8 +388,10 @@ def test_filtered_tools_are_never_registered() -> None:
     registry = ToolRegistry()
     manager = McpManager(registry)
     config = ServerConfig(
-        name="rh", url="https://x/mcp",
-        include_tools=("get_*",), exclude_tools=("get_bank*",),
+        name="rh",
+        url="https://x/mcp",
+        include_tools=("get_*",),
+        exclude_tools=("get_bank*",),
     )
     count = manager._register_tools(
         config, _listing("get_portfolio", "get_bank_accounts", "place_equity_order")
@@ -404,13 +406,13 @@ def test_a_filter_glob_matching_no_tool_warns(
     # A typo'd name would otherwise silently drop a tool the owner meant to keep.
     manager = McpManager(ToolRegistry())
     config = ServerConfig(
-        name="rh", url="https://x/mcp",
-        include_tools=("get_portfolio", "get_portfolo"), exclude_tools=("plce_*",),
+        name="rh",
+        url="https://x/mcp",
+        include_tools=("get_portfolio", "get_portfolo"),
+        exclude_tools=("plce_*",),
     )
     with caplog.at_level("WARNING"):
-        manager._register_tools(
-            config, _listing("get_portfolio", "place_equity_order")
-        )
+        manager._register_tools(config, _listing("get_portfolio", "place_equity_order"))
     warned = " ".join(
         r.getMessage() for r in caplog.records if r.levelname == "WARNING"
     )
@@ -418,7 +420,8 @@ def test_a_filter_glob_matching_no_tool_warns(
     # A glob that matched must not be reported, or a correct config warns
     # on every boot.
     assert config.unmatched_globs(["get_portfolio", "place_equity_order"]) == [
-        "get_portfolo", "plce_*",
+        "get_portfolo",
+        "plce_*",
     ]
 
 

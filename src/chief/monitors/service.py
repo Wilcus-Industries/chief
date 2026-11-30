@@ -103,14 +103,18 @@ class MonitorService:
                 logger.warning(
                     "monitor %s DISABLED, unscoped classifier (#285): %s — "
                     "recreate it with scope_sender or scope_thread",
-                    row.id, row.description,
+                    row.id,
+                    row.description,
                 )
             await db.commit()
         return disabled
 
     async def retarget(
-        self, monitor_id: int, target: str | None,
-        default_channel: str, default_thread: str,
+        self,
+        monitor_id: int,
+        target: str | None,
+        default_channel: str,
+        default_thread: str,
     ) -> tuple[str, str]:
         """Re-point which session a monitor wakes.
 

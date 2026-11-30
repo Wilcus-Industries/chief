@@ -221,9 +221,7 @@ def test_local_intent_is_not_silently_discarded(box: Path, upstream: Path) -> No
     assert "LOCAL" in (box / "src/chief/app.py").read_text()
 
 
-def test_update_survives_an_upstream_history_rewrite(
-    box: Path, upstream: Path
-) -> None:
+def test_update_survives_an_upstream_history_rewrite(box: Path, upstream: Path) -> None:
     """The pin is a local ref, so a rewritten upstream still has a base."""
     _self_edit(box, box / "src/chief/local.py", "chief wrote this\n")
     _release(upstream, "0.4.0", upstream / "README.md", "four\n")
@@ -272,9 +270,7 @@ def test_update_refuses_without_a_base_pin(box: Path, upstream: Path) -> None:
     assert any("base" in line for line in said)
 
 
-def test_update_leaves_untracked_instance_data_alone(
-    box: Path, upstream: Path
-) -> None:
+def test_update_leaves_untracked_instance_data_alone(box: Path, upstream: Path) -> None:
     """Installed skills, config, secrets and data are not in any release tree."""
     _write(box / "skills/self-edit/SKILL.md", "chief's own edit\n")
     _write(box / "config.yaml", "models: {}\n")

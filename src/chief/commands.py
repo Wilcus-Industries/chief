@@ -95,9 +95,7 @@ class CommandSet:
         rows = await self._monitors.list_monitors()
         if not rows:
             return "no monitors"
-        return "\n".join(
-            f"#{r.id} [{r.watch_channel}] {r.description}" for r in rows
-        )
+        return "\n".join(f"#{r.id} [{r.watch_channel}] {r.description}" for r in rows)
 
     async def _list_schedules(self, args: str, message: Message) -> str:
         rows = await self._cron.list_enabled()
@@ -142,9 +140,7 @@ class CommandSet:
         return await self._manager.compact(args or message.thread_key)
 
     async def _model(self, args: str, message: Message) -> str:
-        session = await self._manager.get_or_create(
-            message.thread_key, message.channel
-        )
+        session = await self._manager.get_or_create(message.thread_key, message.channel)
         if not args:
             return f"model: {session.model}"
         try:

@@ -49,8 +49,12 @@ class ObserverHub:
     def tick(self, thread_key: str, channel: str, preview: str) -> None:
         """One coarse activity tick for a completed turn on a tapped-off thread."""
         self.broadcast(
-            {"type": "tick", "thread": thread_key,
-             "channel": channel, "preview": preview}
+            {
+                "type": "tick",
+                "thread": thread_key,
+                "channel": channel,
+                "preview": preview,
+            }
         )
 
     def close(self) -> None:

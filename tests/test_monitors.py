@@ -286,9 +286,12 @@ async def test_monitor_tools_create_list_delete(engine: AsyncEngine) -> None:
         )
     )
     assert deleted == "monitor #1 deleted"
-    assert await registry.dispatch(
-        ToolCall(id="5", name="monitor", arguments={"action": "list"})
-    ) == "no monitors"
+    assert (
+        await registry.dispatch(
+            ToolCall(id="5", name="monitor", arguments={"action": "list"})
+        )
+        == "no monitors"
+    )
 
 
 async def test_monitor_tool_create_targets_another_session(
@@ -304,9 +307,16 @@ async def test_monitor_tool_create_targets_another_session(
     context = ToolContext(thread_key="cli:home", channel="cli")
 
     created = await registry.dispatch(
-        ToolCall(id="1", name="monitor", arguments={
-            "action": "create", "description": "urgent watcher",
-            "pattern": "urgent", "target_session": "web:errands"}),
+        ToolCall(
+            id="1",
+            name="monitor",
+            arguments={
+                "action": "create",
+                "description": "urgent watcher",
+                "pattern": "urgent",
+                "target_session": "web:errands",
+            },
+        ),
         context,
     )
     assert created == "monitor #1 created"
@@ -328,9 +338,16 @@ async def test_monitor_tool_create_rejects_an_unknown_target(
     context = ToolContext(thread_key="cli:home", channel="cli")
 
     result = await registry.dispatch(
-        ToolCall(id="1", name="monitor", arguments={
-            "action": "create", "description": "urgent watcher",
-            "pattern": "urgent", "target_session": "web:new"}),
+        ToolCall(
+            id="1",
+            name="monitor",
+            arguments={
+                "action": "create",
+                "description": "urgent watcher",
+                "pattern": "urgent",
+                "target_session": "web:new",
+            },
+        ),
         context,
     )
     assert result == "error: no such session 'web:new'"
@@ -351,15 +368,27 @@ async def test_monitor_tool_retarget_repoints_the_wake(
     context = ToolContext(thread_key="cli:home", channel="cli")
 
     await registry.dispatch(
-        ToolCall(id="1", name="monitor", arguments={
-            "action": "create", "description": "urgent watcher",
-            "pattern": "urgent"}),
+        ToolCall(
+            id="1",
+            name="monitor",
+            arguments={
+                "action": "create",
+                "description": "urgent watcher",
+                "pattern": "urgent",
+            },
+        ),
         context,
     )
     retargeted = await registry.dispatch(
-        ToolCall(id="2", name="monitor", arguments={
-            "action": "retarget", "monitor_id": 1,
-            "target_session": "web:errands"}),
+        ToolCall(
+            id="2",
+            name="monitor",
+            arguments={
+                "action": "retarget",
+                "monitor_id": 1,
+                "target_session": "web:errands",
+            },
+        ),
         context,
     )
     assert retargeted == "monitor #1 now wakes web:errands"
@@ -382,8 +411,15 @@ async def test_monitor_tool_retarget_unknown_id_leaves_no_orphan(
     register_monitor_tools(registry, service)
     context = ToolContext(thread_key="cli:home", channel="cli")
     result = await registry.dispatch(
-        ToolCall(id="1", name="monitor", arguments={
-            "action": "retarget", "monitor_id": 999, "target_session": "x:y"}),
+        ToolCall(
+            id="1",
+            name="monitor",
+            arguments={
+                "action": "retarget",
+                "monitor_id": 999,
+                "target_session": "x:y",
+            },
+        ),
         context,
     )
     assert result == "error: no such monitor"
@@ -399,14 +435,23 @@ async def test_monitor_tool_retarget_rejects_an_unknown_target(
     register_monitor_tools(registry, service)
     context = ToolContext(thread_key="cli:home", channel="cli")
     await registry.dispatch(
-        ToolCall(id="1", name="monitor", arguments={
-            "action": "create", "description": "w", "pattern": "urgent"}),
+        ToolCall(
+            id="1",
+            name="monitor",
+            arguments={"action": "create", "description": "w", "pattern": "urgent"},
+        ),
         context,
     )
     result = await registry.dispatch(
-        ToolCall(id="2", name="monitor", arguments={
-            "action": "retarget", "monitor_id": 1,
-            "target_session": "web:ghost"}),
+        ToolCall(
+            id="2",
+            name="monitor",
+            arguments={
+                "action": "retarget",
+                "monitor_id": 1,
+                "target_session": "web:ghost",
+            },
+        ),
         context,
     )
     assert result == "error: no such session 'web:ghost'"
@@ -456,9 +501,16 @@ async def test_monitor_tool_rejects_unknown_classifier(engine: AsyncEngine) -> N
     register_monitor_tools(registry, service)
     context = ToolContext(thread_key="cli:home", channel="cli")
     result = await registry.dispatch(
-        ToolCall(id="1", name="monitor", arguments={
-            "action": "create", "description": "x",
-            "classifier": "ghost", "fire_label": "YES"}),
+        ToolCall(
+            id="1",
+            name="monitor",
+            arguments={
+                "action": "create",
+                "description": "x",
+                "classifier": "ghost",
+                "fire_label": "YES",
+            },
+        ),
         context,
     )
     assert "unknown classifier" in result
@@ -473,9 +525,16 @@ async def test_monitor_tool_rejects_undeclared_fire_label(
     register_monitor_tools(registry, service)
     context = ToolContext(thread_key="cli:home", channel="cli")
     result = await registry.dispatch(
-        ToolCall(id="1", name="monitor", arguments={
-            "action": "create", "description": "x",
-            "classifier": "wake-judge", "fire_label": "yes"}),
+        ToolCall(
+            id="1",
+            name="monitor",
+            arguments={
+                "action": "create",
+                "description": "x",
+                "classifier": "wake-judge",
+                "fire_label": "yes",
+            },
+        ),
         context,
     )
     assert "fire_label" in result and "wake-judge" in result
@@ -726,9 +785,7 @@ async def test_disable_unscoped_disables_and_reports_them(
         wake_thread="cli:home",
         predicate=CODE_PREDICATE,
     )
-    assert await service.disable_unscoped() == [
-        (leaky, "wake me if anything matters")
-    ]
+    assert await service.disable_unscoped() == [(leaky, "wake me if anything matters")]
     assert [row.id for row in await service.list_monitors()] == [scoped, pattern]
     assert await service.disable_unscoped() == [], "idempotent"
 
@@ -772,9 +829,10 @@ async def test_untrusted_close_marker_is_unguessable(engine: AsyncEngine) -> Non
     await bus.publish(inbound("urgent again"))
     first, second = (m.text for m in wake.messages)
     assert "[end untrusted content]" not in first.split("\nthread ")[0]
-    assert first.rsplit("[end untrusted content ", 1)[1] != second.rsplit(
-        "[end untrusted content ", 1
-    )[1], "each fire gets its own nonce"
+    assert (
+        first.rsplit("[end untrusted content ", 1)[1]
+        != second.rsplit("[end untrusted content ", 1)[1]
+    ), "each fire gets its own nonce"
 
 
 async def test_monitor_tool_requires_a_scope_for_the_instruction_form(
@@ -787,19 +845,31 @@ async def test_monitor_tool_requires_a_scope_for_the_instruction_form(
     context = ToolContext(thread_key="cli:home", channel="imessage")
 
     result = await registry.dispatch(
-        ToolCall(id="1", name="monitor", arguments={
-            "action": "create", "description": "wake me if my landlord texts",
-            "instruction": "is this the landlord?"}),
+        ToolCall(
+            id="1",
+            name="monitor",
+            arguments={
+                "action": "create",
+                "description": "wake me if my landlord texts",
+                "instruction": "is this the landlord?",
+            },
+        ),
         context,
     )
     assert result.startswith("error:")
     assert "scope_sender" in result and "scope_thread" in result
 
     scoped = await registry.dispatch(
-        ToolCall(id="2", name="monitor", arguments={
-            "action": "create", "description": "wake me if my landlord texts",
-            "instruction": "is this the landlord?",
-            "scope_thread": "chat1234"}),
+        ToolCall(
+            id="2",
+            name="monitor",
+            arguments={
+                "action": "create",
+                "description": "wake me if my landlord texts",
+                "instruction": "is this the landlord?",
+                "scope_thread": "chat1234",
+            },
+        ),
         context,
     )
     assert scoped == "monitor #1 created"
@@ -816,17 +886,32 @@ async def test_monitor_tool_rejects_scope_on_the_pattern_form(
     context = ToolContext(thread_key="cli:home", channel="imessage")
 
     result = await registry.dispatch(
-        ToolCall(id="1", name="monitor", arguments={
-            "action": "create", "description": "urgent", "pattern": "urgent",
-            "scope_sender": STRANGER}),
+        ToolCall(
+            id="1",
+            name="monitor",
+            arguments={
+                "action": "create",
+                "description": "urgent",
+                "pattern": "urgent",
+                "scope_sender": STRANGER,
+            },
+        ),
         context,
     )
     assert result.startswith("error:") and "scope" in result
 
     both = await registry.dispatch(
-        ToolCall(id="2", name="monitor", arguments={
-            "action": "create", "description": "x", "instruction": "y",
-            "scope_sender": STRANGER, "scope_thread": "chat1"}),
+        ToolCall(
+            id="2",
+            name="monitor",
+            arguments={
+                "action": "create",
+                "description": "x",
+                "instruction": "y",
+                "scope_sender": STRANGER,
+                "scope_thread": "chat1",
+            },
+        ),
         context,
     )
     assert both == "error: give one of scope_sender or scope_thread, not both"
@@ -842,9 +927,16 @@ async def test_whitespace_scope_is_no_scope(engine: AsyncEngine) -> None:
     context = ToolContext(thread_key="cli:home", channel="imessage")
 
     result = await registry.dispatch(
-        ToolCall(id="1", name="monitor", arguments={
-            "action": "create", "description": "x", "instruction": "y",
-            "scope_sender": "   "}),
+        ToolCall(
+            id="1",
+            name="monitor",
+            arguments={
+                "action": "create",
+                "description": "x",
+                "instruction": "y",
+                "scope_sender": "   ",
+            },
+        ),
         context,
     )
     assert result.startswith("error:") and "must be scoped" in result
@@ -928,13 +1020,18 @@ async def test_monitor_list_shows_scope_and_disabled_rows(
 
 
 def screened_service(
-    engine: AsyncEngine, bus: EventBus, typesafe: Any = None,
-    judge_provider: FakeProvider | None = None, roster: Roster | None = None,
+    engine: AsyncEngine,
+    bus: EventBus,
+    typesafe: Any = None,
+    judge_provider: FakeProvider | None = None,
+    roster: Roster | None = None,
 ) -> tuple[MonitorService, WakeSink]:
     wake = WakeSink()
     classifier = Classifier(
-        judge_provider or FakeProvider([]), ClassifierRegistry(REPO / "classifiers"),
-        "judge-model", typesafe=typesafe,
+        judge_provider or FakeProvider([]),
+        ClassifierRegistry(REPO / "classifiers"),
+        "judge-model",
+        typesafe=typesafe,
     )
     screen = Screen(classifier, threshold=0.5, fallback_model="haiku")
     service = MonitorService(
@@ -956,13 +1053,21 @@ def ts_reply(score: float, judge: str = "YES") -> Any:
 
 async def add(service: MonitorService, predicate: dict[str, Any]) -> int:
     return await service.create(
-        description="watch", watch_channel="cli", wake_channel="cli",
-        wake_thread="cli:home", predicate=predicate,
+        description="watch",
+        watch_channel="cli",
+        wake_channel="cli",
+        wake_thread="cli:home",
+        predicate=predicate,
     )
 
 
-JUDGE = {"kind": "classifier", "classifier": "wake-judge", "fire_label": "YES",
-         "instruction": "is it urgent?", "scope": STRANGER_SCOPE}
+JUDGE = {
+    "kind": "classifier",
+    "classifier": "wake-judge",
+    "fire_label": "YES",
+    "instruction": "is it urgent?",
+    "scope": STRANGER_SCOPE,
+}
 
 
 async def test_screened_clean_event_wakes_normally(engine: AsyncEngine) -> None:
@@ -1009,7 +1114,8 @@ async def test_one_request_screens_and_judges_every_monitor(
     await bus.publish(inbound("urgent?"))
     assert len(bodies) == 1
     assert {"injection", f"judge_{first}", f"judge_{second}"} == set(
-        bodies[0]["questions"])
+        bodies[0]["questions"]
+    )
     assert len(wake.messages) == 2
     assert provider.models == [], "TypeSafe answered the judges"
 
@@ -1028,15 +1134,32 @@ async def test_owner_handle_in_a_group_is_not_screened(engine: AsyncEngine) -> N
     bus = EventBus()
     client, bodies = typesafe_stub(ts_reply(0.99))
     wake = WakeSink()
-    classifier = Classifier(FakeProvider([]), ClassifierRegistry(REPO / "classifiers"),
-                            "judge-model", typesafe=client)
+    classifier = Classifier(
+        FakeProvider([]),
+        ClassifierRegistry(REPO / "classifiers"),
+        "judge-model",
+        typesafe=client,
+    )
     service = MonitorService(
-        make_session_factory(engine), bus, wake, classifier,
-        Screen(classifier), owner_handles=("+15551112222",),
+        make_session_factory(engine),
+        bus,
+        wake,
+        classifier,
+        Screen(classifier),
+        owner_handles=("+15551112222",),
     )
     await add(service, CODE_PREDICATE)
-    await bus.publish(Event(type="message.inbound", channel="cli", payload={
-        "thread_key": "chat123", "sender": "+15551112222", "text": "urgent: hi"}))
+    await bus.publish(
+        Event(
+            type="message.inbound",
+            channel="cli",
+            payload={
+                "thread_key": "chat123",
+                "sender": "+15551112222",
+                "text": "urgent: hi",
+            },
+        )
+    )
     assert bodies == [], "the owner's words never go to the screen"
     assert "urgent: hi" in wake.messages[0].text
 
@@ -1058,9 +1181,14 @@ async def test_monitor_tool_rejects_an_invalid_regex(engine: AsyncEngine) -> Non
     service, _ = make_service(engine, bus)
     registry = ToolRegistry()
     register_monitor_tools(registry, service)
-    result = await registry.dispatch(ToolCall(id="1", name="monitor", arguments={
-        "action": "create", "description": "d", "pattern": "("}),
-        ToolContext(thread_key="cli:home", channel="cli"))
+    result = await registry.dispatch(
+        ToolCall(
+            id="1",
+            name="monitor",
+            arguments={"action": "create", "description": "d", "pattern": "("},
+        ),
+        ToolContext(thread_key="cli:home", channel="cli"),
+    )
     assert result.startswith("error: pattern is not a valid regex")
     assert await service.list_monitors() == []
 

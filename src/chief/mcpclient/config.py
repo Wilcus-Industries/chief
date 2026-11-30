@@ -95,13 +95,19 @@ def server_config_from_entry(name: str, entry: dict[str, Any]) -> ServerConfig |
         logger.warning("mcp server %r skipped: %s", name, exc)
         return None
     return ServerConfig(
-        name=name, url=entry.get("url"), cwd=entry.get("cwd"), timeout=timeout,
+        name=name,
+        url=entry.get("url"),
+        cwd=entry.get("cwd"),
+        timeout=timeout,
         command=tuple(entry["command"]) if entry.get("command") else None,
         env=dict(entry["env"]) if entry.get("env") else None,
-        headers=headers, auth=auth, scopes=scopes,
+        headers=headers,
+        auth=auth,
+        scopes=scopes,
         # Only a real boolean opts in; anything else stays off (fail closed).
         session_context=entry.get("session_context") is True,
-        include_tools=include, exclude_tools=exclude,
+        include_tools=include,
+        exclude_tools=exclude,
     )
 
 

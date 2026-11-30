@@ -76,9 +76,7 @@ def test_a_stamp_counts_toward_the_compaction_threshold() -> None:
 
 async def test_the_summary_sees_stamps_and_the_kept_tail_keeps_them() -> None:
     provider = FakeProvider([text_turn("summary")])
-    messages = [
-        {**m, STAMP_KEY: STAMP} if m["role"] == "user" else m for m in chat(6)
-    ]
+    messages = [{**m, STAMP_KEY: STAMP} if m["role"] == "user" else m for m in chat(6)]
     compacted = await compactor_for(provider, messages, keep_recent=2).compact(
         messages, force=True
     )

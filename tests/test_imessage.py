@@ -111,8 +111,7 @@ class FakeStore:
                 )
             if chat_id is not None:
                 conn.execute(
-                    "INSERT INTO chat_message_join (message_id, chat_id) "
-                    "VALUES (?, ?)",
+                    "INSERT INTO chat_message_join (message_id, chat_id) VALUES (?, ?)",
                     (msg_id, chat_id),
                 )
 
@@ -130,9 +129,7 @@ class Harness:
         # Optional poll-stage approval resolver (dispatcher.resolve_approval).
         self.resolve_approval: Callable[[Message], bool] | None = None
         # Optional poll-stage mid-turn injector (dispatcher.try_inject).
-        self.inject: (
-            Callable[[Message, Requeue], bool] | None
-        ) = None
+        self.inject: Callable[[Message, Requeue], bool] | None = None
         # imessage.mode = dedicated: chief on its own Apple ID, so the four
         # self-DM compensations are off.
         self.dedicated = False
@@ -160,9 +157,7 @@ class Harness:
             resolve_approval=self.resolve_approval,
             inject=self.inject,
             dedicated=self.dedicated,
-            owner_db_path=(
-                None if self.owner_store is None else self.owner_store.path
-            ),
+            owner_db_path=(None if self.owner_store is None else self.owner_store.path),
             self_handles=self.self_handles,
         )
 
@@ -186,9 +181,7 @@ async def test_owner_maps_stranger_passes_echo_and_noise_skip(
     harness.store.add_message(OWNER, "hi chief")  # dedicated-mode inbound
     harness.store.add_message("+15559998888", "yo from a stranger")
     # chief's real echo: from_me=1, in the self-chat, 🤖-prefixed.
-    harness.store.add_message(
-        OWNER, BOT_PREFIX + "hi yourself", from_me=1, chat=OWNER
-    )
+    harness.store.add_message(OWNER, BOT_PREFIX + "hi yourself", from_me=1, chat=OWNER)
     harness.store.add_message(OWNER, "loved a message", tapback=2000)
     # owner->friend sent copy: from_me=1, NOT the self-chat -> never dispatch.
     harness.store.add_message("+15551112222", "sent copy", from_me=1)
@@ -278,9 +271,7 @@ async def test_self_dm_body_in_attributedbody_is_decoded(tmp_path: Path) -> None
     """The owner's own sends store their text only in attributedBody (text
     NULL). A real self-DM blob must decode and dispatch, not get dropped."""
     harness = Harness(tmp_path)
-    harness.store.add_message(
-        OWNER, "", from_me=1, chat=OWNER, body=SELF_DM_BODY
-    )
+    harness.store.add_message(OWNER, "", from_me=1, chat=OWNER, body=SELF_DM_BODY)
     adapter = harness.adapter()
     await adapter.poll_once()
     await adapter.drain()
@@ -437,7 +428,7 @@ async def test_twins_with_no_usable_date_still_collapse(
 async def test_a_repeat_hours_apart_with_no_usable_date_is_not_a_twin(
     tmp_path: Path, make_date: Callable[[], int | None], unusable_first: bool
 ) -> None:
-    """"yes" at 09:00 and "yes" at 11:00, the 11:00 row with no usable date: two
+    """ "yes" at 09:00 and "yes" at 11:00, the 11:00 row with no usable date: two
     real messages, whichever is polled first. Keyed on the raw date (0 for NULL)
     the unusable row sat before the other and counted as inside the window, so
     it was dropped silently; keyed on the time it falls back to (now) it is
@@ -539,7 +530,9 @@ async def test_dedicated_mode_drops_the_self_dm_compensations(
     await adapter.poll_once()
     await adapter.drain()
     assert [m.text for m in harness.delivered] == [
-        BOT_PREFIX + "robot emoji", "ok", "ok",
+        BOT_PREFIX + "robot emoji",
+        "ok",
+        "ok",
     ]
 
 

@@ -161,12 +161,9 @@ async def test_identical_repeat_calls_are_refused_after_limit() -> None:
 
 async def test_distinct_arguments_do_not_trip_the_repeat_breaker() -> None:
     calls = [
-        ToolCall(id=f"c{i}", name="echo", arguments={"text": f"v{i}"})
-        for i in range(5)
+        ToolCall(id=f"c{i}", name="echo", arguments={"text": f"v{i}"}) for i in range(5)
     ]
-    rounds: list[list[Any]] = [
-        [Completion(text="", tool_calls=(c,))] for c in calls
-    ]
+    rounds: list[list[Any]] = [[Completion(text="", tool_calls=(c,))] for c in calls]
     rounds.append(text_turn("done"))
     provider = FakeProvider(rounds)
     messages: list[dict[str, Any]] = [{"role": "user", "content": "go"}]
@@ -220,8 +217,13 @@ async def test_iteration_cap_stops_a_tool_loop_runaway() -> None:
 
 async def test_reasoning_streams_to_its_callback_and_is_kept_for_display() -> None:
     provider = FakeProvider(
-        [[ReasoningDelta("think"), TextDelta("hi"),
-          Completion(text="hi", reasoning="think")]]
+        [
+            [
+                ReasoningDelta("think"),
+                TextDelta("hi"),
+                Completion(text="hi", reasoning="think"),
+            ]
+        ]
     )
     messages: list[dict[str, Any]] = [{"role": "user", "content": "hi"}]
     seen: list[str] = []
@@ -230,8 +232,12 @@ async def test_reasoning_streams_to_its_callback_and_is_kept_for_display() -> No
         seen.append(text)
 
     await run_turn(
-        provider=provider, model="m", messages=messages, tools=ToolRegistry(),
-        on_delta=DeltaSink(), on_reasoning=on_reasoning,
+        provider=provider,
+        model="m",
+        messages=messages,
+        tools=ToolRegistry(),
+        on_delta=DeltaSink(),
+        on_reasoning=on_reasoning,
     )
     assert seen == ["think"]
     assert messages[-1] == {"role": "assistant", "content": "hi", "reasoning": "think"}
@@ -252,7 +258,10 @@ async def test_stored_reasoning_never_reaches_the_model() -> None:
         {"role": "user", "content": "hi"},
     ]
     await run_turn(
-        provider=provider, model="m", messages=messages, tools=echo_registry(),
+        provider=provider,
+        model="m",
+        messages=messages,
+        tools=echo_registry(),
         on_delta=DeltaSink(),
     )
     for sent in provider.calls:
@@ -265,8 +274,12 @@ async def test_stop_ends_the_turn_after_the_tool_batch_without_a_model_call() ->
     provider = FakeProvider([[Completion(text="wrapping up", tool_calls=(call,))]])
     messages: list[dict[str, Any]] = [{"role": "user", "content": "go"}]
     result = await run_turn(
-        provider=provider, model="m", messages=messages, tools=echo_registry(),
-        on_delta=DeltaSink(), stop=lambda: True,
+        provider=provider,
+        model="m",
+        messages=messages,
+        tools=echo_registry(),
+        on_delta=DeltaSink(),
+        stop=lambda: True,
     )
     assert result.text == "wrapping up"
     assert len(provider.calls) == 1

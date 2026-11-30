@@ -40,9 +40,7 @@ async def run_check(cmd: Sequence[str], root: Path) -> tuple[int, str]:
     return await asyncio.to_thread(_capture, cmd, root, CHECK_TIMEOUT_SECONDS)
 
 
-async def run_checks(
-    checks: Sequence[Sequence[str]], root: Path
-) -> str | None:
+async def run_checks(checks: Sequence[Sequence[str]], root: Path) -> str | None:
     """Run every check command; return combined output on first failure."""
     for cmd in checks:
         code, output = await run_check(cmd, root)

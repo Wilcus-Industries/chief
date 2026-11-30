@@ -68,8 +68,13 @@ class Tracker(Protocol):
     """The in-flight record (``chief.selfedit.inflight.InflightLog``)."""
 
     def track(
-        self, thread_key: str, channel: str, sender: str, text: str,
-        at: float | None = None, attachments: tuple[str, ...] = (),
+        self,
+        thread_key: str,
+        channel: str,
+        sender: str,
+        text: str,
+        at: float | None = None,
+        attachments: tuple[str, ...] = (),
     ) -> TurnTicket: ...
 
 
@@ -78,6 +83,7 @@ class CommandRunner(Protocol):
     rewrites the turn (skill invocation), None means not a command."""
 
     async def run(self, message: Message) -> str | Message | None: ...
+
 
 logger = logging.getLogger(__name__)
 
@@ -137,8 +143,12 @@ class Dispatcher:
         if self._inflight is None or message.sender not in (OWNER, SYSTEM):
             return NullTicket()
         return self._inflight.track(
-            message.thread_key, message.channel, message.sender, message.text,
-            message.at, message.attachments,
+            message.thread_key,
+            message.channel,
+            message.sender,
+            message.text,
+            message.at,
+            message.attachments,
         )
 
     def hold(self, threads: list[str]) -> None:
@@ -205,7 +215,10 @@ class Dispatcher:
         return False
 
     async def handle(
-        self, message: Message, *, fire_restart: bool = True,
+        self,
+        message: Message,
+        *,
+        fire_restart: bool = True,
         ticket: TurnTicket | None = None,
     ) -> None:
         """Run one turn for an inbound message and send the reply back.
@@ -234,8 +247,9 @@ class Dispatcher:
         before it reaches it). Only ever as the owner or system: nothing else
         is recorded, but a record is a file."""
         if message.sender not in (OWNER, SYSTEM):
-            logger.warning("not resuming a %r turn on %s", message.sender,
-                           message.thread_key)
+            logger.warning(
+                "not resuming a %r turn on %s", message.sender, message.thread_key
+            )
             ticket.done()
             return
         if (routed := await self._command(message, ticket)) is not None:
@@ -305,8 +319,8 @@ class Dispatcher:
         if message.channel != WEB_CHANNEL and owner_surface:
             await self.adapter(message.channel).send(tk, answer)
         self.tapped(
-            tk, {"type": "command", "thread": tk, "command": message.text,
-                 "text": answer},
+            tk,
+            {"type": "command", "thread": tk, "command": message.text, "text": answer},
         )
 
     async def _publish(self, message: Message) -> None:
@@ -321,17 +335,18 @@ class Dispatcher:
                     "sender": message.sender,
                     "text": message.text,
                     # Which record row it is, so monitors read the right one.
-                    **({"store": message.store, "rowid": message.rowid}
-                       if message.rowid else {}),
+                    **(
+                        {"store": message.store, "rowid": message.rowid}
+                        if message.rowid
+                        else {}
+                    ),
                 },
             )
         )
 
     async def _run_turn(self, message: Message, ticket: TurnTicket) -> None:
         adapter = self.adapter(message.channel)
-        session = await self._manager.get_or_create(
-            message.thread_key, message.channel
-        )
+        session = await self._manager.get_or_create(message.thread_key, message.channel)
         tk = message.thread_key
         # Absolute: ignores the sender, so owner-from-web is quiet here too.
         quiet = not self._audience(message.channel, tk)
@@ -376,10 +391,16 @@ class Dispatcher:
 
         try:
             result = await session.run_turn(
-                message.text, on_delta, sender=message.sender,
-                on_tool=on_tool, on_tool_result=on_tool_result,
-                on_begin=on_begin, on_interim=on_interim,
-                on_reasoning=on_reasoning, ticket=ticket, at=message.at,
+                message.text,
+                on_delta,
+                sender=message.sender,
+                on_tool=on_tool,
+                on_tool_result=on_tool_result,
+                on_begin=on_begin,
+                on_interim=on_interim,
+                on_reasoning=on_reasoning,
+                ticket=ticket,
+                at=message.at,
                 images=message.attachments,
             )
         except ProviderError as exc:
@@ -392,8 +413,10 @@ class Dispatcher:
             # Any other failure may carry internals — keep the generic text.
             logger.exception("turn failed for thread %s", tk)
             await self._reply(
-                adapter, message,
-                "error: something went wrong running that turn", quiet,
+                adapter,
+                message,
+                "error: something went wrong running that turn",
+                quiet,
             )
             return
         if not quiet:

@@ -61,9 +61,7 @@ class MessageStore:
                     func.count(MessageRow.id),
                     func.max(MessageRow.created_at),
                 )
-                .outerjoin(
-                    MessageRow, MessageRow.thread_key == SessionRow.thread_key
-                )
+                .outerjoin(MessageRow, MessageRow.thread_key == SessionRow.thread_key)
                 .group_by(SessionRow.thread_key)
             )
             sessions = [
@@ -140,9 +138,7 @@ class MessageStore:
                 db.add(MessageRow(thread_key=thread_key, message=message))
             await db.commit()
 
-    async def replace(
-        self, thread_key: str, messages: list[dict[str, Any]]
-    ) -> None:
+    async def replace(self, thread_key: str, messages: list[dict[str, Any]]) -> None:
         """Swap a thread's whole persisted transcript (compaction), one commit."""
         async with self._factory() as db:
             await db.execute(

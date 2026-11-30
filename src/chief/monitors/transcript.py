@@ -52,8 +52,7 @@ class Namer:
     def labels(self, lines: Sequence[Line]) -> dict[str, str]:
         """``{handle: label}`` for every non-chief speaker in ``lines``."""
         full = {
-            line.sender: self._full_name(line.sender)
-            for line in lines if not line.mine
+            line.sender: self._full_name(line.sender) for line in lines if not line.mine
         }
         firsts = [name.split()[0] for name in full.values() if name]
         labels = {}
@@ -87,8 +86,12 @@ class Namer:
 
 
 def render(
-    lines: Sequence[Line], namer: Namer, *, new_after: int | None,
-    withhold: bool = False, clock: Callable[[], float] = time.time,
+    lines: Sequence[Line],
+    namer: Namer,
+    *,
+    new_after: int | None,
+    withhold: bool = False,
+    clock: Callable[[], float] = time.time,
 ) -> str:
     """The chat log for ``lines``. Lines past ``new_after`` from anyone but
     chief carry :data:`NEW_MARK` (``None``: none are new). ``withhold``

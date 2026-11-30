@@ -33,9 +33,7 @@ def build_status_routes(
         rows = await monitors.list_monitors()
         if not rows:
             return PlainTextResponse("none")
-        return PlainTextResponse(
-            "; ".join(f"#{r.id} {r.description}" for r in rows)
-        )
+        return PlainTextResponse("; ".join(f"#{r.id} {r.description}" for r in rows))
 
     async def posture(request: Request) -> Response:
         if not is_authed(request):

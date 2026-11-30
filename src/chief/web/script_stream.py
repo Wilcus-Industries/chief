@@ -38,7 +38,9 @@ function finalText(streamed, final){
 const liveEphemeral = (list, stored) => list.filter((e) => e.anchor <= stored);
 """
 
-STREAM_SCRIPT = STREAM_PURE_SCRIPT + """
+STREAM_SCRIPT = (
+    STREAM_PURE_SCRIPT
+    + """
 let es = null, wasDown = false, liveThink = null, pinned = true;
 const ephemeral = {};  /* thread -> [{anchor, role, text, node}] never stored */
 const sentCmds = {};   /* thread -> this tab's command rows awaiting answers */
@@ -171,3 +173,4 @@ async function onCommand(f){
   addEph("owner", f.command); addEph("chief", f.text); follow();
 }
 """
+)

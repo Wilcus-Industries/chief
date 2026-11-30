@@ -56,8 +56,11 @@ class IMessageHistory:
     """:class:`~chief.monitors.history.HistorySource` over Messages stores."""
 
     def __init__(
-        self, stores: Sequence[HistoryStore], owner_handles: Sequence[str] = (),
-        prefix: str = "", stash: ImageStash | None = None,
+        self,
+        stores: Sequence[HistoryStore],
+        owner_handles: Sequence[str] = (),
+        prefix: str = "",
+        stash: ImageStash | None = None,
     ) -> None:
         self._stores = tuple(stores)
         self._owner = owner_handles[0] if owner_handles else ""
@@ -87,7 +90,8 @@ class IMessageHistory:
             conn = sqlite3.connect(f"file:{store.db_path}?mode=ro", uri=True)
             try:
                 rows = conn.execute(
-                    HISTORY_QUERY, (thread_key, bound, limit)).fetchall()
+                    HISTORY_QUERY, (thread_key, bound, limit)
+                ).fetchall()
             finally:
                 conn.close()
         except sqlite3.Error as exc:
@@ -99,8 +103,14 @@ class IMessageHistory:
         return [line for line in lines if line.text]
 
     def _line(
-        self, store: HistoryStore, rowid: int, sender: str, text: object,
-        body: object, from_me: int, date: int | None,
+        self,
+        store: HistoryStore,
+        rowid: int,
+        sender: str,
+        text: object,
+        body: object,
+        from_me: int,
+        date: int | None,
     ) -> Line:
         said = text_of(text, body).strip()
         mine = shared = False
@@ -109,7 +119,7 @@ class IMessageHistory:
                 mine = True
             elif store.from_me == "prefixed":
                 if self._prefix and said.startswith(self._prefix):
-                    mine, said = True, said[len(self._prefix):].strip()
+                    mine, said = True, said[len(self._prefix) :].strip()
                 else:
                     shared = True
             sender = "" if mine else self._owner
@@ -118,6 +128,12 @@ class IMessageHistory:
             owner = normalize_handle(str(sender)) in self._owners
             labelled = self._stash.label(store.db_path, rowid, said, owner)
             said, owner_photos = labelled.text, labelled.owner_photos
-        return Line(id=int(rowid), at=sent_at(int(date or 0)), sender=str(sender),
-                    text=said.replace("￼", "").strip(), mine=mine,
-                    owner_photos=owner_photos, shared=shared)
+        return Line(
+            id=int(rowid),
+            at=sent_at(int(date or 0)),
+            sender=str(sender),
+            text=said.replace("￼", "").strip(),
+            mine=mine,
+            owner_photos=owner_photos,
+            shared=shared,
+        )

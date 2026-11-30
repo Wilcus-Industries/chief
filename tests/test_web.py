@@ -90,9 +90,18 @@ def web(engine: AsyncEngine) -> WebParts:
     )
     approvals = ApprovalBroker()
     app = build_web_app(
-        Auth("hunter2"), adapter, hub, handle, inject, monitors, store, _palette,
+        Auth("hunter2"),
+        adapter,
+        hub,
+        handle,
+        inject,
+        monitors,
+        store,
+        _palette,
         manager,
-        approvals, DEFAULT_CHANNEL_DEFAULTS, ("+15550009999",),
+        approvals,
+        DEFAULT_CHANNEL_DEFAULTS,
+        ("+15550009999",),
     )
     client = httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://web"
@@ -297,7 +306,10 @@ async def test_hub_tick_broadcasts_to_listeners() -> None:
     queue = hub.listen()
     hub.tick("cli:t", "cli", "hey")
     assert queue.get_nowait() == {
-        "type": "tick", "thread": "cli:t", "channel": "cli", "preview": "hey"
+        "type": "tick",
+        "thread": "cli:t",
+        "channel": "cli",
+        "preview": "hey",
     }
 
 
@@ -333,8 +345,7 @@ async def test_events_streams_a_tick_to_a_connected_client(web: WebParts) -> Non
     finally:
         await feeder
     assert frames == [
-        {"type": "tick", "thread": "cli:home",
-         "channel": "cli", "preview": "hi back"},
+        {"type": "tick", "thread": "cli:home", "channel": "cli", "preview": "hi back"},
     ]
 
 
@@ -352,8 +363,9 @@ async def test_events_thread_param_subscribes_to_that_thread(
     async def feed() -> None:
         while not hub._watchers:  # wait until the route registers its listener
             await asyncio.sleep(0)
-        hub.to_watchers("cli:home", {"type": "final", "thread": "cli:home",
-                                     "text": "done"})
+        hub.to_watchers(
+            "cli:home", {"type": "final", "thread": "cli:home", "text": "done"}
+        )
         hub.close()
 
     feeder = asyncio.create_task(feed())
@@ -395,9 +407,7 @@ async def test_approve_resolves_the_broker_like_an_origin_channel_answer(
         approvals.ask("cli:t", "approve rm_rf? yes/no", _noop_send)
     )
     await asyncio.sleep(0.01)
-    response = await client.post(
-        "/approve", json={"thread": "cli:t", "answer": "yes"}
-    )
+    response = await client.post("/approve", json={"thread": "cli:t", "answer": "yes"})
     assert response.status_code == 200
     assert await card is Approval.ONCE
 
@@ -420,9 +430,7 @@ async def test_approve_racing_answers_only_one_resolves(web: WebParts) -> None:
 async def test_approve_with_no_pending_card_is_a_409(web: WebParts) -> None:
     client, *_ = web
     await login(client)
-    response = await client.post(
-        "/approve", json={"thread": "cli:t", "answer": "yes"}
-    )
+    response = await client.post("/approve", json={"thread": "cli:t", "answer": "yes"})
     assert response.status_code == 409
 
 
@@ -434,9 +442,7 @@ async def test_events_replays_a_pending_card_to_a_late_joiner(
     (#267 AC4)."""
     client, _, _, _, _, hub, approvals = web
     await login(client)
-    card = asyncio.create_task(
-        approvals.ask("cli:home", "approve rm_rf?", _noop_send)
-    )
+    card = asyncio.create_task(approvals.ask("cli:home", "approve rm_rf?", _noop_send))
     await asyncio.sleep(0.01)
 
     async def feed() -> None:
@@ -531,7 +537,9 @@ def test_history_shows_stored_reasoning_as_a_thinking_row_before_its_step() -> N
         [
             {"role": "user", "content": "hi"},
             {
-                "role": "assistant", "content": None, "reasoning": "check disk",
+                "role": "assistant",
+                "content": None,
+                "reasoning": "check disk",
                 "tool_calls": [{"id": "c1", "function": {"name": "bash"}}],
             },
             {"role": "tool", "tool_call_id": "c1", "content": "ok"},
@@ -869,9 +877,7 @@ async def test_policy_post_null_clears_the_override_back_to_default(
     await login(client)
     await store.ensure_session("web:main", "web", stream_policy=COARSE.to_dict())
 
-    response = await client.post(
-        "/policy", json={"thread": "web:main", "policy": None}
-    )
+    response = await client.post("/policy", json={"thread": "web:main", "policy": None})
     assert response.status_code == 200
 
     data = (await client.get("/policy?thread=web:main")).json()

@@ -20,7 +20,8 @@ from .fakes import FakeProvider, text_turn, tool_turn
 from .test_dispatch import RecordingAdapter, _WebAdapter
 
 WAIT_SPEC = ToolSpec(
-    name="wait", description="Block until released.",
+    name="wait",
+    description="Block until released.",
     parameters={"type": "object", "properties": {}},
 )
 
@@ -63,8 +64,12 @@ def manager_for(
 ) -> SessionManager:
     tools = registry or ToolRegistry()
     return SessionManager(
-        provider=provider, tools_factory=lambda thread, channel: tools,
-        store=store, default_model="m", system_prompt="s", max_concurrent=4,
+        provider=provider,
+        tools_factory=lambda thread, channel: tools,
+        store=store,
+        default_model="m",
+        system_prompt="s",
+        max_concurrent=4,
         soul_reader=lambda: "",
     )
 
@@ -143,14 +148,23 @@ async def test_loop_appends_injected_text_before_the_next_model_call() -> None:
 
     messages: list[dict[str, Any]] = [{"role": "user", "content": "go"}]
     result = await run_turn(
-        provider=provider, model="m", messages=messages, tools=gate.registry(),
-        on_delta=noop_delta, on_commit=commit, injections=inbox,
+        provider=provider,
+        model="m",
+        messages=messages,
+        tools=gate.registry(),
+        on_delta=noop_delta,
+        on_commit=commit,
+        injections=inbox,
     )
     assert result.text == "saw it"
     injected = {"role": "user", "content": "stop, do X instead"}
     # After the tool result, before the second model call — and persisted.
     assert [m["role"] for m in messages] == [
-        "user", "assistant", "tool", "user", "assistant"
+        "user",
+        "assistant",
+        "tool",
+        "user",
+        "assistant",
     ]
     assert provider.calls[1][-1] == injected
     assert injected in committed
@@ -170,8 +184,13 @@ async def test_a_text_answer_overtaken_by_an_injection_goes_out_then_continues()
 
     messages: list[dict[str, Any]] = [{"role": "user", "content": "go"}]
     result = await run_turn(
-        provider=provider, model="m", messages=messages, tools=ToolRegistry(),
-        on_delta=noop_delta, injections=inbox, on_interim=on_interim,
+        provider=provider,
+        model="m",
+        messages=messages,
+        tools=ToolRegistry(),
+        on_delta=noop_delta,
+        injections=inbox,
+        on_interim=on_interim,
     )
     assert interim == ["first answer"]
     assert result.text == "second answer"
@@ -187,8 +206,12 @@ async def test_the_last_iteration_leaves_injections_for_requeue() -> None:
     provider = FakeProvider([tool_turn("wait", {})])
     inbox, log = open_inbox("too late")
     result = await run_turn(
-        provider=provider, model="m", messages=[{"role": "user", "content": "go"}],
-        tools=gate.registry(), on_delta=noop_delta, injections=inbox,
+        provider=provider,
+        model="m",
+        messages=[{"role": "user", "content": "go"}],
+        tools=gate.registry(),
+        on_delta=noop_delta,
+        injections=inbox,
         max_iterations=1,
     )
     assert "iteration limit" in result.text
@@ -247,6 +270,7 @@ async def test_on_begin_fires_once_the_turn_holds_the_lock(
     def begin(label: str) -> Any:
         async def on_begin() -> None:
             began.append(label)
+
         return on_begin
 
     await asyncio.gather(

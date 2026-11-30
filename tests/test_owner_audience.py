@@ -41,8 +41,12 @@ async def running(
     """A booted daemon with a captured iMessage device and a captured web
     surface (the primary target when iMessage isn't enabled)."""
     config = make_config(
-        tmp_path, sock_path, imessage_owner_handles=(OWNER_HANDLE,),
-        web_password="hunter2", web_port=_free_port(), **overrides,
+        tmp_path,
+        sock_path,
+        imessage_owner_handles=(OWNER_HANDLE,),
+        web_password="hunter2",
+        web_port=_free_port(),
+        **overrides,
     )
     app, streams = await boot(config, provider)
     device = CapturingAdapter("imessage")
@@ -69,7 +73,8 @@ def wake(thread: str, text: str = "wake up") -> Message:
 
 async def assistant_texts(app: App, thread: str) -> list[str]:
     return [
-        str(m["content"]) for m in await app.store.load(thread)
+        str(m["content"])
+        for m in await app.store.load(thread)
         if m["role"] == "assistant" and m.get("content")
     ]
 
@@ -79,10 +84,12 @@ async def test_system_wake_into_a_stranger_thread_sends_nothing(
 ) -> None:
     # A monitor/peer-shaped wake that runs an announced tool and replies: the
     # stranger's surface gets no announcement, no deltas, no final text.
-    provider = FakeProvider([
-        tool_turn("read_file", {"path": "packages/build-imessage/manifest.yaml"}),
-        text_turn("noted, nothing to do"),
-    ])
+    provider = FakeProvider(
+        [
+            tool_turn("read_file", {"path": "packages/build-imessage/manifest.yaml"}),
+            text_turn("noted, nothing to do"),
+        ]
+    )
     async with running(tmp_path, sock_path, provider) as (app, device, _web):
         ticks = app.hub.listen()
         await app.dispatcher.handle(wake(STRANGER))
@@ -107,16 +114,17 @@ async def test_failed_turn_in_a_stranger_thread_sends_no_error(
 async def test_cron_wake_into_a_stranger_thread_sends_nothing(
     tmp_path: Path, sock_path: Path
 ) -> None:
-    config = make_config(
-        tmp_path, sock_path, imessage_owner_handles=(OWNER_HANDLE,)
-    )
+    config = make_config(tmp_path, sock_path, imessage_owner_handles=(OWNER_HANDLE,))
     app = await build_app(config, provider=FakeProvider([text_turn("hi there")]))
     device = CapturingAdapter("imessage")
     app.dispatcher.register(device)
     await app.store.ensure_session(STRANGER, "imessage")
     schedule_id = await app.cron_service.create(
-        description="nudge", spec="@every 0.05",
-        wake_channel="imessage", wake_thread=STRANGER, prompt="say hi",
+        description="nudge",
+        spec="@every 0.05",
+        wake_channel="imessage",
+        wake_thread=STRANGER,
+        prompt="say hi",
     )
     ticks = app.hub.listen()
     await app.start()
@@ -156,8 +164,10 @@ async def test_stranger_thread_card_goes_to_the_cockpit_and_only_owner_answers(
     tmp_path: Path, sock_path: Path
 ) -> None:
     create = {
-        "action": "create", "description": "check in",
-        "spec": "0 9 * * *", "prompt": "say hi",
+        "action": "create",
+        "description": "check in",
+        "spec": "0 9 * * *",
+        "prompt": "say hi",
     }
     provider = FakeProvider([tool_turn("schedule", create), text_turn("scheduled")])
     async with running(tmp_path, sock_path, provider) as (app, device, web):
@@ -175,13 +185,18 @@ async def test_stranger_thread_card_goes_to_the_cockpit_and_only_owner_answers(
 
         # The stranger's "yes" never answers the card.
         await app.dispatcher.handle(
-            Message(channel="imessage", sender=STRANGER, thread_key=STRANGER,
-                    text="yes")
+            Message(
+                channel="imessage", sender=STRANGER, thread_key=STRANGER, text="yes"
+            )
         )
-        assert app.dispatcher.resolve_approval(
-            Message(channel="imessage", sender=STRANGER, thread_key=STRANGER,
-                    text="yes")
-        ) is False
+        assert (
+            app.dispatcher.resolve_approval(
+                Message(
+                    channel="imessage", sender=STRANGER, thread_key=STRANGER, text="yes"
+                )
+            )
+            is False
+        )
 
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app.web_server.app),
@@ -234,16 +249,17 @@ async def test_session_list_tags_owner_threads_and_the_primary_target(
     — the messaging skill's forward-to-owner rule sends to the row tagged
     primary, so that row must exist from boot (here iMessage is off, so it is
     ``web:main``, which otherwise gets a row only once someone chats there)."""
-    provider = FakeProvider(
-        [tool_turn("session", {"action": "list"}), text_turn("ok")]
-    )
-    async with running(
-        tmp_path, sock_path, provider, gate_approved=("session",)
-    ) as (app, _device, _web):
+    provider = FakeProvider([tool_turn("session", {"action": "list"}), text_turn("ok")])
+    async with running(tmp_path, sock_path, provider, gate_approved=("session",)) as (
+        app,
+        _device,
+        _web,
+    ):
         await app.store.ensure_session(OWNER_HANDLE, "imessage")
         await app.dispatcher.handle(wake(STRANGER))
         listing = next(
-            str(m["content"]) for m in await app.store.load(STRANGER)
+            str(m["content"])
+            for m in await app.store.load(STRANGER)
             if m["role"] == "tool"
         )
     rows = {line.split()[1]: line for line in listing.splitlines()}

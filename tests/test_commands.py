@@ -288,9 +288,7 @@ async def test_dispatcher_answers_commands_without_a_turn(
     engine: AsyncEngine, store: MessageStore
 ) -> None:
     provider = FakeProvider([])
-    commands, manager, *_ = make_commands(
-        provider, store, make_session_factory(engine)
-    )
+    commands, manager, *_ = make_commands(provider, store, make_session_factory(engine))
     dispatcher = Dispatcher(manager)
     dispatcher.set_commands(commands)
     adapter = RecordingAdapter()

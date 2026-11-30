@@ -61,8 +61,7 @@ class Posture:
         found = []
         if self.session == ABSENT:
             found.append(
-                f"no graphical session for {self.user} — "
-                "Messages will not deliver"
+                f"no graphical session for {self.user} — Messages will not deliver"
             )
         if self.encryption == OFF and self.auto_login != self.user:
             found.append(

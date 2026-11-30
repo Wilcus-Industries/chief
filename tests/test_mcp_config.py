@@ -20,13 +20,22 @@ def test_session_context_rides_along_with_the_oauth_and_header_keys() -> None:
     config = server_config_from_entry(
         "rh",
         {
-            "url": "https://x/mcp", "auth": "oauth", "scopes": ["internal"],
-            "headers": {"X-Api": "v"}, "timeout": 5, "session_context": True,
+            "url": "https://x/mcp",
+            "auth": "oauth",
+            "scopes": ["internal"],
+            "headers": {"X-Api": "v"},
+            "timeout": 5,
+            "session_context": True,
         },
     )
     assert config == ServerConfig(
-        name="rh", url="https://x/mcp", auth="oauth", scopes=("internal",),
-        headers={"X-Api": "v"}, timeout=5.0, session_context=True,
+        name="rh",
+        url="https://x/mcp",
+        auth="oauth",
+        scopes=("internal",),
+        headers={"X-Api": "v"},
+        timeout=5.0,
+        session_context=True,
     )
 
 

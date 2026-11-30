@@ -267,8 +267,10 @@ async def test_resume_repairs_a_parallel_call_crashed_mid_results(
     assert session._messages[-1] == repaired
     assert (await store.load("cli:t"))[-1] == repaired  # persisted, not just in memory
     # c1's real result must survive untouched.
-    assert any(m == {"role": "tool", "tool_call_id": "c1", "content": "done"}
-               for m in session._messages)
+    assert any(
+        m == {"role": "tool", "tool_call_id": "c1", "content": "done"}
+        for m in session._messages
+    )
 
 
 async def test_a_provider_crash_keeps_memory_in_sync_with_the_store(

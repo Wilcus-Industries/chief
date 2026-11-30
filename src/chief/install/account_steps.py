@@ -86,9 +86,7 @@ def create_steps(
     )
 
 
-def group_steps(
-    platform: str, user: str, group: str, owner: str
-) -> tuple[Step, ...]:
+def group_steps(platform: str, user: str, group: str, owner: str) -> tuple[Step, ...]:
     if platform == "darwin":
         add = (
             Step(

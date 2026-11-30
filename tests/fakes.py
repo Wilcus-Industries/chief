@@ -51,7 +51,9 @@ class FakeProvider:
         self._routes: list[_Route] = []
 
     def route(
-        self, marker: str, script: list[list[ProviderEvent]],
+        self,
+        marker: str,
+        script: list[list[ProviderEvent]],
         hold: asyncio.Event | None = None,
     ) -> None:
         """Play calls whose messages contain ``marker`` from ``script`` instead
@@ -147,8 +149,13 @@ def typesafe_stub(
         answers = reply(body["state"], body["questions"])
         if isinstance(answers, int):
             return httpx.Response(answers, text="stub failure")
-        return httpx.Response(200, json={
-            "answers": answers, "usage": {"input_tokens": 10, "output_tokens": 1}})
+        return httpx.Response(
+            200,
+            json={
+                "answers": answers,
+                "usage": {"input_tokens": 10, "output_tokens": 1},
+            },
+        )
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     return TypeSafeClient("ts-test", client=client), bodies

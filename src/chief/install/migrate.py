@@ -26,9 +26,7 @@ logger = logging.getLogger(__name__)
 CORE_SKILLS_DIR = "core-skills"
 SKILLS_DIR = "skills"
 IGNORE_ENTRY = "/skills/"
-_IGNORE_COMMENT = (
-    "# Installed skill copies — instance data chief edits about itself.\n"
-)
+_IGNORE_COMMENT = "# Installed skill copies — instance data chief edits about itself.\n"
 
 
 def migrate_instance(repo_dir: Path) -> list[str]:

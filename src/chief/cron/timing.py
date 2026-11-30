@@ -54,9 +54,7 @@ def defer_quiet(fire: datetime, quiet: QuietHours | None) -> datetime:
         end_day = fire + timedelta(days=1) if moment >= start else fire
     if not inside:
         return fire
-    return end_day.replace(
-        hour=end.hour, minute=end.minute, second=0, microsecond=0
-    )
+    return end_day.replace(hour=end.hour, minute=end.minute, second=0, microsecond=0)
 
 
 def utcnow() -> datetime:

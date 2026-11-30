@@ -40,7 +40,9 @@ def subagent_label(run_id: str, agent_name: str) -> str:
 
 
 def render(
-    message: PeerMessage, label: str, warning: str | None = None,
+    message: PeerMessage,
+    label: str,
+    warning: str | None = None,
     untrusted: bool = False,
 ) -> str:
     """The text the receiver gets as its turn input or injected message:

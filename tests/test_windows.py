@@ -71,9 +71,7 @@ async def test_entry_without_context_length_is_skipped() -> None:
 @pytest.mark.asyncio
 async def test_alias_uses_default_without_fetch() -> None:
     calls: list[int] = []
-    resolver = _resolver(
-        _ok_transport(calls), aliases=("opus",), default_window=55_000
-    )
+    resolver = _resolver(_ok_transport(calls), aliases=("opus",), default_window=55_000)
     assert await resolver.resolve("opus") == 55_000
     assert calls == []  # a named-backend alias never triggers the OR fetch
 

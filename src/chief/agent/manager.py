@@ -120,8 +120,7 @@ class SessionManager:
         repairs = [
             tool_message(
                 call.get("id"),
-                "error: interrupted before this tool call finished "
-                "(process restarted)",
+                "error: interrupted before this tool call finished (process restarted)",
             )
             for call in missing
         ]

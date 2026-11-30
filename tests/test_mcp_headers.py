@@ -207,9 +207,7 @@ async def test_configured_headers_reach_the_server(fake: FakeOAuth) -> None:
     manager = McpManager(registry)
     try:
         count = await manager.connect(
-            ServerConfig(
-                name="svc", url=fake.mcp_url, headers={"X-Api-Key": "s3cret"}
-            )
+            ServerConfig(name="svc", url=fake.mcp_url, headers={"X-Api-Key": "s3cret"})
         )
         assert count == 1
         result = await registry.dispatch(

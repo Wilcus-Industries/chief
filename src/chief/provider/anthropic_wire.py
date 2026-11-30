@@ -41,8 +41,11 @@ def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
         price = max(PRICES.values())
         if model not in _warned:
             _warned.add(model)
-            logger.warning("anthropic: no price for %s; budgeting at the top "
-                           "rate %s/%s per MTok", model, *price)
+            logger.warning(
+                "anthropic: no price for %s; budgeting at the top rate %s/%s per MTok",
+                model,
+                *price,
+            )
     price_in, price_out = price
     return (input_tokens * price_in + output_tokens * price_out) / 1_000_000
 
@@ -110,8 +113,12 @@ def _blocks(content: Any) -> Any:
         if part.get("type") == "image_url":
             header, _, data = str(part["image_url"]["url"]).partition(",")
             media = header.removeprefix("data:").split(";", 1)[0]
-            blocks.append({"type": "image", "source": {
-                "type": "base64", "media_type": media, "data": data}})
+            blocks.append(
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": media, "data": data},
+                }
+            )
         else:
             blocks.append({"type": "text", "text": str(part.get("text", ""))})
     return blocks

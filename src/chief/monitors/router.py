@@ -38,7 +38,10 @@ class MonitorRouter:
     """Turns inbound events into wakes for the monitors they fire."""
 
     def __init__(
-        self, list_monitors: ListMonitors, gate: MonitorGate, log: WakeLog,
+        self,
+        list_monitors: ListMonitors,
+        gate: MonitorGate,
+        log: WakeLog,
         wake: WakeAgent,
     ) -> None:
         self._list = list_monitors
@@ -58,7 +61,8 @@ class MonitorRouter:
             return
         # Scope before the gate: an out-of-scope event never reaches a model.
         monitors = [
-            m for m in await self._list()
+            m
+            for m in await self._list()
             if m.watch_channel == event.channel and in_scope(m.predicate, event.payload)
         ]
         # Nothing can fire (no regex hit, no judge in scope): read nothing.
@@ -83,7 +87,9 @@ class MonitorRouter:
         judged = self._log.judged(log, monitors[0])
         try:
             fired, verdict = await self._gate.evaluate(
-                monitors, event.payload, self._log.judge_text(judged),
+                monitors,
+                event.payload,
+                self._log.judge_text(judged),
                 untrusted=self._untrusted(judged),
             )
         except Exception:
@@ -97,8 +103,12 @@ class MonitorRouter:
                 logger.exception("monitor %s errored", monitor.id)
 
     async def _fire(
-        self, channel: str, monitor: MonitorRow, log: ThreadLog,
-        verdict: Verdict | None, screened: set[int],
+        self,
+        channel: str,
+        monitor: MonitorRow,
+        log: ThreadLog,
+        verdict: Verdict | None,
+        screened: set[int],
     ) -> None:
         """Wake with the thread since this monitor's last wake. Any untrusted
         line the judge's screen did not cover is screened here first, so no
@@ -132,7 +142,12 @@ class MonitorRouter:
         )
         # sender="system": runs a turn but is never re-published to the bus,
         # so a monitor can't trigger itself.
-        await self._wake(Message(
-            channel=monitor.wake_channel, sender="system",
-            thread_key=monitor.wake_thread, text=text, attachments=images,
-        ))
+        await self._wake(
+            Message(
+                channel=monitor.wake_channel,
+                sender="system",
+                thread_key=monitor.wake_thread,
+                text=text,
+                attachments=images,
+            )
+        )

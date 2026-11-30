@@ -60,14 +60,21 @@ class SubagentPool:
         self._tasks: dict[str, asyncio.Task[None]] = {}
 
     async def spawn(
-        self, parent_key: str, parent_channel: str, agent: AgentDef, task: str,
+        self,
+        parent_key: str,
+        parent_channel: str,
+        agent: AgentDef,
+        task: str,
         wait: bool = False,
     ) -> str:
         """Start a run. Returns at once, unless ``wait`` — then with the result,
         or early with the run's first question (after which it carries on async)."""
         run = SubagentRun(
-            id=new_run_id(parent_key), parent_key=parent_key,
-            parent_channel=parent_channel, agent=agent, task=task,
+            id=new_run_id(parent_key),
+            parent_key=parent_key,
+            parent_channel=parent_channel,
+            agent=agent,
+            task=task,
             messages=[
                 {"role": "system", "content": f"{PREAMBLE}\n\n{agent.system_prompt}"},
                 user_message(task),
@@ -87,8 +94,7 @@ class SubagentPool:
         job.add_done_callback(lambda _t: self._forget(run.id))
         if waiter is None:
             return (
-                f"spawned {run.id} ({agent.name}) — its result will arrive "
-                "as a message"
+                f"spawned {run.id} ({agent.name}) — its result will arrive as a message"
             )
         return await waiter
 
@@ -139,8 +145,12 @@ class SubagentPool:
     def cancel_children(self, parent_key: str) -> None:
         """Silently cancel a wiped parent's runs (orphans have no one to tell)."""
         for run in self.live(parent_key):
-            self._audit.record("subagent_cancelled", id=run.id, parent=parent_key,
-                               reason="parent wiped")
+            self._audit.record(
+                "subagent_cancelled",
+                id=run.id,
+                parent=parent_key,
+                reason="parent wiped",
+            )
             self._tasks[run.id].cancel()
 
     def snapshot_for_restart(self) -> list[dict[str, Any]]:
@@ -150,8 +160,9 @@ class SubagentPool:
                 "parent_key": run.parent_key,
                 "parent_channel": run.parent_channel,
                 "text": render(
-                    PeerMessage(new_id(), run.id, run.parent_key,
-                                run.ended("killed by restart")),
+                    PeerMessage(
+                        new_id(), run.id, run.parent_key, run.ended("killed by restart")
+                    ),
                     subagent_label(run.id, run.agent.name),
                 ),
             }

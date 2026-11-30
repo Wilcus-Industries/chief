@@ -40,18 +40,28 @@ def build_hooks(
     screen_budget = config.hooks_timeout_seconds * SCREEN_TIMEOUT_SHARE
     # A stalled TypeSafe must fail inside the tool screen's budget, leaving
     # the fallback time to run, rather than eat the whole budget itself.
-    typesafe = TypeSafeClient(
-        config.typesafe_api_key, budget=budget, base_url=config.typesafe_base_url,
-        model=config.typesafe_model, usd_per_mtok=config.typesafe_usd_per_mtok,
-        timeout_s=min(config.typesafe_timeout_s, screen_budget / 2),
-    ) if config.typesafe_api_key else None
+    typesafe = (
+        TypeSafeClient(
+            config.typesafe_api_key,
+            budget=budget,
+            base_url=config.typesafe_base_url,
+            model=config.typesafe_model,
+            usd_per_mtok=config.typesafe_usd_per_mtok,
+            timeout_s=min(config.typesafe_timeout_s, screen_budget / 2),
+        )
+        if config.typesafe_api_key
+        else None
+    )
     classifier_model = config.models.get("default_classifier", config.default_model)
     classifier = Classifier(
-        provider, ClassifierRegistry(config.classifiers_dir), classifier_model,
+        provider,
+        ClassifierRegistry(config.classifiers_dir),
+        classifier_model,
         typesafe=typesafe,
     )
     screen = Screen(
-        classifier, threshold=config.typesafe_screen_threshold,
+        classifier,
+        threshold=config.typesafe_screen_threshold,
         fallback_model=config.models.get("screen_fallback", classifier_model),
         audit=audit,
     )
@@ -69,6 +79,7 @@ def build_hooks(
     )
     # Core registers under a package name like anyone else; accessors sort by it.
     hooks.register_session_start("core", session_start_notice(Path.cwd()))
-    hooks.register_post_tool("core", tool_screen_hook(
-        screen, screen_budget, config.typesafe_screen_tools))
+    hooks.register_post_tool(
+        "core", tool_screen_hook(screen, screen_budget, config.typesafe_screen_tools)
+    )
     return hooks, classifier, screen

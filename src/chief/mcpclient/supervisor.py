@@ -93,7 +93,9 @@ class Supervisor:
                 return await self._await_login(ready, broker), False
         logger.error(
             "mcp server %s connection failed; retrying in %ss",
-            name, RECONNECT_DELAY_SECONDS, exc_info=exc,
+            name,
+            RECONNECT_DELAY_SECONDS,
+            exc_info=exc,
         )
         self._drop()
         if not ready.done():

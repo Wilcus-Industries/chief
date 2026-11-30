@@ -157,7 +157,11 @@ class PeerRouter:
         return channel is not None and self._audience(channel, thread)
 
     def _envelope(
-        self, sender: str, to: str, text: str, reply_to: str | None,
+        self,
+        sender: str,
+        to: str,
+        text: str,
+        reply_to: str | None,
         untrusted: bool = False,
     ) -> tuple[PeerMessage, str | None, str]:
         message = PeerMessage(new_id(), sender, to, text, reply_to)
@@ -169,8 +173,11 @@ class PeerRouter:
         warn = self._counter.note(message.sender, message.to)
         # Who talked to whom, never what: transcripts hold the content.
         self._audit.record(
-            "peer_message", id=message.id, sender=message.sender,
-            to=message.to, reply_to=message.reply_to,
+            "peer_message",
+            id=message.id,
+            sender=message.sender,
+            to=message.to,
+            reply_to=message.reply_to,
         )
         return LOOP_WARNING if warn else None
 

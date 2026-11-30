@@ -3,7 +3,8 @@ Transcript rules live in styles_chat.py (concatenated)."""
 
 from chief.web.styles_chat import CHAT_STYLES
 
-STYLES = """
+STYLES = (
+    """
 :root{
   --bg0:#1d2021; --bg1:#282828; --bg2:#3c3836; --bg3:#504945;
   --fg:#ebdbb2; --dim:#a89984; --faint:#7c6f64;
@@ -147,4 +148,6 @@ body{
   body.drawer #buffers{transform:none;}
   #log, #f, #policy{padding-left:.9rem; padding-right:.9rem;}
 }
-""" + CHAT_STYLES
+"""
+    + CHAT_STYLES
+)

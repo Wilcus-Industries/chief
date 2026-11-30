@@ -118,8 +118,9 @@ def _for_model(message: dict[str, Any], images: int) -> dict[str, Any]:
     if STAMP_KEY in message:
         shaped["content"] = f"{message[STAMP_KEY]} {message['content']}"
     if paths := message.get(IMAGES_KEY):
-        shaped["content"] = with_images(str(shaped.get("content") or ""),
-                                        list(paths), images)
+        shaped["content"] = with_images(
+            str(shaped.get("content") or ""), list(paths), images
+        )
     return shaped
 
 

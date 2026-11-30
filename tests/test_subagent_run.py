@@ -16,22 +16,29 @@ from chief.tools import Tool, ToolRegistry
 
 from .fakes import FakeProvider, text_turn
 
-AGENT = AgentDef(name="researcher", description=".", system_prompt="Go.",
-                 tools=None, model=None)
+AGENT = AgentDef(
+    name="researcher", description=".", system_prompt="Go.", tools=None, model=None
+)
 
 
 def make_run(messages: list[dict[str, Any]] | None = None) -> SubagentRun:
     return SubagentRun(
-        id="sub:cli:a:abc123", parent_key="cli:a", parent_channel="cli",
-        agent=AGENT, task="dig",
+        id="sub:cli:a:abc123",
+        parent_key="cli:a",
+        parent_channel="cli",
+        agent=AGENT,
+        task="dig",
         messages=messages or [{"role": "user", "content": "dig"}],
     )
 
 
 def costed_call(cost: float) -> list[Any]:
     call = ToolCall(id="c1", name="slow", arguments={})
-    return [Completion(text="looked at 3 of 5 files", tool_calls=(call,),
-                       usage=Usage(cost=cost))]
+    return [
+        Completion(
+            text="looked at 3 of 5 files", tool_calls=(call,), usage=Usage(cost=cost)
+        )
+    ]
 
 
 def blocking_tools(release: asyncio.Event) -> ToolRegistry:
@@ -40,8 +47,7 @@ def blocking_tools(release: asyncio.Event) -> ToolRegistry:
         return "done"
 
     registry = ToolRegistry()
-    registry.register(Tool(ToolSpec(name="slow", description=".", parameters={}),
-                           slow))
+    registry.register(Tool(ToolSpec(name="slow", description=".", parameters={}), slow))
     return registry
 
 
@@ -86,16 +92,27 @@ async def test_an_exhausted_budget_stops_a_run_or_downgrades_it(
     provider = FakeProvider([])
     run = make_run()
     deps = RunDeps(provider, "m", asyncio.Semaphore(1), budget=budget)
-    await drive(run, RunTools(ToolRegistry(), run), deps,
-                lambda _r, text: reports.append(text), lambda: 60)
+    await drive(
+        run,
+        RunTools(ToolRegistry(), run),
+        deps,
+        lambda _r, text: reports.append(text),
+        lambda: 60,
+    )
     assert provider.calls == []
     assert reports[0].startswith("stopped: budget exhausted")
 
     provider = FakeProvider([text_turn("cheap answer")])
     run = make_run()
-    deps = RunDeps(provider, "m", asyncio.Semaphore(1), budget=budget,
-                   downgrade_model="cheap")
-    await drive(run, RunTools(ToolRegistry(), run), deps,
-                lambda _r, text: reports.append(text), lambda: 60)
+    deps = RunDeps(
+        provider, "m", asyncio.Semaphore(1), budget=budget, downgrade_model="cheap"
+    )
+    await drive(
+        run,
+        RunTools(ToolRegistry(), run),
+        deps,
+        lambda _r, text: reports.append(text),
+        lambda: 60,
+    )
     assert provider.models == ["cheap"]
     assert reports[1] == "cheap answer"

@@ -50,8 +50,11 @@ async def test_wake_carries_sender_name(engine: AsyncEngine, tmp_path: Path) -> 
         make_session_factory(engine), bus, wake, classifier, roster=Roster(path)
     )
     await service.create(
-        description="urgent watcher", watch_channel="cli", wake_channel="cli",
-        wake_thread="cli:home", predicate=CODE_PREDICATE,
+        description="urgent watcher",
+        watch_channel="cli",
+        wake_channel="cli",
+        wake_thread="cli:home",
+        predicate=CODE_PREDICATE,
     )
     await bus.publish(inbound("urgent hi"))
     text = wake.messages[0].text

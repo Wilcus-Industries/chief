@@ -71,16 +71,21 @@ async def cockpit(
     provider = FakeProvider(
         [
             # cli:home wake — a read_file tool call, then the summary text.
-            [Completion(
-                text="",
-                tool_calls=(ToolCall(
-                    id="c1", name="read_file",
-                    arguments={"path": "packages/build-imessage/manifest.yaml"},
-                ),),
-            )],
+            [
+                Completion(
+                    text="",
+                    tool_calls=(
+                        ToolCall(
+                            id="c1",
+                            name="read_file",
+                            arguments={"path": "packages/build-imessage/manifest.yaml"},
+                        ),
+                    ),
+                )
+            ],
             text_turn("read the manifest"),
-            text_turn("on my way"),   # the guarded reply-from-web send
-            text_turn("will do"),     # the send after the guard is toggled off
+            text_turn("on my way"),  # the guarded reply-from-web send
+            text_turn("will do"),  # the send after the guard is toggled off
         ]
     )
     app = await build_app(config, provider=provider)
@@ -141,8 +146,7 @@ async def test_cockpit_live_mirror_tools_and_controls(
         # renders, and load-result shows the args + output.
         await _focus(page, app, "cli:home")
         await app.dispatcher.handle(
-            Message(channel="cli", sender="system",
-                    thread_key="cli:home", text="ping")
+            Message(channel="cli", sender="system", thread_key="cli:home", text="ping")
         )
         log = page.locator("#log")
         await expect(log.locator(".msg.owner", has_text="ping")).to_be_visible()

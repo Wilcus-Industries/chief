@@ -20,8 +20,15 @@ def shared(thread: str, channel: str) -> bool:
 
 
 def budgeted(provider: FakeProvider, budget: int) -> Compactor:
-    return Compactor(provider, "m", HUGE, ratio=0.95, keep_recent=4,
-                     message_budget=budget, budgeted=shared)
+    return Compactor(
+        provider,
+        "m",
+        HUGE,
+        ratio=0.95,
+        keep_recent=4,
+        message_budget=budget,
+        budgeted=shared,
+    )
 
 
 async def test_a_shared_thread_compacts_at_its_message_budget() -> None:
@@ -66,9 +73,15 @@ async def test_session_applies_the_budget_to_its_own_thread(
     await store.append("chat123", history)
     provider = FakeProvider([text_turn("note"), text_turn("reply")])
     session = Session(
-        thread_key="chat123", provider=provider, tools=ToolRegistry(),
-        store=store, model="m", system_prompt="s", history=list(history),
-        turn_semaphore=asyncio.Semaphore(1), origin_channel="imessage",
+        thread_key="chat123",
+        provider=provider,
+        tools=ToolRegistry(),
+        store=store,
+        model="m",
+        system_prompt="s",
+        history=list(history),
+        turn_semaphore=asyncio.Semaphore(1),
+        origin_channel="imessage",
         compactor=budgeted(provider, message_tokens(history) - 1),
     )
     await session.run_turn("new", lambda _: asyncio.sleep(0))

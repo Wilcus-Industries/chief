@@ -72,7 +72,10 @@ class SeenCursors:
 
     def set(self, monitor_id: int, key: str, line_id: int, wake_thread: str) -> None:
         self._seen[f"{monitor_id}\x00{key}"] = {
-            "monitor": monitor_id, "line": line_id, "wake": wake_thread}
+            "monitor": monitor_id,
+            "line": line_id,
+            "wake": wake_thread,
+        }
         self._save()
 
     def forget_wake(self, wake_thread: str) -> None:
@@ -118,6 +121,8 @@ class SeenCursors:
 def payload_line(payload: dict[str, object], clock: Callable[[], float]) -> Line:
     """The event itself as a line, for a channel with no record of its own."""
     return Line(
-        id=0, at=clock(), sender=str(payload.get("sender", "")),
+        id=0,
+        at=clock(),
+        sender=str(payload.get("sender", "")),
         text=str(payload.get("text", "")),
     )

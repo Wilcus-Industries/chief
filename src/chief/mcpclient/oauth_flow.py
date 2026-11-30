@@ -121,8 +121,11 @@ class _TransientAwareProvider(OAuthClientProvider):
 
 
 def new_provider(
-    config: ServerConfig, storage: FileTokenStorage, flow: LoginFlow,
-    redirect_uri: str, ttl: float,
+    config: ServerConfig,
+    storage: FileTokenStorage,
+    flow: LoginFlow,
+    redirect_uri: str,
+    ttl: float,
 ) -> OAuthClientProvider:
     """The SDK's OAuth provider for ``config``: a public client (PKCE, no
     secret) that registers itself, with ``flow`` as its redirect/callback."""

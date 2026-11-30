@@ -66,10 +66,7 @@ def _reconcile_columns(conn: Connection) -> None:
                 continue
             coltype = column.type.compile(dialect=conn.dialect)
             conn.execute(
-                text(
-                    f'ALTER TABLE "{table.name}" '
-                    f'ADD COLUMN "{column.name}" {coltype}'
-                )
+                text(f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {coltype}')
             )
             log.info("schema: added %s.%s (%s)", table.name, column.name, coltype)
 

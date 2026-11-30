@@ -180,4 +180,3 @@ class _StreamAccumulator:
             usage=self._usage,
             reasoning="".join(self._reasoning),
         )
-

@@ -88,9 +88,7 @@ def is_safe_package_name(name: str) -> bool:
     """True only if ``name`` is already a clean slug and not a traversal
     component — the loader skips packages that fail this before any mkdir."""
     return (
-        bool(name)
-        and name == sanitize_package_name(name)
-        and name not in (".", "..")
+        bool(name) and name == sanitize_package_name(name) and name not in (".", "..")
     )
 
 
@@ -130,9 +128,7 @@ async def assemble_system(
         return system
     blocks = await run_context_hooks(hooks.pre_turn(), turn, timeout, logger)
     if first_turn:
-        blocks += await run_context_hooks(
-            hooks.session_start(), turn, timeout, logger
-        )
+        blocks += await run_context_hooks(hooks.session_start(), turn, timeout, logger)
     for package, text in sorted(blocks, key=lambda block: block[0]):
         system += render_block(package, text)
     return system

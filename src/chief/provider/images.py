@@ -25,8 +25,11 @@ MAX_IMAGE_BYTES = 5 * 1024 * 1024  # the provider-side cap for one image
 # photo-heavy thread under request-size and per-request image caps.
 MAX_LOADED = 8
 MEDIA_TYPES = {
-    ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
-    ".gif": "image/gif", ".webp": "image/webp",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
 }
 STUB = "[photo]"
 MISSING = "[photo no longer available]"
@@ -40,8 +43,14 @@ def with_images(
     if load <= 0:
         return " ".join([content, *(STUB for _ in paths)]).strip()
     stubbed = len(paths) - min(load, len(paths))
-    parts: list[dict[str, Any]] = [{"type": "text", "text": " ".join(
-        [content or STUB, *(STUB for _ in range(stubbed))]).strip()}]
+    parts: list[dict[str, Any]] = [
+        {
+            "type": "text",
+            "text": " ".join(
+                [content or STUB, *(STUB for _ in range(stubbed))]
+            ).strip(),
+        }
+    ]
     for path in paths[stubbed:]:
         url = data_url(Path(path))
         if url is None:

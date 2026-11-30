@@ -41,12 +41,16 @@ def clone_if_missing(repo_url: str, dest: Path) -> None:
             timeout=CLONE_TIMEOUT_SECONDS,
         )
     except subprocess.TimeoutExpired:
-        print(f"warning: clone of {repo_url} timed out after "
-              f"{CLONE_TIMEOUT_SECONDS:g}s", file=sys.stderr)
+        print(
+            f"warning: clone of {repo_url} timed out after {CLONE_TIMEOUT_SECONDS:g}s",
+            file=sys.stderr,
+        )
         return
     if result.returncode != 0:
-        print(f"warning: could not clone {repo_url}: {result.stderr.strip()}",
-              file=sys.stderr)
+        print(
+            f"warning: could not clone {repo_url}: {result.stderr.strip()}",
+            file=sys.stderr,
+        )
 
 
 def pull_clone(dest: Path) -> str:

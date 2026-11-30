@@ -45,7 +45,7 @@ class Notices:
     async def send(self, server: str) -> None:
         """Best effort: a dead or hung channel is logged, and the notice stays due."""
         text = (
-            f'{server.capitalize()} needs login. '
+            f"{server.capitalize()} needs login. "
             f'Say "connect {server}" or /login {server}.'
         )
         try:

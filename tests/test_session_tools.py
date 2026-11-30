@@ -123,7 +123,10 @@ async def test_create_with_policy_persists_a_normalized_override(
         context=CTX,
     )
     assert await store.stream_policy("cli:new") == {
-        "deltas": True, "tools": True, "results": "inline", "send_guard": False
+        "deltas": True,
+        "tools": True,
+        "results": "inline",
+        "send_guard": False,
     }
 
 
@@ -133,9 +136,7 @@ async def test_create_on_existing_thread_reports_unchanged(
     """Re-creating a known thread without a policy is honest about the no-op."""
     await store.ensure_session("cli:new", "cli")
     registry, _ = make_registry(store)
-    result = await registry.dispatch(
-        call("create", thread_key="cli:new"), context=CTX
-    )
+    result = await registry.dispatch(call("create", thread_key="cli:new"), context=CTX)
     assert "already exists" in result
     assert "registered" not in result
 
@@ -156,7 +157,10 @@ async def test_create_with_policy_on_existing_thread_updates_override(
     )
     assert "already exists" in result
     assert await store.stream_policy("cli:new") == {
-        "deltas": True, "tools": True, "results": "inline", "send_guard": False
+        "deltas": True,
+        "tools": True,
+        "results": "inline",
+        "send_guard": False,
     }
 
 
@@ -200,9 +204,7 @@ async def test_delete_own_thread_refused(
 ) -> None:
     await store.ensure_session("cli:self", "cli")
     registry, _ = make_registry(store)
-    result = await registry.dispatch(
-        call("delete", thread_key="cli:self"), context=CTX
-    )
+    result = await registry.dispatch(call("delete", thread_key="cli:self"), context=CTX)
     assert result.startswith("error")
     assert await store.channel("cli:self") == "cli"
 
@@ -213,9 +215,7 @@ async def test_clear_own_thread_refused(
     await store.ensure_session("cli:self", "cli")
     await store.append("cli:self", [{"role": "user", "content": "hi"}])
     registry, _ = make_registry(store)
-    result = await registry.dispatch(
-        call("clear", thread_key="cli:self"), context=CTX
-    )
+    result = await registry.dispatch(call("clear", thread_key="cli:self"), context=CTX)
     assert result.startswith("error")
     assert await store.load("cli:self") == [{"role": "user", "content": "hi"}]
 
@@ -259,9 +259,7 @@ async def test_delete_requires_thread_key(
     assert result.startswith("error")
 
 
-async def test_unknown_action_errors(
-    engine: AsyncEngine, store: MessageStore
-) -> None:
+async def test_unknown_action_errors(engine: AsyncEngine, store: MessageStore) -> None:
     registry, _ = make_registry(store)
     result = await registry.dispatch(call("frobnicate"), context=CTX)
     assert result.startswith("error")

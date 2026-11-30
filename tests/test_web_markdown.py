@@ -72,7 +72,7 @@ def test_snake_case_is_not_italicised() -> None:
 
 
 def test_html_stays_text_and_unsafe_links_are_not_linked() -> None:
-    (para,) = parse('<img src=x onerror=alert(1)> [x](javascript:alert(1))')
+    (para,) = parse("<img src=x onerror=alert(1)> [x](javascript:alert(1))")
     assert all(isinstance(c, str) for c in para["children"])
     assert "".join(para["children"]).startswith("<img src=x")
 

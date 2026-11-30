@@ -6,9 +6,7 @@ from typing import Any
 from chief.web.view import find_tool_call, render_transcript
 
 
-def _assistant_call(
-    call_id: str, name: str, args: dict[str, object]
-) -> dict[str, Any]:
+def _assistant_call(call_id: str, name: str, args: dict[str, object]) -> dict[str, Any]:
     return {
         "role": "assistant",
         "content": None,
@@ -56,7 +54,9 @@ def test_find_tool_call_returns_name_args_and_result() -> None:
         {"role": "tool", "tool_call_id": "c1", "content": "file contents"},
     ]
     assert find_tool_call(messages, "c1") == (
-        "read_file", {"path": "/tmp/x"}, "file contents"
+        "read_file",
+        {"path": "/tmp/x"},
+        "file contents",
     )
 
 

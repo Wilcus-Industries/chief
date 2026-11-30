@@ -192,9 +192,7 @@ async def test_transient_drop_before_output_is_retried_then_succeeds() -> None:
 async def test_retry_exhausted_names_the_underlying_exception_type() -> None:
     # When retries run out the loud error must name the real cause (a dropped
     # stream is a ReadError, NOT literally "unreachable") so it is diagnosable.
-    provider = _flaky_provider(
-        fail_times=99, exc=httpx.ReadError("reset"), chunks=[]
-    )
+    provider = _flaky_provider(fail_times=99, exc=httpx.ReadError("reset"), chunks=[])
     with pytest.raises(ProviderError, match="ReadError"):
         await collect(provider)
 
@@ -304,7 +302,9 @@ async def test_streams_reasoning_deltas_apart_from_the_reply_text() -> None:
     )
     events = await collect(provider)
     assert events[:3] == [
-        ReasoningDelta("hmm, "), ReasoningDelta("disk first"), TextDelta("Hi")
+        ReasoningDelta("hmm, "),
+        ReasoningDelta("disk first"),
+        TextDelta("Hi"),
     ]
     final = events[-1]
     assert isinstance(final, Completion)

@@ -118,18 +118,14 @@ class TypeSafeClient:
             )
         try:
             payload = response.json()
-            answers = {
-                name: _answer(payload["answers"][name]) for name in questions
-            }
+            answers = {name: _answer(payload["answers"][name]) for name in questions}
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             raise TypeSafeError(f"TypeSafe malformed reply: {exc!r}") from exc
         # Bookkeeping must never discard a valid verdict.
         try:
             tokens = int((payload.get("usage") or {}).get("input_tokens") or 0)
             if self._budget is not None:
-                await self._budget.record(
-                    spend_key, tokens * self._usd_per_mtok / 1e6
-                )
+                await self._budget.record(spend_key, tokens * self._usd_per_mtok / 1e6)
         except Exception:
             logger.warning("TypeSafe: could not record spend", exc_info=True)
         return answers

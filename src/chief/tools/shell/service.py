@@ -73,9 +73,7 @@ class ShellService:
         ``timeout`` overrides :attr:`timeout_seconds` for this one call (the agent
         passes it for genuinely slow work); ``None`` uses the configured default.
         """
-        result = await self._ensure_host().execute(
-            thread_key, command, timeout=timeout
-        )
+        result = await self._ensure_host().execute(thread_key, command, timeout=timeout)
         return result.as_dict()
 
     async def aclose(self) -> None:

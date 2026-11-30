@@ -71,9 +71,7 @@ async def run_judge(
     return _truncate(_format(kept, vault), cap_tokens)
 
 
-async def _relevant(
-    classifier: Classifier, transcript: str, hit: "SearchHit"
-) -> bool:
+async def _relevant(classifier: Classifier, transcript: str, hit: "SearchHit") -> bool:
     """One candidate's verdict. A classifier that never resolves a label drops
     the candidate rather than failing the turn — a missed nudge is recoverable
     (the agent can still search), a raised recall hook is not."""
@@ -89,8 +87,7 @@ def _payload(transcript: str, hit: "SearchHit") -> str:
     transcript prefix, so the provider can cache it across the concurrent calls.
     """
     return (
-        f"{transcript}\n\nCandidate note:\n"
-        f"{hit.note_path} :: {hit.heading}\n{hit.text}"
+        f"{transcript}\n\nCandidate note:\n{hit.note_path} :: {hit.heading}\n{hit.text}"
     )
 
 
@@ -98,9 +95,7 @@ def _format(candidates: "list[SearchHit]", vault: Path) -> str:
     # Absolute path, not the vault-relative one: the agent opens a nudge with its
     # file tools, and a bare `contacts/family.md` does not resolve from the repo
     # root it runs in — it would (and did) flail finding the note.
-    body = "\n".join(
-        f"- {vault / c.note_path} :: {c.heading}" for c in candidates
-    )
+    body = "\n".join(f"- {vault / c.note_path} :: {c.heading}" for c in candidates)
     return f"{_NUDGE_HEADER}\n{body}"
 
 

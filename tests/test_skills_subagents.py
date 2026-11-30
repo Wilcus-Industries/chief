@@ -159,11 +159,13 @@ def spawn_registry(
     """A registry with spawn_agent over a real pool whose runs get the echo
     tools (ungated here; the gated path is covered in test_subagents_async)."""
     registry = echo_registry()
-    deps = RunDeps(provider, "default-model", asyncio.Semaphore(2),
-                   post_tool=post_tool)
+    deps = RunDeps(provider, "default-model", asyncio.Semaphore(2), post_tool=post_tool)
     pool = SubagentPool(
-        deps, lambda parent, channel, run: registry,
-        lambda to, channel, text: None, AuditLog(tmp_path / "audit.jsonl"), 60.0,
+        deps,
+        lambda parent, channel, run: registry,
+        lambda to, channel, text: None,
+        AuditLog(tmp_path / "audit.jsonl"),
+        60.0,
     )
     register_spawn_tool(registry, make_agents(tmp_path), pool)
     return registry
@@ -191,8 +193,9 @@ async def test_a_subagent_can_never_restart_or_revert_the_daemon() -> None:
     # would close turn admission and nothing would ever exec — a wedge.
     registry = echo_registry()
     for name in ("restart", "revert_edits"):
-        registry.register(Tool(ToolSpec(name=name, description=".", parameters={}),
-                               _ok))
+        registry.register(
+            Tool(ToolSpec(name=name, description=".", parameters={}), _ok)
+        )
     filtered = FilteredTools(registry, None, subagent=True)
     assert [s.name for s in filtered.specs()] == ["echo", "hidden"]
     refused = await filtered.dispatch(ToolCall(id="1", name="restart", arguments={}))
@@ -207,12 +210,19 @@ async def test_subagent_scope_hands_the_run_context_to_mcp_and_send_msg_only() -
 
     registry = ToolRegistry()
     for name in ("mcp_srv_whoami", "send_msg", "native_whoami"):
-        registry.register(Tool(ToolSpec(name=name, description=".", parameters={}),
-                               whoami, wants_context=True))
+        registry.register(
+            Tool(
+                ToolSpec(name=name, description=".", parameters={}),
+                whoami,
+                wants_context=True,
+            )
+        )
     scope = SubagentScope(registry)
     run = ToolContext("+15551234567", "imessage", subagent="sub:+15551234567:abc")
-    seen = [await scope.dispatch(ToolCall(id="1", name=n, arguments={}), run)
-            for n in ("mcp_srv_whoami", "send_msg", "native_whoami")]
+    seen = [
+        await scope.dispatch(ToolCall(id="1", name=n, arguments={}), run)
+        for n in ("mcp_srv_whoami", "send_msg", "native_whoami")
+    ]
     assert seen == ["+15551234567", "+15551234567", "none"]
 
 
@@ -228,9 +238,14 @@ async def test_spawn_agent_screens_sub_session_tool_results(tmp_path: Path) -> N
         return f"[screened] {result}"
 
     registry = spawn_registry(tmp_path, provider, post_tool)
-    await registry.dispatch(ToolCall(
-        id="1", name="spawn_agent",
-        arguments={"name": "researcher", "task": "t", "wait": True}), CONTEXT)
+    await registry.dispatch(
+        ToolCall(
+            id="1",
+            name="spawn_agent",
+            arguments={"name": "researcher", "task": "t", "wait": True},
+        ),
+        CONTEXT,
+    )
     assert screened == ["echo"]
     assert provider.calls[1][-1]["content"].startswith("[screened]")
 
@@ -245,8 +260,11 @@ async def test_spawn_agent_wait_returns_the_final_answer(tmp_path: Path) -> None
         ToolCall(
             id="1",
             name="spawn_agent",
-            arguments={"name": "researcher", "task": "summarize my notes",
-                       "wait": True},
+            arguments={
+                "name": "researcher",
+                "task": "summarize my notes",
+                "wait": True,
+            },
         ),
         CONTEXT,
     )

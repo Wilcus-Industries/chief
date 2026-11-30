@@ -177,8 +177,13 @@ def fetch_rows(
         cur = conn.execute(query, params)
         return [
             (
-                int(r[0]), str(r[1]), text_of(r[2], r[6]), int(r[3]),
-                None if r[4] is None else str(r[4]), int(r[5]), int(r[7] or 0),
+                int(r[0]),
+                str(r[1]),
+                text_of(r[2], r[6]),
+                int(r[3]),
+                None if r[4] is None else str(r[4]),
+                int(r[5]),
+                int(r[7] or 0),
             )
             for r in cur.fetchall()
         ]

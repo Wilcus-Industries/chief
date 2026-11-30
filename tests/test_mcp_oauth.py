@@ -855,9 +855,7 @@ async def test_the_authorization_server_being_down_is_a_failure_not_a_login_wall
 # -- a login lost mid-session ------------------------------------------------
 
 
-def run_the_sdk_clock_forward(
-    monkeypatch: pytest.MonkeyPatch, seconds: float
-) -> None:
+def run_the_sdk_clock_forward(monkeypatch: pytest.MonkeyPatch, seconds: float) -> None:
     """Make the SDK's provider believe ``seconds`` have passed: it judges a
     token's expiry on its own clock, and computes a new one's on ``auth_utils``'."""
     real = time.time

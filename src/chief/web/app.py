@@ -97,8 +97,11 @@ def build_web_app(
             # scale (a handful of threads). Fold into list_sessions if it grows.
             override = await manager.stream_policy(str(row["thread"]))
             row["send_guard"] = guard_audience(
-                str(row["channel"]), str(row["thread"]),
-                override, channel_defaults, owner_handles,
+                str(row["channel"]),
+                str(row["thread"]),
+                override,
+                channel_defaults,
+                owner_handles,
             )
         return JSONResponse(rows)
 
@@ -151,8 +154,13 @@ def build_web_app(
             Route("/", index),
             Route("/login", login, methods=["POST"]),
             build_send_route(
-                store, adapter.name, handle, inject, approvals,
-                auth.is_authed, unauthorized,
+                store,
+                adapter.name,
+                handle,
+                inject,
+                approvals,
+                auth.is_authed,
+                unauthorized,
             ),
             Route("/sessions", sessions),
             Route("/delete", delete, methods=["POST"]),
@@ -160,9 +168,7 @@ def build_web_app(
             Route("/history/tool", history_tool),
             Route("/commands", commands),
             *build_live_routes(hub, approvals, auth.is_authed, unauthorized),
-            *build_policy_routes(
-                store, channel_defaults, auth.is_authed, unauthorized
-            ),
+            *build_policy_routes(store, channel_defaults, auth.is_authed, unauthorized),
             *build_status_routes(monitors, auth.is_authed, unauthorized),
             *(build_oauth_routes(oauth) if oauth is not None else []),
             Route("/app.css", app_css),

@@ -33,9 +33,7 @@ _PROMPT = (
 )
 
 
-async def ensure_update_schedule(
-    cron: CronService, config: Config
-) -> int | None:
+async def ensure_update_schedule(cron: CronService, config: Config) -> int | None:
     """Create the update schedule if config asks for one and none exists.
 
     Returns the new schedule id, or ``None`` when there was nothing to do.

@@ -128,9 +128,7 @@ async def test_stranger_is_published_for_monitors_but_runs_no_turn(
     bus.subscribe(collector)
     strangers = StrangerLog(make_session_factory(engine))
     provider = FakeProvider([])
-    dispatcher = Dispatcher(
-        make_manager(provider, store), bus=bus, strangers=strangers
-    )
+    dispatcher = Dispatcher(make_manager(provider, store), bus=bus, strangers=strangers)
     dispatcher.register(RecordingAdapter())
     await dispatcher.handle(owner_message("watch me", sender="+15559998888"))
     assert provider.calls == []
@@ -202,8 +200,9 @@ async def test_provider_error_message_is_surfaced_to_owner(
     adapter = RecordingAdapter()
     dispatcher.register(adapter)
     await dispatcher.handle(owner_message("hi"))
-    assert adapter.sent == [("cli:t", "error: backend unreachable "
-                             "(http://proxy/v1, model m)")]
+    assert adapter.sent == [
+        ("cli:t", "error: backend unreachable (http://proxy/v1, model m)")
+    ]
 
 
 async def test_other_exceptions_keep_the_generic_text(store: MessageStore) -> None:
@@ -212,9 +211,7 @@ async def test_other_exceptions_keep_the_generic_text(store: MessageStore) -> No
     dispatcher.register(adapter)
     await dispatcher.handle(owner_message("hi"))
     # The traceback detail never leaks; the owner gets the generic string.
-    assert adapter.sent == [
-        ("cli:t", "error: something went wrong running that turn")
-    ]
+    assert adapter.sent == [("cli:t", "error: something went wrong running that turn")]
 
 
 async def test_owner_message_is_published_system_wake_is_not(
@@ -248,7 +245,10 @@ async def test_completed_turn_emits_one_tick(store: MessageStore) -> None:
     queue = hub.listen()
     await dispatcher.handle(owner_message("hi"))
     assert queue.get_nowait() == {
-        "type": "tick", "thread": "cli:t", "channel": "cli", "preview": "hello back"
+        "type": "tick",
+        "thread": "cli:t",
+        "channel": "cli",
+        "preview": "hello back",
     }
     assert queue.empty()  # no delta/final/peer frames for an un-tapped thread
     assert adapter.sent == [("cli:t", "hello back")]  # origin channel unaffected
@@ -279,11 +279,19 @@ async def _reasoning_frames(
     """One reasoning + text turn on a tapped ``cli:t`` under ``policy``."""
     manager = SessionManager(
         provider=FakeProvider(
-            [[ReasoningDelta("plan"), TextDelta("ok"),
-              Completion(text="ok", reasoning="plan")]]
+            [
+                [
+                    ReasoningDelta("plan"),
+                    TextDelta("ok"),
+                    Completion(text="ok", reasoning="plan"),
+                ]
+            ]
         ),
         tools_factory=lambda thread, channel: ToolRegistry(),
-        store=store, default_model="m", system_prompt="s", max_concurrent=4,
+        store=store,
+        default_model="m",
+        system_prompt="s",
+        max_concurrent=4,
     )
     hub = ObserverHub()
     dispatcher = Dispatcher(manager, hub=hub, channel_defaults={"cli": policy})
@@ -332,13 +340,19 @@ async def test_watched_thread_streams_rich_frames(store: MessageStore) -> None:
     assert frames[0] == {"type": "inbound", "thread": "cli:t", "text": "hi"}
     # Name only — no args/result (they load via the lazy /history/tool fetch).
     assert frames[1] == {
-        "type": "tool", "thread": "cli:t", "call_id": "c1", "name": "read_file"
+        "type": "tool",
+        "thread": "cli:t",
+        "call_id": "c1",
+        "name": "read_file",
     }
     deltas = [f for f in frames if f["type"] == "delta"]
     assert "".join(f["text"] for f in deltas) == "done"
     assert frames[-2] == {"type": "final", "thread": "cli:t", "text": "done"}
     assert frames[-1] == {
-        "type": "tick", "thread": "cli:t", "channel": "cli", "preview": "done"
+        "type": "tick",
+        "thread": "cli:t",
+        "channel": "cli",
+        "preview": "done",
     }
     assert adapter.sent == [("cli:t", "done")]  # origin channel still delivered
 
@@ -415,8 +429,12 @@ async def test_deltas_off_keeps_tool_tick_and_final_but_no_delta(
     frames = await _run_tapped(store, StreamPolicy(tools=True, results="lazy"))
     types = [f["type"] for f in frames]
     assert "delta" not in types
-    assert {"type": "tool", "thread": "cli:t", "call_id": "c1",
-            "name": "read_file"} in frames
+    assert {
+        "type": "tool",
+        "thread": "cli:t",
+        "call_id": "c1",
+        "name": "read_file",
+    } in frames
     assert any(f["type"] == "final" for f in frames)
 
 
@@ -433,8 +451,12 @@ async def test_results_inline_emits_a_result_frame_with_the_body(
     frames = await _run_tapped(store, StreamPolicy(tools=True, results="inline"))
     tool_idx = next(i for i, f in enumerate(frames) if f["type"] == "tool")
     result = next(f for f in frames if f["type"] == "result")
-    assert result == {"type": "result", "thread": "cli:t",
-                      "call_id": "c1", "result": "file contents"}
+    assert result == {
+        "type": "result",
+        "thread": "cli:t",
+        "call_id": "c1",
+        "result": "file contents",
+    }
     # The result lands after its tool tick, as the call fires.
     assert frames.index(result) > tool_idx
 
@@ -479,7 +501,10 @@ async def test_unwatched_thread_emits_only_the_coarse_tick(
     await dispatcher.handle(owner_message("hi"))
 
     assert queue.get_nowait() == {
-        "type": "tick", "thread": "cli:t", "channel": "cli", "preview": "done"
+        "type": "tick",
+        "thread": "cli:t",
+        "channel": "cli",
+        "preview": "done",
     }
     assert queue.empty()
 
@@ -493,7 +518,10 @@ async def test_system_wake_ticks_like_owner(store: MessageStore) -> None:
     queue = hub.listen()
     await dispatcher.handle(owner_message("hi", sender="system"))
     assert queue.get_nowait() == {
-        "type": "tick", "thread": "cli:t", "channel": "cli", "preview": "hello back"
+        "type": "tick",
+        "thread": "cli:t",
+        "channel": "cli",
+        "preview": "hello back",
     }
     assert queue.empty()
 
@@ -517,8 +545,10 @@ async def test_web_origin_turn_still_emits_the_coarse_tick(
         Message(channel="web", sender="owner", thread_key="web:main", text="hi")
     )
     assert queue.get_nowait() == {
-        "type": "tick", "thread": "web:main",
-        "channel": "web", "preview": "hello back",
+        "type": "tick",
+        "thread": "web:main",
+        "channel": "web",
+        "preview": "hello back",
     }
     assert queue.empty()
 
@@ -539,6 +569,10 @@ async def test_web_origin_turn_omits_the_rich_final(store: MessageStore) -> None
     assert not any(f["type"] == "final" for f in frames)
     assert frames == [
         {"type": "inbound", "thread": "web:main", "text": "hi"},
-        {"type": "tick", "thread": "web:main",
-         "channel": "web", "preview": "hello back"},
+        {
+            "type": "tick",
+            "thread": "web:main",
+            "channel": "web",
+            "preview": "hello back",
+        },
     ]

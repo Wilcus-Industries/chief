@@ -59,9 +59,7 @@ class AnthropicProvider:
         tools: list[ToolSpec],
     ) -> AsyncIterator[ProviderEvent]:
         """Yield TextDeltas as tokens arrive; end with one priced Completion."""
-        body = to_anthropic_request(
-            model, messages, tools, max_tokens=self._max_tokens
-        )
+        body = to_anthropic_request(model, messages, tools, max_tokens=self._max_tokens)
         async for event in stream_with_retry(
             lambda progressed: self._attempt(body, progressed),
             max_retries=self._max_retries,
@@ -118,7 +116,9 @@ class _Accumulator:
             block = event.get("content_block") or {}
             if block.get("type") == "tool_use":
                 self._calls[int(event["index"])] = {
-                    "id": str(block["id"]), "name": str(block["name"]), "json": ""
+                    "id": str(block["id"]),
+                    "name": str(block["name"]),
+                    "json": "",
                 }
         elif kind == "content_block_delta":
             return self._delta(int(event["index"]), event.get("delta") or {})
@@ -148,4 +148,3 @@ class _Accumulator:
             cost=cost_usd(self._model, self._input_tokens, self._output_tokens),
         )
         return Completion(text="".join(self._text), tool_calls=calls, usage=usage)
-

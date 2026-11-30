@@ -113,13 +113,18 @@ def build_compactor(config: Config, provider: Provider) -> Compactor:
         base_url=config.provider_base_url,
         api_key=config.openrouter_api_key,
     )
+
     def budgeted(thread: str, channel: str) -> bool:
         return not owner_audience(channel, thread, config.imessage_owner_handles)
 
     return Compactor(
-        provider, config.default_model, resolver,
-        ratio=config.compaction_ratio, keep_recent=config.compaction_keep_recent,
-        message_budget=config.compaction_message_budget, budgeted=budgeted,
+        provider,
+        config.default_model,
+        resolver,
+        ratio=config.compaction_ratio,
+        keep_recent=config.compaction_keep_recent,
+        message_budget=config.compaction_message_budget,
+        budgeted=budgeted,
     )
 
 
@@ -141,8 +146,12 @@ def build_gate(config: Config) -> Gate:
 
 
 def build_adapters(
-    config: Config, core: Core, store: MessageStore, commands: CommandSet,
-    approvals: ApprovalBroker, broker: OAuthBroker,
+    config: Config,
+    core: Core,
+    store: MessageStore,
+    commands: CommandSet,
+    approvals: ApprovalBroker,
+    broker: OAuthBroker,
 ) -> Adapters:
     """Register socket, darwin-gated iMessage and web adapters, plus the web server."""
     dispatcher = core.dispatcher
@@ -154,14 +163,17 @@ def build_adapters(
         imessage_adapter = IMessageAdapter(
             # fire_restart=False: adapter fires it after its cursor is durable.
             lambda m, t: dispatcher.handle(m, fire_restart=False, ticket=t),
-            db_path=config.imessage_db_path, self_handles=config.imessage_self_handles,
+            db_path=config.imessage_db_path,
+            self_handles=config.imessage_self_handles,
             cursor_path=config.db_path.parent / "imessage_cursor",
             owner_db_path=config.imessage_owner_db_path,
             owner_handles=config.imessage_owner_handles,
             poll_seconds=config.imessage_poll_seconds,
-            restart=core.restart, dedicated=config.imessage_dedicated,
+            restart=core.restart,
+            dedicated=config.imessage_dedicated,
             # Poll stage, ahead of the FIFO worker: card answers, mid-turn owner texts.
-            resolve_approval=dispatcher.resolve_approval, inject=dispatcher.try_inject,
+            resolve_approval=dispatcher.resolve_approval,
+            inject=dispatcher.try_inject,
             track=dispatcher.track,  # at enqueue: the cursor is already saved
             stash=photo_stash(config),  # the owner's photos, for a model to see
         )
@@ -173,9 +185,19 @@ def build_adapters(
     web_server: WebServer | None = None
     if config.web_password:
         web_app = build_web_app(
-            Auth(config.web_password, load_or_create_secret()), web_adapter, core.hub,
-            dispatcher.handle, dispatcher.try_inject, core.monitors, store,
-            commands.palette, core.manager, approvals, config.stream_channel_defaults,
-            config.imessage_owner_handles, broker)
+            Auth(config.web_password, load_or_create_secret()),
+            web_adapter,
+            core.hub,
+            dispatcher.handle,
+            dispatcher.try_inject,
+            core.monitors,
+            store,
+            commands.palette,
+            core.manager,
+            approvals,
+            config.stream_channel_defaults,
+            config.imessage_owner_handles,
+            broker,
+        )
         web_server = WebServer(web_app, config.web_host, config.web_port)
     return Adapters(socket_adapter, imessage_adapter, web_adapter, web_server)

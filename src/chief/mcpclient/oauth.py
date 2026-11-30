@@ -96,9 +96,7 @@ class OAuthBroker:
         """Wait until the owner asks to log in to ``server``."""
         return await attempts.next_attempt(self._servers[server])
 
-    def connected(
-        self, server: str, count: int, attempt: LoginAttempt | None
-    ) -> None:
+    def connected(self, server: str, count: int, attempt: LoginAttempt | None) -> None:
         """``server`` is up: clear its notice, and end the login(s) that got it
         here; ``attempt`` is the ``/login`` the connection was made for."""
         record = self._servers[server]
@@ -187,7 +185,10 @@ class OAuthBroker:
         config, generation = record.config, record.generation
         assert config.url is not None
         return FileTokenStorage(
-            self._token_dir, config.name, config.url, self._redirect_uri,
+            self._token_dir,
+            config.name,
+            config.url,
+            self._redirect_uri,
             writable=lambda: record.generation == generation,
         )
 

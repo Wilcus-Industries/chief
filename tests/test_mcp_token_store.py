@@ -34,7 +34,9 @@ def storage(
 
 def tokens(**fields: object) -> OAuthToken:
     base: dict[str, object] = {
-        "access_token": "access-1", "refresh_token": "refresh-1", "expires_in": 3600,
+        "access_token": "access-1",
+        "refresh_token": "refresh-1",
+        "expires_in": 3600,
     }
     return OAuthToken.model_validate(base | fields)
 
@@ -215,9 +217,7 @@ async def test_a_login_expires_a_margin_before_the_server_says(tmp_path: Path) -
     assert restored.token_expiry_time == context.token_expiry_time
 
 
-@pytest.mark.parametrize(
-    ("lifetime", "margin"), [(100, 50), (30, 15), (2, 1), (0, 0)]
-)
+@pytest.mark.parametrize(("lifetime", "margin"), [(100, 50), (30, 15), (2, 1), (0, 0)])
 async def test_a_short_lived_token_gives_up_at_most_half_its_life(
     tmp_path: Path, lifetime: int, margin: int
 ) -> None:

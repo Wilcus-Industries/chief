@@ -156,15 +156,29 @@ class IMessageAdapter(Adapter):
                 labelled = Labelled(text)
                 if self._stash is not None:
                     labelled = await asyncio.to_thread(
-                        self._stash.label, store.db_path, rowid, text, owner)
-                message = map_row(self.name, sender, labelled.text, from_me,
-                                  group_chat, in_self, date, self._owner_handles,
-                                  self._dedicated)
+                        self._stash.label, store.db_path, rowid, text, owner
+                    )
+                message = map_row(
+                    self.name,
+                    sender,
+                    labelled.text,
+                    from_me,
+                    group_chat,
+                    in_self,
+                    date,
+                    self._owner_handles,
+                    self._dedicated,
+                )
                 if message is None:
                     continue
                 if not self._dedicated and self._dedup.is_duplicate(
-                    (message.thread_key, message.sender, message.text,
-                     labelled.fingerprint), message.at
+                    (
+                        message.thread_key,
+                        message.sender,
+                        message.text,
+                        labelled.fingerprint,
+                    ),
+                    message.at,
                 ):
                     continue  # twin rows are a self-DM artefact only
                 message = replace(message, store=str(store.db_path), rowid=rowid)
@@ -176,8 +190,10 @@ class IMessageAdapter(Adapter):
                 ):
                     continue  # answered a pending card — bypass the FIFO worker
                 # An injected turn carries text only: a photo turn queues.
-                if not photo and self._inject is not None and self._inject(
-                    message, self._fifo.put
+                if (
+                    not photo
+                    and self._inject is not None
+                    and self._inject(message, self._fifo.put)
                 ):
                     continue  # taken by the thread's running turn
                 self._fifo.put(message)

@@ -119,6 +119,7 @@ def test_pull_clone_survives_a_timeout(
 ) -> None:
     """chief-pkg runs through the single dispatcher, so a hang here hangs the
     daemon — the exact failure an unbounded clone caused once already."""
+
     def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         raise subprocess.TimeoutExpired(cmd, 10)
 
@@ -132,6 +133,7 @@ def test_pull_clone_survives_a_failed_pull(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A diverged or offline clone degrades to stale, never to an exception."""
+
     def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(cmd, 1, "", "not possible to fast-forward")
 
@@ -169,18 +171,14 @@ def test_registry_apply_sets_and_removes_entries(tmp_path: Path) -> None:
     # Idempotent re-run and removal preserve the other entries.
     registry_apply.apply("screening", "bundled", registry)
     registry_apply.apply("memory", "cloned", registry, remove=True)
-    assert yaml.safe_load(registry.read_text()) == {
-        "screening": {"source": "bundled"}
-    }
+    assert yaml.safe_load(registry.read_text()) == {"screening": {"source": "bundled"}}
 
 
 def test_registry_apply_survives_malformed_registry(tmp_path: Path) -> None:
     registry = tmp_path / "installed.yaml"
     registry.write_text("- not\n- a\n- mapping\n")
     registry_apply.apply("screening", "bundled", registry)
-    assert yaml.safe_load(registry.read_text()) == {
-        "screening": {"source": "bundled"}
-    }
+    assert yaml.safe_load(registry.read_text()) == {"screening": {"source": "bundled"}}
 
 
 def test_registry_apply_rewrites_corrupt_yaml_loudly(
@@ -194,9 +192,7 @@ def test_registry_apply_rewrites_corrupt_yaml_loudly(
     with caplog.at_level("ERROR"):
         registry_apply.apply("screening", "bundled", registry)
     assert "not valid yaml" in caplog.text
-    assert yaml.safe_load(registry.read_text()) == {
-        "screening": {"source": "bundled"}
-    }
+    assert yaml.safe_load(registry.read_text()) == {"screening": {"source": "bundled"}}
 
 
 def _manifest_package(tmp_path: Path) -> Package:
@@ -429,8 +425,7 @@ def test_verify_install_handles_dotted_dep_with_absent_parent(
     root = tmp_path / "packages" / "dotdemo"
     root.mkdir(parents=True)
     (root / "manifest.yaml").write_text(
-        "name: dotdemo\ndescription: d\n"
-        "python_deps: [definitely_missing_dep_xyz.sub]\n"
+        "name: dotdemo\ndescription: d\npython_deps: [definitely_missing_dep_xyz.sub]\n"
     )
     package = PackageLibrary((tmp_path / "packages",)).scan()[0]
     problems = verify_install(

@@ -45,9 +45,7 @@ class ServiceManager:
     @classmethod
     def detect(cls, runner: Runner = default_runner) -> "ServiceManager":
         platform = "darwin" if sys.platform == "darwin" else "linux"
-        return cls(
-            platform=platform, home=Path.home(), runner=runner, uid=os.getuid()
-        )
+        return cls(platform=platform, home=Path.home(), runner=runner, uid=os.getuid())
 
     @property
     def unit_path(self) -> Path:
@@ -69,9 +67,7 @@ class ServiceManager:
     def _domain_target(self) -> str:
         return f"gui/{self.uid}/{LAUNCHD_LABEL}"
 
-    def install(
-        self, *, repo_dir: Path, launcher: Path, start: bool = True
-    ) -> None:
+    def install(self, *, repo_dir: Path, launcher: Path, start: bool = True) -> None:
         """Write the definition and enable + start it; idempotent.
 
         ``start=False`` writes the definition and stops: a launchd agent
@@ -95,22 +91,16 @@ class ServiceManager:
             # (a failure there just means "not loaded").
             self.runner(["launchctl", "bootout", self._domain_target])
             self.definition_path.write_text(
-                launchd_plist(
-                    launcher=launcher, repo_dir=repo_dir, path_env=path_env
-                )
+                launchd_plist(launcher=launcher, repo_dir=repo_dir, path_env=path_env)
             )
             self._bootstrap_after_bootout()
             self.runner(["launchctl", "kickstart", self._domain_target])
         else:
             self.definition_path.write_text(
-                systemd_unit(
-                    launcher=launcher, repo_dir=repo_dir, path_env=path_env
-                )
+                systemd_unit(launcher=launcher, repo_dir=repo_dir, path_env=path_env)
             )
             self._checked(["systemctl", "--user", "daemon-reload"])
-            self._checked(
-                ["systemctl", "--user", "enable", "--now", SYSTEMD_UNIT_NAME]
-            )
+            self._checked(["systemctl", "--user", "enable", "--now", SYSTEMD_UNIT_NAME])
             linger = self.runner(["loginctl", "enable-linger"])
             if linger.returncode != 0:
                 logger.warning(
@@ -123,9 +113,7 @@ class ServiceManager:
         if self.platform == "darwin":
             self.runner(["launchctl", "bootout", self._domain_target])
         elif self.installed:
-            self.runner(
-                ["systemctl", "--user", "disable", "--now", SYSTEMD_UNIT_NAME]
-            )
+            self.runner(["systemctl", "--user", "disable", "--now", SYSTEMD_UNIT_NAME])
         self.definition_path.unlink(missing_ok=True)
         if self.platform == "linux":
             self.runner(["systemctl", "--user", "daemon-reload"])
@@ -151,9 +139,7 @@ class ServiceManager:
         -k`` relaunches atomically; a bootout first races the drain (see
         ``_bootstrap_after_bootout``) and leaves the daemon down."""
         if self.platform == "darwin":
-            killed = self.runner(
-                ["launchctl", "kickstart", "-k", self._domain_target]
-            )
+            killed = self.runner(["launchctl", "kickstart", "-k", self._domain_target])
             if killed.returncode == 0:
                 return
             # Label not loaded at all (e.g. after an explicit `chief stop`).

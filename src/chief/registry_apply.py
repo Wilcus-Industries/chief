@@ -38,7 +38,9 @@ def load_installed(path: Path = INSTALLED_REGISTRY) -> dict[str, object]:
         logger.error(
             "registry %s is not valid yaml — treating it as EMPTY, so every "
             "package's hooks are OFF until it is fixed (rewrite it with "
-            "chief.registry_apply)", path, exc_info=True,
+            "chief.registry_apply)",
+            path,
+            exc_info=True,
         )
         return {}
     if data is None:
@@ -47,7 +49,9 @@ def load_installed(path: Path = INSTALLED_REGISTRY) -> dict[str, object]:
         logger.error(
             "registry %s parsed to %s, not a mapping — treating it as EMPTY, "
             "so every package's hooks are OFF until it is fixed (rewrite it "
-            "with chief.registry_apply)", path, type(data).__name__,
+            "with chief.registry_apply)",
+            path,
+            type(data).__name__,
         )
         return {}
     return data

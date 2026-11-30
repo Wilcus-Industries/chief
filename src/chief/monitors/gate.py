@@ -29,8 +29,12 @@ class MonitorGate:
         self._screen = screen
 
     async def evaluate(
-        self, monitors: list[MonitorRow], payload: dict[str, Any], text: str,
-        *, untrusted: bool = True,
+        self,
+        monitors: list[MonitorRow],
+        payload: dict[str, Any],
+        text: str,
+        *,
+        untrusted: bool = True,
     ) -> tuple[list[MonitorRow], Verdict | None]:
         """``(fired monitors, verdict)`` for the event ``payload``, judged and
         screened as ``text`` (its chat log). ``untrusted=False`` — every line
@@ -43,9 +47,7 @@ class MonitorGate:
         verdict: Verdict | None = None
         answers: dict[str, Answer] = {}
         if self._screen is not None and untrusted:
-            extra = {
-                f"judge_{m.id}": q for m in judged if (q := self._question(m))
-            }
+            extra = {f"judge_{m.id}": q for m in judged if (q := self._question(m))}
             verdict = await self._screen.check(
                 text, spend_key="screen:monitor", extra=extra
             )
@@ -65,7 +67,8 @@ class MonitorGate:
         """A regex hit or a judge in scope: only then is the thread worth reading."""
         return any(
             m.predicate.get("kind") == "classifier" or _code_match(m, payload)
-            for m in monitors)
+            for m in monitors
+        )
 
     async def screen(self, text: str) -> Verdict | None:
         """Screen a wake's lines the judge did not see; ``None`` without a screen."""
@@ -88,7 +91,10 @@ class MonitorGate:
         return choice(instructions, definition.labels)
 
     async def _label(
-        self, monitor: MonitorRow, text: str, answers: dict[str, Answer],
+        self,
+        monitor: MonitorRow,
+        text: str,
+        answers: dict[str, Answer],
         verdict: Verdict | None,
     ) -> str | None:
         name = str(monitor.predicate["classifier"])

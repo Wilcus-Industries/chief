@@ -46,9 +46,7 @@ class SessionPlan:
     manual: tuple[str, ...]
 
 
-def disk_encrypted(
-    platform: str, runner: Runner = default_runner
-) -> bool | None:
+def disk_encrypted(platform: str, runner: Runner = default_runner) -> bool | None:
     """macOS disk-encryption state from ``fdesetup status``.
 
     ``None`` means unknown — a failed call, unparseable output, or a platform

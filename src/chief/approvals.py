@@ -70,18 +70,14 @@ class ApprovalBroker:
         entry = self._pending.get(thread_key)
         return entry[0] if entry is not None else None
 
-    async def ask(
-        self, thread_key: str, question: str, send: SendText
-    ) -> Approval:
+    async def ask(self, thread_key: str, question: str, send: SendText) -> Approval:
         """Render one card and wait for the first answer (or time out to deny)."""
         if thread_key in self._pending:
             logger.warning(
                 "approval already pending on %s; denying new card", thread_key
             )
             return Approval.DENY
-        future: asyncio.Future[Approval] = (
-            asyncio.get_running_loop().create_future()
-        )
+        future: asyncio.Future[Approval] = asyncio.get_running_loop().create_future()
         self._pending[thread_key] = (question, future)
         try:
             await send(question)

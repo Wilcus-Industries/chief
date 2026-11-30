@@ -138,6 +138,10 @@ async function posture(){
   poll(); setInterval(poll, 10000);
 })();
 """ + (
-    BUFFERS_SCRIPT + SEND_SCRIPT + POLICY_SCRIPT + STREAM_SCRIPT + TOOL_SCRIPT
+    BUFFERS_SCRIPT
+    + SEND_SCRIPT
+    + POLICY_SCRIPT
+    + STREAM_SCRIPT
+    + TOOL_SCRIPT
     + MARKDOWN_SCRIPT
 )

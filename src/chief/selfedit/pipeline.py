@@ -186,4 +186,3 @@ class SelfEditPipeline:
 
     async def _git(self, *args: str) -> str:
         return await run_git(self._root, *args)
-

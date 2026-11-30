@@ -22,18 +22,27 @@ def text_events(
 ) -> list[dict[str, Any]]:
     events: list[dict[str, Any]] = [
         {"type": "message_start", "message": {"usage": {"input_tokens": input_tokens}}},
-        {"type": "content_block_start", "index": 0,
-         "content_block": {"type": "text", "text": ""}},
+        {
+            "type": "content_block_start",
+            "index": 0,
+            "content_block": {"type": "text", "text": ""},
+        },
     ]
     events += [
-        {"type": "content_block_delta", "index": 0,
-         "delta": {"type": "text_delta", "text": part}}
+        {
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "text_delta", "text": part},
+        }
         for part in parts
     ]
     events += [
         {"type": "content_block_stop", "index": 0},
-        {"type": "message_delta", "delta": {"stop_reason": "end_turn"},
-         "usage": {"output_tokens": output_tokens}},
+        {
+            "type": "message_delta",
+            "delta": {"stop_reason": "end_turn"},
+            "usage": {"output_tokens": output_tokens},
+        },
         {"type": "message_stop"},
     ]
     return events
@@ -88,8 +97,7 @@ async def test_streams_text_and_prices_known_model() -> None:
 
 
 async def test_unknown_model_is_budgeted_at_the_top_rate() -> None:
-    provider = make_provider(
-        text_events("x", input_tokens=1_000_000, output_tokens=0))
+    provider = make_provider(text_events("x", input_tokens=1_000_000, output_tokens=0))
     final = (await collect(provider, model="claude-future-9"))[-1]
     assert final.usage.cost == pytest.approx(max(PRICES.values())[0])
 
@@ -121,15 +129,32 @@ async def test_sends_auth_headers_and_streaming_body() -> None:
 async def test_assembles_streamed_tool_call() -> None:
     events: list[dict[str, Any]] = [
         {"type": "message_start", "message": {"usage": {"input_tokens": 3}}},
-        {"type": "content_block_start", "index": 0, "content_block": {
-            "type": "tool_use", "id": "toolu_1", "name": "echo", "input": {}}},
-        {"type": "content_block_delta", "index": 0,
-         "delta": {"type": "input_json_delta", "partial_json": '{"te'}},
-        {"type": "content_block_delta", "index": 0,
-         "delta": {"type": "input_json_delta", "partial_json": 'xt": "hi"}'}},
+        {
+            "type": "content_block_start",
+            "index": 0,
+            "content_block": {
+                "type": "tool_use",
+                "id": "toolu_1",
+                "name": "echo",
+                "input": {},
+            },
+        },
+        {
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "input_json_delta", "partial_json": '{"te'},
+        },
+        {
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "input_json_delta", "partial_json": 'xt": "hi"}'},
+        },
         {"type": "content_block_stop", "index": 0},
-        {"type": "message_delta", "delta": {"stop_reason": "tool_use"},
-         "usage": {"output_tokens": 2}},
+        {
+            "type": "message_delta",
+            "delta": {"stop_reason": "tool_use"},
+            "usage": {"output_tokens": 2},
+        },
         {"type": "message_stop"},
     ]
     final = (await collect(make_provider(events)))[-1]
@@ -139,10 +164,16 @@ async def test_assembles_streamed_tool_call() -> None:
 async def test_thinking_blocks_are_not_surfaced_as_text() -> None:
     events: list[dict[str, Any]] = [
         {"type": "message_start", "message": {"usage": {"input_tokens": 3}}},
-        {"type": "content_block_start", "index": 0,
-         "content_block": {"type": "thinking", "thinking": ""}},
-        {"type": "content_block_delta", "index": 0,
-         "delta": {"type": "thinking_delta", "thinking": "secret"}},
+        {
+            "type": "content_block_start",
+            "index": 0,
+            "content_block": {"type": "thinking", "thinking": ""},
+        },
+        {
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "thinking_delta", "thinking": "secret"},
+        },
         {"type": "content_block_stop", "index": 0},
         *text_events("answer")[1:],
     ]
@@ -156,8 +187,9 @@ async def test_http_error_raises_provider_error() -> None:
 
 
 async def test_stream_error_event_raises() -> None:
-    events = [{"type": "error", "error": {"type": "overloaded_error",
-                                          "message": "busy"}}]
+    events = [
+        {"type": "error", "error": {"type": "overloaded_error", "message": "busy"}}
+    ]
     with pytest.raises(ProviderError, match="overloaded_error"):
         await collect(make_provider(events))
 
@@ -183,9 +215,17 @@ def test_wire_lifts_system_and_translates_tool_round_trip() -> None:
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": "be terse"},
         {"role": "user", "content": "echo hi"},
-        {"role": "assistant", "content": "", "tool_calls": [{
-            "id": "toolu_1", "type": "function",
-            "function": {"name": "echo", "arguments": '{"text": "hi"}'}}]},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "toolu_1",
+                    "type": "function",
+                    "function": {"name": "echo", "arguments": '{"text": "hi"}'},
+                }
+            ],
+        },
         {"role": "tool", "tool_call_id": "toolu_1", "content": "hi"},
         {"role": "system", "content": "[summary] earlier stuff"},
     ]
@@ -194,31 +234,57 @@ def test_wire_lifts_system_and_translates_tool_round_trip() -> None:
     assert body["system"] == "be terse\n\n[summary] earlier stuff"
     assert body["messages"] == [
         {"role": "user", "content": "echo hi"},
-        {"role": "assistant", "content": [
-            {"type": "tool_use", "id": "toolu_1", "name": "echo",
-             "input": {"text": "hi"}}]},
-        {"role": "user", "content": [
-            {"type": "tool_result", "tool_use_id": "toolu_1", "content": "hi"}]},
+        {
+            "role": "assistant",
+            "content": [
+                {
+                    "type": "tool_use",
+                    "id": "toolu_1",
+                    "name": "echo",
+                    "input": {"text": "hi"},
+                }
+            ],
+        },
+        {
+            "role": "user",
+            "content": [
+                {"type": "tool_result", "tool_use_id": "toolu_1", "content": "hi"}
+            ],
+        },
     ]
-    assert body["tools"] == [{"name": "echo", "description": "Echo text.",
-                              "input_schema": {"type": "object", "properties": {}}}]
+    assert body["tools"] == [
+        {
+            "name": "echo",
+            "description": "Echo text.",
+            "input_schema": {"type": "object", "properties": {}},
+        }
+    ]
     assert body["max_tokens"] == 99
 
 
 def test_wire_merges_parallel_tool_results_into_one_user_turn() -> None:
     messages: list[dict[str, Any]] = [
         {"role": "user", "content": "go"},
-        {"role": "assistant", "content": "on it", "tool_calls": [
-            {"id": "a", "function": {"name": "x", "arguments": "{}"}},
-            {"id": "b", "function": {"name": "y", "arguments": "{}"}}]},
+        {
+            "role": "assistant",
+            "content": "on it",
+            "tool_calls": [
+                {"id": "a", "function": {"name": "x", "arguments": "{}"}},
+                {"id": "b", "function": {"name": "y", "arguments": "{}"}},
+            ],
+        },
         {"role": "tool", "tool_call_id": "a", "content": "1"},
         {"role": "tool", "tool_call_id": "b", "content": "2"},
     ]
     body = to_anthropic_request("m", messages, [], max_tokens=10)
     assert body["messages"][1]["content"][0] == {"type": "text", "text": "on it"}
-    assert body["messages"][2] == {"role": "user", "content": [
-        {"type": "tool_result", "tool_use_id": "a", "content": "1"},
-        {"type": "tool_result", "tool_use_id": "b", "content": "2"}]}
+    assert body["messages"][2] == {
+        "role": "user",
+        "content": [
+            {"type": "tool_result", "tool_use_id": "a", "content": "1"},
+            {"type": "tool_result", "tool_use_id": "b", "content": "2"},
+        ],
+    }
     assert "system" not in body
 
 
@@ -227,15 +293,22 @@ def test_wire_merges_an_injected_user_message_into_the_result_turn() -> None:
     # API refuses two consecutive user turns, so it rides in the same one.
     messages: list[dict[str, Any]] = [
         {"role": "user", "content": "go"},
-        {"role": "assistant", "content": None, "tool_calls": [
-            {"id": "a", "function": {"name": "x", "arguments": "{}"}}]},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{"id": "a", "function": {"name": "x", "arguments": "{}"}}],
+        },
         {"role": "tool", "tool_call_id": "a", "content": "1"},
         {"role": "user", "content": "[message m-1] hi"},
         {"role": "user", "content": "[message m-2] again"},
     ]
     body = to_anthropic_request("m", messages, [], max_tokens=10)
     assert len(body["messages"]) == 3
-    assert body["messages"][2] == {"role": "user", "content": [
-        {"type": "tool_result", "tool_use_id": "a", "content": "1"},
-        {"type": "text", "text": "[message m-1] hi"},
-        {"type": "text", "text": "[message m-2] again"}]}
+    assert body["messages"][2] == {
+        "role": "user",
+        "content": [
+            {"type": "tool_result", "tool_use_id": "a", "content": "1"},
+            {"type": "text", "text": "[message m-1] hi"},
+            {"type": "text", "text": "[message m-2] again"},
+        ],
+    }

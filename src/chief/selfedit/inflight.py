@@ -42,8 +42,16 @@ logger = logging.getLogger(__name__)
 INFLIGHT_FILE = "inflight_turns.json"
 STALE_SECONDS = 3600.0
 MAX_ATTEMPTS = 1  # resumes per record; one more death and it is dropped
-_FIELDS = {"thread_key": str, "channel": str, "sender": str, "text": str,
-           "started": bool, "at": float, "recorded": float, "attempts": int}
+_FIELDS = {
+    "thread_key": str,
+    "channel": str,
+    "sender": str,
+    "text": str,
+    "started": bool,
+    "at": float,
+    "recorded": float,
+    "attempts": int,
+}
 
 
 @dataclass(frozen=True)
@@ -82,17 +90,28 @@ class InflightLog:
         self._leftovers = list(self._entries)
 
     def track(
-        self, thread_key: str, channel: str, sender: str, text: str,
-        at: float | None = None, attachments: tuple[str, ...] = (),
+        self,
+        thread_key: str,
+        channel: str,
+        sender: str,
+        text: str,
+        at: float | None = None,
+        attachments: tuple[str, ...] = (),
     ) -> _Ticket:
         """Record a held message; ``at`` is when it arrived (now by default),
         ``attachments`` its photo paths."""
         turn_id = uuid.uuid4().hex
         now = time.time()
         self._entries[turn_id] = {
-            "thread_key": thread_key, "channel": channel, "sender": sender,
-            "text": text, "started": False, "at": now if at is None else at,
-            "recorded": now, "attempts": 0, "attachments": list(attachments),
+            "thread_key": thread_key,
+            "channel": channel,
+            "sender": sender,
+            "text": text,
+            "started": False,
+            "at": now if at is None else at,
+            "recorded": now,
+            "attempts": 0,
+            "attachments": list(attachments),
         }
         self._save()
         return _Ticket(self, turn_id)
@@ -103,8 +122,16 @@ class InflightLog:
         taken = [(i, self._entries[i]) for i in self._leftovers if i in self._entries]
         self._leftovers = []
         return [
-            Interrupted(i, e["thread_key"], e["channel"], e["sender"], e["text"],
-                        e["started"], e["at"], _paths(e.get("attachments")))
+            Interrupted(
+                i,
+                e["thread_key"],
+                e["channel"],
+                e["sender"],
+                e["text"],
+                e["started"],
+                e["at"],
+                _paths(e.get("attachments")),
+            )
             for i, e in taken
         ]
 
@@ -141,11 +168,14 @@ class InflightLog:
             if not _well_formed(entry):
                 logger.warning("dropping malformed in-flight record %s", turn_id)
             elif now - entry["recorded"] > STALE_SECONDS:
-                logger.warning("dropping stale in-flight message on %s",
-                               entry["thread_key"])
+                logger.warning(
+                    "dropping stale in-flight message on %s", entry["thread_key"]
+                )
             elif entry["attempts"] >= MAX_ATTEMPTS:
-                logger.error("giving up on a message on %s: its resume died too",
-                             entry["thread_key"])
+                logger.error(
+                    "giving up on a message on %s: its resume died too",
+                    entry["thread_key"],
+                )
             else:
                 kept[turn_id] = entry
         return kept

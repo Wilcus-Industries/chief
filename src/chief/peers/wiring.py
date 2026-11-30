@@ -38,7 +38,10 @@ class Peers:
 
 
 def build_peers(
-    core: Core, config: Config, store: MessageStore, audit: AuditLog,
+    core: Core,
+    config: Config,
+    store: MessageStore,
+    audit: AuditLog,
     provider: Provider,
 ) -> Peers:
     """The router (waking idle receivers through the real dispatcher) and the
@@ -51,13 +54,20 @@ def build_peers(
         core.manager, store, audit, core.dispatcher.handle, counter, audience
     )
     deps = RunDeps(
-        provider=provider, default_model=config.default_model,
+        provider=provider,
+        default_model=config.default_model,
         slots=asyncio.Semaphore(config.subagents_max_concurrent),
-        budget=core.budget, post_tool=core.post_tool,
+        budget=core.budget,
+        post_tool=core.post_tool,
         downgrade_model=config.models.get("downgrade"),
     )
-    pool = SubagentPool(deps, core.tools_factory, router.deliver, audit,
-                        float(config.subagents_idle_timeout_s))
+    pool = SubagentPool(
+        deps,
+        core.tools_factory,
+        router.deliver,
+        audit,
+        float(config.subagents_idle_timeout_s),
+    )
     router.pool = pool
     core.manager.set_on_wipe(pool.cancel_children)
     data_dir = config.db_path.parent

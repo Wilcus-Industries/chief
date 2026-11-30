@@ -45,9 +45,7 @@ def _isolate_installed_packages(
     """
     empty = tmp_path_factory.mktemp("no-packages")
     monkeypatch.setattr("chief.hooks.boot.CLONED_PACKAGES_DIR", empty / "cloned")
-    monkeypatch.setattr(
-        "chief.hooks.boot.INSTALLED_REGISTRY", empty / "installed.yaml"
-    )
+    monkeypatch.setattr("chief.hooks.boot.INSTALLED_REGISTRY", empty / "installed.yaml")
     # Same reason: a box with a real TypeSafe key must not screen test traffic
     # over the network.
     monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)

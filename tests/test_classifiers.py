@@ -77,9 +77,7 @@ async def test_classify_is_case_and_whitespace_tolerant(tmp_path: Path) -> None:
 
 async def test_classify_retries_then_returns(tmp_path: Path) -> None:
     registry = make_classifiers(tmp_path, **{"wake-judge": WAKE_JUDGE})
-    provider = FakeProvider(
-        [text_turn("maybe"), text_turn("nah"), text_turn("NO")]
-    )
+    provider = FakeProvider([text_turn("maybe"), text_turn("nah"), text_turn("NO")])
     classifier = Classifier(provider, registry, "m")
     assert await classifier.classify("wake-judge", "x") == "NO"
     assert len(provider.models) == 3
@@ -120,7 +118,8 @@ async def test_model_resolution_falls_back_to_default(tmp_path: Path) -> None:
 async def test_typesafe_choice_answers_without_a_model_call(tmp_path: Path) -> None:
     registry = make_classifiers(tmp_path, **{"wake-judge": WAKE_JUDGE})
     client, bodies = typesafe_stub(
-        lambda state, qs: {"label": {"type": "choice", "choice": "YES"}})
+        lambda state, qs: {"label": {"type": "choice", "choice": "YES"}}
+    )
     provider = FakeProvider([])
     classifier = Classifier(provider, registry, "m", typesafe=client)
     assert await classifier.classify("wake-judge", "the text") == "YES"
@@ -144,7 +143,8 @@ async def test_typesafe_failure_falls_back_to_model(tmp_path: Path) -> None:
 async def test_typesafe_undeclared_label_falls_back(tmp_path: Path) -> None:
     registry = make_classifiers(tmp_path, **{"wake-judge": WAKE_JUDGE})
     client, _ = typesafe_stub(
-        lambda state, qs: {"label": {"type": "choice", "choice": "MAYBE"}})
+        lambda state, qs: {"label": {"type": "choice", "choice": "MAYBE"}}
+    )
     provider = FakeProvider([text_turn("YES")])
     classifier = Classifier(provider, registry, "m", typesafe=client)
     assert await classifier.classify("wake-judge", "x") == "YES"
@@ -171,16 +171,12 @@ def test_match_label_prefers_longest_prefix() -> None:
 def test_validate_flags_malformed_definitions(tmp_path: Path) -> None:
     root = tmp_path / "classifiers"
     root.mkdir()
-    (root / "no-name.md").write_text(
-        "---\ndescription: d\nlabels: [A]\n---\nbody\n"
-    )
+    (root / "no-name.md").write_text("---\ndescription: d\nlabels: [A]\n---\nbody\n")
     (root / "no-desc.md").write_text("---\nname: x\nlabels: [A]\n---\nbody\n")
     (root / "no-body.md").write_text(
         "---\nname: x\ndescription: d\nlabels: [A]\n---\n\n"
     )
-    (root / "no-labels.md").write_text(
-        "---\nname: x\ndescription: d\n---\nbody\n"
-    )
+    (root / "no-labels.md").write_text("---\nname: x\ndescription: d\n---\nbody\n")
     problems = validate(root)
     assert any("name" in p for p in problems)
     assert any("description" in p for p in problems)

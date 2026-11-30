@@ -54,9 +54,7 @@ def _password(io: WizardIO, user: str) -> str:
 
 
 def _dirs(io: WizardIO, verb: str, home: Path) -> tuple[Path, ...]:
-    raw = io.prompt(
-        f"  directories chief may {verb}, space-separated (empty = none): "
-    )
+    raw = io.prompt(f"  directories chief may {verb}, space-separated (empty = none): ")
     chosen: list[Path] = []
     for token in raw.split():
         path = Path(token).expanduser()
@@ -74,16 +72,17 @@ def ask(io: WizardIO, *, home: Path) -> Answers:
         "chief can run as its own system user, with its own Apple ID — you "
         "text it as an ordinary contact instead of texting yourself."
     )
-    answer = io.prompt(
-        "  [c]reate an account, use an [e]xisting one, or run as you [n]? "
-        "[C/e/n]: "
-    ).strip().lower()
+    answer = (
+        io.prompt(
+            "  [c]reate an account, use an [e]xisting one, or run as you [n]? [C/e/n]: "
+        )
+        .strip()
+        .lower()
+    )
     if answer in ("n", "no"):
         io.say("account: declined — chief runs as you, exactly as before.")
         return Answers(DECLINED)
-    user = (
-        io.prompt(f"  account name [{DEFAULT_USER}]: ").strip() or DEFAULT_USER
-    )
+    user = io.prompt(f"  account name [{DEFAULT_USER}]: ").strip() or DEFAULT_USER
     choice = EXISTING if answer in ("e", "existing") else CREATE
     password = _password(io, user) if choice == CREATE else ""
     io.say("Which of your directories may chief reach? Default is none.")

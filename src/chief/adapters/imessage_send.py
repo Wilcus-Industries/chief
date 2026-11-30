@@ -25,9 +25,7 @@ def owner_send_guard(
     """A shell-tool guard refusing out-of-band sends to an owner handle."""
     # Lowercased for matching: Apple-ID email handles are case-insensitive,
     # so `Owner@iCloud.com` must block `imsg send --to owner@icloud.com`.
-    handles = tuple(
-        h.strip().lstrip("+").lower() for h in owner_handles if h.strip()
-    )
+    handles = tuple(h.strip().lstrip("+").lower() for h in owner_handles if h.strip())
 
     def guard(command: str) -> str | None:
         if not handles:
@@ -70,8 +68,14 @@ SEND_TEXT_SCRIPT = (
 async def run_jxa_subprocess(script: str, argv: tuple[str, ...]) -> str:
     """Run a JXA script via ``osascript``; script and argv never spliced."""
     proc = await asyncio.create_subprocess_exec(
-        "osascript", "-l", "JavaScript", "-e", script, *argv,
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        "osascript",
+        "-l",
+        "JavaScript",
+        "-e",
+        script,
+        *argv,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
     )
     stdout, stderr = await proc.communicate()
     if proc.returncode != 0:

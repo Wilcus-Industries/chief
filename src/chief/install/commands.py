@@ -136,8 +136,7 @@ def _dispatch(args: argparse.Namespace) -> int:  # noqa: PLR0911
             return 0
         running = status.current or "an unrecorded base"
         print(
-            f"{status.latest} is out (this box is on {running}) "
-            "— run `chief update`."
+            f"{status.latest} is out (this box is on {running}) — run `chief update`."
         )
         return 0
     if command == "uninstall":

@@ -80,9 +80,7 @@ class WindowResolver:
             timeout=httpx.Timeout(30, connect=10)
         )
         try:
-            resp = await client.get(
-                f"{self._base_url}/models", headers=self._headers
-            )
+            resp = await client.get(f"{self._base_url}/models", headers=self._headers)
             if resp.status_code != 200:
                 logger.warning("model-window fetch: HTTP %s", resp.status_code)
                 return None

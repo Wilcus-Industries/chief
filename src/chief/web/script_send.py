@@ -47,7 +47,10 @@ function composerKey(e, touch){
 }
 """
 
-SEND_SCRIPT = PENDING_SCRIPT + KEYS_SCRIPT + """
+SEND_SCRIPT = (
+    PENDING_SCRIPT
+    + KEYS_SCRIPT
+    + """
 const pending = {};  /* thread -> [{text, mode, seen}] sent, not yet taken */
 const TOUCH = matchMedia("(pointer: coarse)").matches;
 const PENDING_TAG = {queued: "queued", injected: "interrupt \\u2014 next step"};
@@ -136,3 +139,4 @@ input.addEventListener("keydown", (e) => {
   e.preventDefault(); send(act === "interrupt");
 });
 """
+)

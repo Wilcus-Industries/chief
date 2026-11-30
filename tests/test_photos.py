@@ -53,7 +53,8 @@ class PhotoStore(FakeStore):
                 "CREATE TABLE attachment (ROWID INTEGER PRIMARY KEY, filename TEXT,"
                 " mime_type TEXT, transfer_name TEXT, total_bytes INTEGER);"
                 "CREATE TABLE message_attachment_join (message_id INTEGER,"
-                " attachment_id INTEGER);")
+                " attachment_id INTEGER);"
+            )
 
     def add_photo(self, sender: str, caption: str, image: Path, **kw: Any) -> int:
         self.add_message(sender, f"{MARK}{caption}", **kw)
@@ -61,9 +62,11 @@ class PhotoStore(FakeStore):
             rowid = int(conn.execute("SELECT MAX(ROWID) FROM message").fetchone()[0])
             att = conn.execute(
                 "INSERT INTO attachment (filename, mime_type) VALUES (?, ?)",
-                (str(image), "image/heic")).lastrowid
-            conn.execute("INSERT INTO message_attachment_join VALUES (?, ?)",
-                         (rowid, att))
+                (str(image), "image/heic"),
+            ).lastrowid
+            conn.execute(
+                "INSERT INTO message_attachment_join VALUES (?, ?)", (rowid, att)
+            )
         return rowid
 
 
@@ -168,9 +171,14 @@ async def test_owner_photo_reaches_the_turn_and_a_strangers_does_not(
         return "sent"
 
     adapter = IMessageAdapter(
-        on_message, db_path=store.path, cursor_path=tmp_path / "cursor",
-        owner_handles=(OWNER,), run_jxa=run_jxa, dedicated=True,
-        stash=ImageStash(tmp_path / "stash", CopyConvert(), wait=0))
+        on_message,
+        db_path=store.path,
+        cursor_path=tmp_path / "cursor",
+        owner_handles=(OWNER,),
+        run_jxa=run_jxa,
+        dedicated=True,
+        stash=ImageStash(tmp_path / "stash", CopyConvert(), wait=0),
+    )
     await adapter.poll_once()
     await adapter.drain()
     # Threads run in parallel: the photo stash holds up only its own thread.
@@ -224,11 +232,18 @@ async def test_session_persists_paths_and_sends_the_image(
     await store.ensure_session("t", "imessage")
     provider = FakeProvider([text_turn("a cat")])
     session = Session(
-        thread_key="t", provider=provider, tools=ToolRegistry(), store=store,
-        model="m", system_prompt="s", history=[],
-        turn_semaphore=asyncio.Semaphore(1))
-    await session.run_turn("what is it", lambda _: asyncio.sleep(0),
-                           images=(str(path),))
+        thread_key="t",
+        provider=provider,
+        tools=ToolRegistry(),
+        store=store,
+        model="m",
+        system_prompt="s",
+        history=[],
+        turn_semaphore=asyncio.Semaphore(1),
+    )
+    await session.run_turn(
+        "what is it", lambda _: asyncio.sleep(0), images=(str(path),)
+    )
     persisted = await store.load("t")
     assert persisted[0][IMAGES_KEY] == [str(path)]
     assert "base64" not in json.dumps(persisted), "the row keeps the path only"
@@ -259,8 +274,11 @@ def test_history_stashes_owner_photos_in_a_shared_chat(tmp_path: Path) -> None:
     store.add_photo(OWNER, "fit check", picture(tmp_path), group=True, chat=GC)
     store.add_photo(HENRY, "", picture(tmp_path), group=True, chat=GC)
     convert = CopyConvert()
-    history = IMessageHistory([HistoryStore(store.path, "chief")], (OWNER,),
-                              stash=ImageStash(tmp_path / "stash", convert, wait=0))
+    history = IMessageHistory(
+        [HistoryStore(store.path, "chief")],
+        (OWNER,),
+        stash=ImageStash(tmp_path / "stash", convert, wait=0),
+    )
     source, (owner, henry) = history.recent(GC, 10)
     assert owner.text == f"{PHOTO} fit check" and owner.owner_photos
     assert henry.text == NOT_SHOWN and not henry.owner_photos
@@ -272,8 +290,9 @@ def test_history_stashes_owner_photos_in_a_shared_chat(tmp_path: Path) -> None:
 def test_only_the_newest_photos_load(tmp_path: Path) -> None:
     path = tmp_path / "a.jpg"
     path.write_bytes(JPEG)
-    messages = [user_message(f"m{i}", images=(str(path),))
-                for i in range(MAX_LOADED + 2)]
+    messages = [
+        user_message(f"m{i}", images=(str(path),)) for i in range(MAX_LOADED + 2)
+    ]
     sent = for_model(messages, images=True)
     assert isinstance(sent[0]["content"], str) and isinstance(sent[1]["content"], str)
     assert all(isinstance(m["content"], list) for m in sent[2:])
@@ -292,7 +311,6 @@ def test_a_handle_spelled_like_a_role_is_never_that_role() -> None:
         group = map_row("imessage", sender, "hi", 0, "chat1", 0, 0, frozenset(), True)
         assert one is not None and one.sender == f"handle:{sender}"
         assert group is not None and group.sender == f"handle:{sender}"
-
 
 
 def test_one_message_with_many_photos_loads_its_newest(tmp_path: Path) -> None:
@@ -320,8 +338,9 @@ class RefusesImages:
     def __init__(self) -> None:
         self.calls: list[list[dict[str, Any]]] = []
 
-    async def stream(self, *, model: str, messages: list[dict[str, Any]],
-                     tools: list[Any]) -> AsyncIterator[Any]:
+    async def stream(
+        self, *, model: str, messages: list[dict[str, Any]], tools: list[Any]
+    ) -> AsyncIterator[Any]:
         self.calls.append(messages)
         if any(isinstance(m.get("content"), list) for m in messages):
             raise ProviderError("model does not support images")
@@ -337,8 +356,13 @@ async def test_a_text_only_model_gets_the_photos_as_stubs(tmp_path: Path) -> Non
         return None
 
     done = await stream_once(
-        provider, "m", [user_message("look", images=(str(path),))],
-        ToolRegistry(), nothing, None)
+        provider,
+        "m",
+        [user_message("look", images=(str(path),))],
+        ToolRegistry(),
+        nothing,
+        None,
+    )
     assert done.text == "described in words" and len(provider.calls) == 2
     assert STUB in provider.calls[1][0]["content"]
 
@@ -363,9 +387,15 @@ async def test_a_photo_turn_is_never_injected_and_keeps_its_photo(
         return True
 
     adapter = IMessageAdapter(
-        on_message, db_path=store.path, cursor_path=tmp_path / "cursor",
-        owner_handles=(OWNER,), run_jxa=run_jxa, dedicated=True, inject=inject,
-        stash=ImageStash(tmp_path / "stash", CopyConvert(), wait=0))
+        on_message,
+        db_path=store.path,
+        cursor_path=tmp_path / "cursor",
+        owner_handles=(OWNER,),
+        run_jxa=run_jxa,
+        dedicated=True,
+        inject=inject,
+        stash=ImageStash(tmp_path / "stash", CopyConvert(), wait=0),
+    )
     await adapter.poll_once()
     await adapter.drain()
     assert [m.text for m in injected] == ["mid-turn text"]
@@ -388,9 +418,13 @@ async def test_self_mode_keeps_two_caption_less_photos(tmp_path: Path) -> None:
         return "sent"
 
     adapter = IMessageAdapter(
-        on_message, db_path=store.path, cursor_path=tmp_path / "cursor",
-        owner_handles=(OWNER,), run_jxa=run_jxa,
-        stash=ImageStash(tmp_path / "stash", CopyConvert(), wait=0))
+        on_message,
+        db_path=store.path,
+        cursor_path=tmp_path / "cursor",
+        owner_handles=(OWNER,),
+        run_jxa=run_jxa,
+        stash=ImageStash(tmp_path / "stash", CopyConvert(), wait=0),
+    )
     await adapter.poll_once()
     await adapter.drain()
     assert len(delivered) == 2, "two photos are two messages, not twins"

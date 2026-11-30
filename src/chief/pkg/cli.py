@@ -50,13 +50,15 @@ def discover(
     rows = []
     for package in library.scan():
         source = "bundled" if _under(package, bundled_root) else "cloned"
-        rows.append(Row(
-            name=package.name,
-            description=package.description,
-            source=source,
-            installed=package.name in installed,
-            path=package.path,
-        ))
+        rows.append(
+            Row(
+                name=package.name,
+                description=package.description,
+                source=source,
+                installed=package.name in installed,
+                path=package.path,
+            )
+        )
     return sorted(rows, key=lambda r: r.name)
 
 

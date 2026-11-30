@@ -65,7 +65,8 @@ def message_tokens(messages: list[dict[str, Any]]) -> int:
 
 def is_note(message: dict[str, Any]) -> bool:
     return message.get("role") == "system" and str(
-        message.get("content", "")).startswith(NOTE_PREFIX)
+        message.get("content", "")
+    ).startswith(NOTE_PREFIX)
 
 
 class Compactor:
@@ -117,18 +118,20 @@ class Compactor:
             # for nothing — especially bad on the unattended nightly force path.
             logger.warning("compaction aborted: summarizer returned empty")
             return None
-        logger.info(
-            "compacted %d messages into a note, kept %d", len(old), len(recent)
-        )
+        logger.info("compacted %d messages into a note, kept %d", len(old), len(recent))
         return [{"role": "system", "content": NOTE_PREFIX + summary}, *recent]
 
     async def _due(
-        self, messages: list[dict[str, Any]], model: str | None,
+        self,
+        messages: list[dict[str, Any]],
+        model: str | None,
         thread: tuple[str, str] | None,
     ) -> bool:
         if (
-            self._message_budget > 0 and thread is not None
-            and self._budgeted is not None and self._budgeted(*thread)
+            self._message_budget > 0
+            and thread is not None
+            and self._budgeted is not None
+            and self._budgeted(*thread)
             and message_tokens(messages) >= self._message_budget
             # Only when there is real history to fold: a kept tail that alone
             # passes the budget would otherwise re-summarize every turn.

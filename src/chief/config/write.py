@@ -44,7 +44,7 @@ def set_dedicated_mode(config_path: Path = Path("config.yaml")) -> bool:
     block = re.search(r"^imessage:[ \t]*$", text, re.M)
     if block is None:
         return False
-    match = re.search(r"^([ \t]+)mode:[ \t]*\S+[ \t]*$", text[block.end():], re.M)
+    match = re.search(r"^([ \t]+)mode:[ \t]*\S+[ \t]*$", text[block.end() :], re.M)
     if match is None:
         return False
     start, end = block.end() + match.start(), block.end() + match.end()

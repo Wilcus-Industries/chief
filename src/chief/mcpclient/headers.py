@@ -27,9 +27,7 @@ def expand_headers(
     be read, so the caller can skip the one server instead of sending a literal
     placeholder to it.
     """
-    return {
-        header: _expand(header, value, read) for header, value in raw.items()
-    }
+    return {header: _expand(header, value, read) for header, value in raw.items()}
 
 
 def _expand(header: str, value: str, read: Callable[[Path], str]) -> str:

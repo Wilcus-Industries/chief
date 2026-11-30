@@ -42,9 +42,7 @@ def render_transcript(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
             rows.append({"role": "thinking", "text": thinking})
         text = _content_text(message.get("content")).strip()
         if text:
-            rows.append(
-                {"role": "owner" if role == "user" else "chief", "text": text}
-            )
+            rows.append({"role": "owner" if role == "user" else "chief", "text": text})
         for call in message.get("tool_calls") or []:
             function = call.get("function", {})
             rows.append(

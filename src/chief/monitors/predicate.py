@@ -91,7 +91,9 @@ def build_predicate(
     scope = (
         {"sender": scope_sender}
         if scope_sender
-        else {"thread_key": scope_thread} if scope_thread else None
+        else {"thread_key": scope_thread}
+        if scope_thread
+        else None
     )
     if pattern is not None:
         if scope is not None:

@@ -251,15 +251,28 @@ def test_wizard_typesafe_key_is_optional(tmp_path: Path) -> None:
     config = tmp_path / "config.yaml"
     config.write_text(CONFIG)
     secrets = tmp_path / "secrets"
-    io, said = make_io(answers=["", ""], secrets=["pw12345678", "pw12345678",
-                                                   "sk-or", "ts-key"])
-    result = run_wizard(secrets_dir=secrets, config_path=config, io=io,
-                        interactive=True, env={}, validate=lambda key: None)
+    io, said = make_io(
+        answers=["", ""], secrets=["pw12345678", "pw12345678", "sk-or", "ts-key"]
+    )
+    result = run_wizard(
+        secrets_dir=secrets,
+        config_path=config,
+        io=io,
+        interactive=True,
+        env={},
+        validate=lambda key: None,
+    )
     assert result.screen == "set"
     assert (secrets / "typesafe_api_key").read_text() == "ts-key\n"
     rerun, _ = make_io(answers=[""])  # the budget cap is still unset
-    again = run_wizard(secrets_dir=secrets, config_path=config, io=rerun,
-                       interactive=True, env={}, validate=lambda key: None)
+    again = run_wizard(
+        secrets_dir=secrets,
+        config_path=config,
+        io=rerun,
+        interactive=True,
+        env={},
+        validate=lambda key: None,
+    )
     assert again.screen == "kept"
 
 
@@ -267,15 +280,25 @@ def test_wizard_skipped_typesafe_says_the_fallback(tmp_path: Path) -> None:
     config = tmp_path / "config.yaml"
     config.write_text(CONFIG)
     io, said = make_io()
-    result = run_wizard(secrets_dir=tmp_path / "secrets", config_path=config,
-                        io=io, interactive=False,
-                        env={"CHIEF_OPENROUTER_KEY": "sk"}, validate=lambda k: None)
+    result = run_wizard(
+        secrets_dir=tmp_path / "secrets",
+        config_path=config,
+        io=io,
+        interactive=False,
+        env={"CHIEF_OPENROUTER_KEY": "sk"},
+        validate=lambda k: None,
+    )
     assert result.screen == "skipped"
     assert any("screen_fallback" in line for line in said)
     headless, _ = make_io()
-    result = run_wizard(secrets_dir=tmp_path / "s2", config_path=config,
-                        io=headless, interactive=False,
-                        env={"CHIEF_TYPESAFE_KEY": "ts-env"}, validate=lambda k: None)
+    result = run_wizard(
+        secrets_dir=tmp_path / "s2",
+        config_path=config,
+        io=headless,
+        interactive=False,
+        env={"CHIEF_TYPESAFE_KEY": "ts-env"},
+        validate=lambda k: None,
+    )
     assert (tmp_path / "s2" / "typesafe_api_key").read_text() == "ts-env\n"
 
 
@@ -320,9 +343,7 @@ class FakeRunner:
 
 def test_linux_service_install_writes_unit_and_enables(tmp_path: Path) -> None:
     runner = FakeRunner()
-    manager = ServiceManager(
-        platform="linux", home=tmp_path, runner=runner, uid=1000
-    )
+    manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
     manager.install(repo_dir=tmp_path, launcher=tmp_path / "chief")
     assert manager.unit_path.is_file()
     joined = [" ".join(c) for c in runner.calls]
@@ -335,9 +356,7 @@ def test_darwin_restart_kickstarts_without_booting_out(tmp_path: Path) -> None:
     half-holding the label, the bootstrap that follows fails, and chief stays
     down while the caller sees success — a real outage, once."""
     runner = FakeRunner()
-    manager = ServiceManager(
-        platform="darwin", home=tmp_path, runner=runner, uid=501
-    )
+    manager = ServiceManager(platform="darwin", home=tmp_path, runner=runner, uid=501)
     manager.restart()
     joined = [" ".join(c) for c in runner.calls]
     assert joined == ["launchctl kickstart -k gui/501/com.chief.daemon"]
@@ -348,9 +367,7 @@ def test_darwin_restart_bootstraps_when_the_label_is_gone(
     tmp_path: Path,
 ) -> None:
     runner = FakeRunner(fails={"kickstart -k": "no such service"})
-    manager = ServiceManager(
-        platform="darwin", home=tmp_path, runner=runner, uid=501
-    )
+    manager = ServiceManager(platform="darwin", home=tmp_path, runner=runner, uid=501)
     manager.restart()
     joined = [" ".join(c) for c in runner.calls]
     assert any("bootstrap gui/501" in c for c in joined)
@@ -358,9 +375,7 @@ def test_darwin_restart_bootstraps_when_the_label_is_gone(
 
 def test_uninstall_purge_needs_confirmation(tmp_path: Path) -> None:
     runner = FakeRunner()
-    manager = ServiceManager(
-        platform="linux", home=tmp_path, runner=runner, uid=1000
-    )
+    manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
     (tmp_path / "data").mkdir()
     said: list[str] = []
     code = uninstall(
@@ -382,9 +397,7 @@ def test_uninstall_purge_needs_confirmation(tmp_path: Path) -> None:
 # that split, or a way git can fail without the daemon noticing.
 
 
-def _cache(
-    tmp_path: Path, *, current: str, latest: str, age: float = 0.0
-) -> Path:
+def _cache(tmp_path: Path, *, current: str, latest: str, age: float = 0.0) -> Path:
     path = tmp_path / "update_status.json"
     path.write_text(
         json.dumps(
@@ -408,8 +421,6 @@ async def _drain() -> None:
     pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
     if pending:
         await asyncio.gather(*pending)
-
-
 
 
 def test_notice_is_silent_when_there_is_no_news() -> None:
@@ -493,9 +504,7 @@ async def test_concurrent_sessions_do_not_stampede_the_refresh(
     monkeypatch.setattr(updatecheck, "_refreshing", False)
     refreshes: list[Path] = []
 
-    def counting_refresh(
-        repo_dir: Path, *, status_path: Path
-    ) -> UpdateStatus | None:
+    def counting_refresh(repo_dir: Path, *, status_path: Path) -> UpdateStatus | None:
         refreshes.append(repo_dir)
         return None
 
@@ -517,22 +526,40 @@ def test_darwin_account_plan_is_pinned() -> None:
         platform="darwin", owner="owner", password="hunter2", email="c@l"
     )
     assert [list(step.command()) for step in plan.steps] == [
-        ["sudo", "sysadminctl", "-addUser", "chief", "-fullName", "chief",
-         "-home", "/Users/chief", "-shell", "/bin/zsh", "-password", "-"],
+        [
+            "sudo",
+            "sysadminctl",
+            "-addUser",
+            "chief",
+            "-fullName",
+            "chief",
+            "-home",
+            "/Users/chief",
+            "-shell",
+            "/bin/zsh",
+            "-password",
+            "-",
+        ],
         ["sudo", "dseditgroup", "-o", "create", "chief"],
-        ["sudo", "dseditgroup", "-o", "edit", "-a", "chief", "-t", "user",
-         "chief"],
-        ["sudo", "dseditgroup", "-o", "edit", "-a", "owner", "-t", "user",
-         "chief"],
+        ["sudo", "dseditgroup", "-o", "edit", "-a", "chief", "-t", "user", "chief"],
+        ["sudo", "dseditgroup", "-o", "edit", "-a", "owner", "-t", "user", "chief"],
         ["sudo", "chown", "-R", "chief:chief", "/opt/chief"],
         ["sudo", "chmod", "-R", "g+rwX", "/opt/chief"],
-        ["sudo", "find", "/opt/chief", "-type", "d", "-exec", "chmod", "g+s",
-         "{}", "+"],
+        [
+            "sudo",
+            "find",
+            "/opt/chief",
+            "-type",
+            "d",
+            "-exec",
+            "chmod",
+            "g+s",
+            "{}",
+            "+",
+        ],
         ["sudo", "chmod", "-R", "go-rwx", "/opt/chief/secrets"],
-        ["sudo", "-u", "chief", "git", "config", "--global", "user.name",
-         "chief"],
-        ["sudo", "-u", "chief", "git", "config", "--global", "user.email",
-         "c@l"],
+        ["sudo", "-u", "chief", "git", "config", "--global", "user.name", "chief"],
+        ["sudo", "-u", "chief", "git", "config", "--global", "user.email", "c@l"],
         ["git", "config", "--global", "--add", "safe.directory", "/opt/chief"],
     ]
     assert plan.home == Path("/Users/chief")
@@ -543,21 +570,37 @@ def test_linux_account_plan_is_pinned() -> None:
         platform="linux", owner="owner", password="hunter2", email="c@l"
     )
     assert [list(step.command()) for step in plan.steps] == [
-        ["sudo", "useradd", "--create-home", "--home-dir", "/home/chief",
-         "--shell", "/bin/bash", "chief"],
+        [
+            "sudo",
+            "useradd",
+            "--create-home",
+            "--home-dir",
+            "/home/chief",
+            "--shell",
+            "/bin/bash",
+            "chief",
+        ],
         ["sudo", "chpasswd"],
         ["sudo", "groupadd", "--force", "chief"],
         ["sudo", "usermod", "-aG", "chief", "chief"],
         ["sudo", "usermod", "-aG", "chief", "owner"],
         ["sudo", "chown", "-R", "chief:chief", "/opt/chief"],
         ["sudo", "chmod", "-R", "g+rwX", "/opt/chief"],
-        ["sudo", "find", "/opt/chief", "-type", "d", "-exec", "chmod", "g+s",
-         "{}", "+"],
+        [
+            "sudo",
+            "find",
+            "/opt/chief",
+            "-type",
+            "d",
+            "-exec",
+            "chmod",
+            "g+s",
+            "{}",
+            "+",
+        ],
         ["sudo", "chmod", "-R", "go-rwx", "/opt/chief/secrets"],
-        ["sudo", "-u", "chief", "git", "config", "--global", "user.name",
-         "chief"],
-        ["sudo", "-u", "chief", "git", "config", "--global", "user.email",
-         "c@l"],
+        ["sudo", "-u", "chief", "git", "config", "--global", "user.name", "chief"],
+        ["sudo", "-u", "chief", "git", "config", "--global", "user.email", "c@l"],
         ["git", "config", "--global", "--add", "safe.directory", "/opt/chief"],
         ["sudo", "loginctl", "enable-linger", "chief"],
     ]
@@ -615,9 +658,7 @@ def test_unreadable_filevault_state_is_treated_as_encrypted() -> None:
     looks like it worked."""
     broken = FakeRunner(fails={"fdesetup": "boom"})
     assert disk_encrypted("darwin", broken) is None
-    plan = session_plan(
-        platform="darwin", encrypted=None, user="chief", password="pw"
-    )
+    plan = session_plan(platform="darwin", encrypted=None, user="chief", password="pw")
     assert plan.mechanism == SCREEN_SHARING
     assert any("assuming encrypted" in line for line in plan.manual)
 
@@ -628,8 +669,16 @@ def test_unencrypted_mac_gets_pinned_auto_login() -> None:
     )
     assert plan.mechanism == AUTO_LOGIN
     assert [list(s.command()) for s in plan.steps] == [
-        ["sudo", "sysadminctl", "-autologin", "set", "-userName", "chief",
-         "-password", "-"],
+        [
+            "sudo",
+            "sysadminctl",
+            "-autologin",
+            "set",
+            "-userName",
+            "chief",
+            "-password",
+            "-",
+        ],
     ]
     assert not any("hunter2" in a for s in plan.steps for a in s.command())
     assert plan.steps[0].stdin == "hunter2\n"
@@ -640,8 +689,13 @@ def test_encrypted_mac_gets_pinned_screen_sharing_and_a_human_step() -> None:
     assert plan.mechanism == SCREEN_SHARING
     assert [list(s.command()) for s in plan.steps] == [
         ["sudo", "launchctl", "enable", "system/com.apple.screensharing"],
-        ["sudo", "launchctl", "load", "-w",
-         "/System/Library/LaunchDaemons/com.apple.screensharing.plist"],
+        [
+            "sudo",
+            "launchctl",
+            "load",
+            "-w",
+            "/System/Library/LaunchDaemons/com.apple.screensharing.plist",
+        ],
     ]
     assert any("vnc://127.0.0.1" in line for line in plan.manual)
     assert any("log in as chief" in line for line in plan.manual)
@@ -679,9 +733,7 @@ def _posture_runner(*, filevault: str, auto: str | None, session: bool) -> "Fake
 
 
 def test_posture_reads_the_three_facts() -> None:
-    runner = _posture_runner(
-        filevault="FileVault is On.\n", auto=None, session=True
-    )
+    runner = _posture_runner(filevault="FileVault is On.\n", auto=None, session=True)
     state = read_posture(platform="darwin", user="chief", uid=502, runner=runner)
     assert (state.encryption, state.auto_login, state.session) == (
         "on",
@@ -695,9 +747,7 @@ def test_posture_reads_the_three_facts() -> None:
 def test_posture_catches_the_silent_auto_login_breakage() -> None:
     """The whole reason the check exists: an OS update clears autoLoginUser,
     chief never comes back after the next reboot, and nothing says so."""
-    runner = _posture_runner(
-        filevault="FileVault is Off.\n", auto=None, session=False
-    )
+    runner = _posture_runner(filevault="FileVault is Off.\n", auto=None, session=False)
     state = read_posture(platform="darwin", user="chief", uid=502, runner=runner)
     problems = state.problems()
     assert any("no graphical session" in p for p in problems)
@@ -706,9 +756,7 @@ def test_posture_catches_the_silent_auto_login_breakage() -> None:
 
 
 def test_posture_flags_auto_login_that_an_encrypted_disk_will_ignore() -> None:
-    runner = _posture_runner(
-        filevault="FileVault is On.\n", auto="chief", session=True
-    )
+    runner = _posture_runner(filevault="FileVault is On.\n", auto="chief", session=True)
     state = read_posture(platform="darwin", user="chief", uid=502, runner=runner)
     assert any("macOS ignores it" in p for p in state.problems())
 
@@ -960,8 +1008,7 @@ def test_the_mode_flip_finds_the_imessage_block_not_the_first_mode_key(
     )
     assert set_dedicated_mode(config)
     assert config.read_text() == (
-        "update:\n  mode: clean-only\nimessage:\n  enabled: true\n"
-        "  mode: dedicated\n"
+        "update:\n  mode: clean-only\nimessage:\n  enabled: true\n  mode: dedicated\n"
     )
 
 
@@ -1013,8 +1060,13 @@ class ScriptedRunner:
 
 
 def darwin(tmp_path: Path, runner: Any) -> ServiceManager:
-    return ServiceManager(platform="darwin", home=tmp_path, runner=runner,
-                          uid=501, sleep=lambda seconds: None)
+    return ServiceManager(
+        platform="darwin",
+        home=tmp_path,
+        runner=runner,
+        uid=501,
+        sleep=lambda seconds: None,
+    )
 
 
 def test_darwin_reinstall_waits_for_bootout_before_bootstrapping(
@@ -1053,21 +1105,15 @@ def test_the_service_definition_can_be_written_without_starting_it(
     """launchd cannot bootstrap into a session that does not exist yet: the
     dedicated install writes the plist and lets chief's first login load it."""
     runner = FakeRunner()
-    manager = ServiceManager(
-        platform="darwin", home=tmp_path, runner=runner, uid=502
-    )
-    manager.install(
-        repo_dir=tmp_path, launcher=tmp_path / "chief", start=False
-    )
+    manager = ServiceManager(platform="darwin", home=tmp_path, runner=runner, uid=502)
+    manager.install(repo_dir=tmp_path, launcher=tmp_path / "chief", start=False)
     assert manager.plist_path.is_file()
     assert runner.calls == []
 
 
 def test_uninstall_keeps_the_system_account_unless_asked(tmp_path: Path) -> None:
     runner = FakeRunner()
-    manager = ServiceManager(
-        platform="linux", home=tmp_path, runner=runner, uid=1000
-    )
+    manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
     said: list[str] = []
     steps = RecordingRunner()
     uninstall(
@@ -1086,9 +1132,7 @@ def test_uninstall_keeps_the_system_account_unless_asked(tmp_path: Path) -> None
 
 def test_uninstall_removes_the_account_when_asked(tmp_path: Path) -> None:
     runner = FakeRunner()
-    manager = ServiceManager(
-        platform="linux", home=tmp_path, runner=runner, uid=1000
-    )
+    manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
     steps = RecordingRunner()
     uninstall(
         service=manager,

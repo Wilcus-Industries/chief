@@ -18,9 +18,7 @@ Runner = Callable[[Sequence[str]], "subprocess.CompletedProcess[str]"]
 
 def default_runner(argv: Sequence[str]) -> "subprocess.CompletedProcess[str]":
     try:
-        return subprocess.run(
-            list(argv), capture_output=True, text=True, check=False
-        )
+        return subprocess.run(list(argv), capture_output=True, text=True, check=False)
     except FileNotFoundError:
         return subprocess.CompletedProcess(
             list(argv), 127, stdout="", stderr=f"{argv[0]}: command not found"

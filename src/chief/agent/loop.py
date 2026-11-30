@@ -122,8 +122,14 @@ async def run_turn(
                 await on_interim(completion.text)
         else:
             await _dispatch_calls(
-                completion.tool_calls, tools, messages, seen_calls,
-                post_tool, on_commit, on_tool, on_tool_result,
+                completion.tool_calls,
+                tools,
+                messages,
+                seen_calls,
+                post_tool,
+                on_commit,
+                on_tool,
+                on_tool_result,
             )
         for user_message in await inbox.take() if inbox is not None else []:
             messages.append(user_message)
@@ -173,4 +179,3 @@ async def _dispatch_calls(
             await on_commit(message)
         if on_tool_result is not None:
             await on_tool_result(call, result)
-

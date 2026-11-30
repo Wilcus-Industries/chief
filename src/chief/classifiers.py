@@ -83,8 +83,12 @@ class Classifier:
     """Runs a named classifier definition against text, returning one label."""
 
     def __init__(
-        self, provider: Provider, registry: ClassifierRegistry, default_model: str,
-        *, typesafe: Asker | None = None,
+        self,
+        provider: Provider,
+        registry: ClassifierRegistry,
+        default_model: str,
+        *,
+        typesafe: Asker | None = None,
     ) -> None:
         self._provider = provider
         self._registry = registry
@@ -92,7 +96,11 @@ class Classifier:
         self.typesafe = typesafe
 
     async def classify(
-        self, name: str, text: str, *, model: str | None = None,
+        self,
+        name: str,
+        text: str,
+        *,
+        model: str | None = None,
         typesafe: bool = True,
     ) -> str:
         """One declared label. TypeSafe answers first when configured (a typed
@@ -105,8 +113,9 @@ class Classifier:
             try:
                 return await _typesafe_label(self.typesafe, definition, text)
             except TypeSafeError as exc:
-                logger.warning("classifier %s: TypeSafe failed (%s); LLM path",
-                               name, exc)
+                logger.warning(
+                    "classifier %s: TypeSafe failed (%s); LLM path", name, exc
+                )
         model = model or definition.model or self._default_model
         system = (
             f"{definition.prompt}\n\nRespond with exactly one of these labels "
@@ -132,11 +141,10 @@ class Classifier:
         return self._registry.get(name)
 
 
-async def _typesafe_label(
-    client: Asker, definition: ClassifierDef, text: str
-) -> str:
+async def _typesafe_label(client: Asker, definition: ClassifierDef, text: str) -> str:
     answers = await client.ask(
-        {"text": text}, {"label": choice(definition.prompt, definition.labels)},
+        {"text": text},
+        {"label": choice(definition.prompt, definition.labels)},
         spend_key=f"classifier:{definition.name}",
     )
     label = _match_label(answers["label"].choice or "", definition.labels)

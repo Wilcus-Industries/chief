@@ -70,9 +70,7 @@ def test_build_indexes_only_in_scope_notes(vault: Path, embedder: Any) -> None:
     assert count == 5
 
 
-def test_semantic_search_returns_the_relevant_chunk(
-    vault: Path, embedder: Any
-) -> None:
+def test_semantic_search_returns_the_relevant_chunk(vault: Path, embedder: Any) -> None:
     index = _index(vault, embedder)
     index.build()
     hits = index.search("water leaking through the ceiling when it rains", k=3)

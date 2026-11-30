@@ -72,8 +72,7 @@ class McpManager:
             if config.auth == "oauth" and self._broker is not None:
                 self._broker.disabled(config.name)  # nothing is running it now
             raise TimeoutError(
-                f"mcp server {config.name} did not connect within "
-                f"{config.timeout:g}s"
+                f"mcp server {config.name} did not connect within {config.timeout:g}s"
             ) from None
 
     async def stop(self) -> None:
@@ -92,12 +91,15 @@ class McpManager:
             # A typo'd include silently drops a tool the owner meant to keep.
             logger.warning(
                 "mcp server %s: tool filter globs match no tool: %s",
-                server, ", ".join(stale),
+                server,
+                ", ".join(stale),
             )
         if len(tools) < len(listing.tools):
             logger.info(
                 "mcp server %s: registered %d of %d tools (include/exclude_tools)",
-                server, len(tools), len(listing.tools),
+                server,
+                len(tools),
+                len(listing.tools),
             )
         for tool in tools:
             spec = ToolSpec(
@@ -110,7 +112,8 @@ class McpManager:
                 logger.warning(
                     "mcp server %s tool %s takes an argument named 'context'; "
                     "session_context replaces it with chief's session context",
-                    server, tool.name,
+                    server,
+                    tool.name,
                 )
             handler = self._make_handler(server, tool.name, config.session_context)
             self._registry.register(
