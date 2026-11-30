@@ -19,7 +19,8 @@ async def refuse_over_budget(
 ) -> TurnResult:
     """Record the owner's message (``user``, already built and stamped like any
     turn's) and the refusal, and return it when the budget is spent and no
-    downgrade model is configured — the turn never reaches the provider."""
+    downgrade model is configured — the turn never reaches the provider.
+    """
     text = (
         f"budget exhausted (${status.spent:.2f} of ${status.cap:.2f} this "
         "cycle) and no downgrade model is configured; not running this turn"

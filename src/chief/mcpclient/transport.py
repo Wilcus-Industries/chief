@@ -16,7 +16,8 @@ async def open_session(
     """Open ``config``'s transport and an initialized session on it.
 
     Both close with ``stack``. ``auth`` rides on a url server's requests (the
-    OAuth provider); a stdio server has no use for it."""
+    OAuth provider); a stdio server has no use for it.
+    """
     if config.url is not None:
         read, write, _ = await stack.enter_async_context(
             streamablehttp_client(config.url, headers=config.headers, auth=auth)

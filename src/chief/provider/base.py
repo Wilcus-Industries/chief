@@ -105,7 +105,8 @@ def for_model(
     prefixed here — so a message reaches the model byte-identical on every
     call, which is what keeps provider prompt caches hitting. ``images`` loads
     stored photo paths as content parts (only the real model call does);
-    without it they read as ``[photo]`` stubs (see ``provider.images``)."""
+    without it they read as ``[photo]`` stubs (see ``provider.images``).
+    """
     load = loadable(messages) if images else {}
     return [_for_model(m, load.get(i, 0)) for i, m in enumerate(messages)]
 

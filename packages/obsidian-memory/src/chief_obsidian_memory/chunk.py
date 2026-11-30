@@ -20,7 +20,8 @@ _HEADING = re.compile(r"^#{1,6}\s+(.*)$")
 class Chunk:
     """One indexable section of a note: its vault-relative path (posix), the
     heading it falls under (empty for pre-heading content), and the composed
-    text that gets embedded (heading + body, so the heading informs the vector)."""
+    text that gets embedded (heading + body, so the heading informs the vector).
+    """
 
     note_path: str
     heading: str
@@ -29,7 +30,8 @@ class Chunk:
 
 def chunk_note(note_path: str, text: str) -> list[Chunk]:
     """Split ``text`` into one chunk per heading (plus a leading chunk for any
-    pre-heading content). Empty sections are dropped."""
+    pre-heading content). Empty sections are dropped.
+    """
     sections: list[tuple[str, list[str]]] = [("", [])]
     for line in text.splitlines():
         matched = _HEADING.match(line)
@@ -56,7 +58,8 @@ def _compose(heading: str, body: str) -> str:
 
 def iter_note_paths(vault: Path, settings: MemorySettings) -> Iterator[str]:
     """Yield the vault-relative posix path of each in-scope ``.md`` note, without
-    reading any file — the cheap walk the mtime-gated sweep stats over."""
+    reading any file — the cheap walk the mtime-gated sweep stats over.
+    """
     for path in sorted(vault.rglob("*.md")):
         rel = path.relative_to(vault).as_posix()
         if in_scope(rel, settings):
@@ -66,7 +69,8 @@ def iter_note_paths(vault: Path, settings: MemorySettings) -> Iterator[str]:
 def iter_notes(vault: Path, settings: MemorySettings) -> Iterator[tuple[str, str]]:
     """Yield ``(vault-relative posix path, text)`` for each in-scope ``.md``
     note. ``include`` (if set) whitelists path prefixes; ``exclude`` drops
-    them — so ``.obsidian/``, ``templates/`` and ``attachments/`` never index."""
+    them — so ``.obsidian/``, ``templates/`` and ``attachments/`` never index.
+    """
     for rel in iter_note_paths(vault, settings):
         yield rel, (vault / rel).read_text()
 
@@ -74,7 +78,8 @@ def iter_notes(vault: Path, settings: MemorySettings) -> Iterator[tuple[str, str
 def in_scope(rel: str, settings: MemorySettings) -> bool:
     """True when a vault-relative note path passes the include/exclude prefixes.
 
-    Shared by iteration and the wikilink graph so both index the same notes."""
+    Shared by iteration and the wikilink graph so both index the same notes.
+    """
     if settings.include and not rel.startswith(settings.include):
         return False
     return not rel.startswith(settings.exclude)

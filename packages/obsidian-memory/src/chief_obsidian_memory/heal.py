@@ -25,7 +25,8 @@ def content_hash(text: str) -> str:
 @dataclass(frozen=True)
 class IndexedNote:
     """What the index remembers about a note: the mtime it was embedded at (the
-    cheap staleness signal) and the hash of its bytes (the authoritative one)."""
+    cheap staleness signal) and the hash of its bytes (the authoritative one).
+    """
 
     mtime: float
     content_hash: str
@@ -35,7 +36,8 @@ def indexed_meta(collection: Any) -> dict[str, IndexedNote]:
     """note_path -> its indexed mtime + content hash, one entry per note.
 
     A note has one metadata row per chunk, all carrying the same mtime and
-    hash; collapsing on note_path leaves one record each."""
+    hash; collapsing on note_path leaves one record each.
+    """
     got = collection.get(include=["metadatas"])
     return {
         m["note_path"]: IndexedNote(mtime=m["mtime"], content_hash=m["content_hash"])
@@ -56,7 +58,8 @@ def sweep_plan(
     Robust to a note that vanishes between the walk and the ``stat`` (an
     external sync or an editor delete — the store lock only serializes chief's
     own processes) or that won't decode: it is skipped, never raised, so one
-    bad file can't abort the sweep and, with it, the whole search."""
+    bad file can't abort the sweep and, with it, the whole search.
+    """
     on_disk: set[str] = set()
     to_reindex: list[str] = []
     for rel in iter_note_paths(vault, settings):

@@ -93,7 +93,8 @@ class SessionManager:
     def peek(self, thread_key: str) -> Session | None:
         """The cached live session for a thread, or ``None`` — never creates
         one. Lets a read-only caller (the web history-tool route) check ``.busy``
-        without paying to spin up a session it isn't otherwise touching."""
+        without paying to spin up a session it isn't otherwise touching.
+        """
         return self._sessions.get(thread_key)
 
     async def _repair_interrupted(
@@ -135,7 +136,8 @@ class SessionManager:
     ) -> bool:
         """Register a thread without a live session (a monitor/schedule can wake
         it); ``stream_policy`` seeds the override at creation, or updates an
-        existing thread's. ``True`` only when a new row was made."""
+        existing thread's. ``True`` only when a new row was made.
+        """
         created = await self._store.ensure_session(thread_key, channel, stream_policy)
         if not created and stream_policy is not None:
             await self._store.set_stream_policy(thread_key, stream_policy)
@@ -162,7 +164,8 @@ class SessionManager:
     async def compact(self, thread_key: str) -> str:
         """Force-compact one thread now (``/compact`` + nightly autocompact) on
         the live session so in-memory history folds too (a store-only compaction
-        is clobbered by the session's next commit). Refuses an unknown thread."""
+        is clobbered by the session's next commit). Refuses an unknown thread.
+        """
         channel = await self._store.channel(thread_key)
         if channel is None:
             return f"no such thread: {thread_key}"
@@ -173,12 +176,14 @@ class SessionManager:
         """Add a callback run with the thread key after each successful
         clear/delete (the subagent pool cancels that thread's orphaned
         subagents; monitors forget their cursors into it). Late-bound: both
-        are built after the manager."""
+        are built after the manager.
+        """
         self._on_wipe.append(callback)
 
     async def clear(self, thread_key: str) -> bool:
         """Wipe a thread's transcript (keep the row); mid-turn refuses — see
-        :func:`chief.agent.wipe.wipe_thread`."""
+        :func:`chief.agent.wipe.wipe_thread`.
+        """
         return await self._wipe(thread_key, self._store.clear)
 
     async def delete(self, thread_key: str) -> bool:

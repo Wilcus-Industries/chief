@@ -27,7 +27,8 @@ class Notices:
     failure and connect handling, where a write that raised would end it, so one
     that cannot be written (left owned by another user, a full disk) is logged
     and the set in memory stays what this run goes by. The file keeps its old
-    contents: a restart may repeat a notice, or skip one."""
+    contents: a restart may repeat a notice, or skip one.
+    """
 
     def __init__(self, send: Send, target: Surface, path: Path) -> None:
         self._send = send

@@ -57,7 +57,8 @@ def run_wizard(
 ) -> WizardResult:
     """Run the five steps; headless installs drive them via env vars
     (CHIEF_OWNER_PASSWORD, CHIEF_OPENROUTER_KEY, CHIEF_TYPESAFE_KEY,
-    CHIEF_BUDGET_CAP, CHIEF_UPDATE_SCHEDULE)."""
+    CHIEF_BUDGET_CAP, CHIEF_UPDATE_SCHEDULE).
+    """
     return WizardResult(
         password=wizard_steps.password_step(
             secrets_dir, io, interactive=interactive, env=env

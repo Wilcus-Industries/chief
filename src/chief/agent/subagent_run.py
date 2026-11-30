@@ -58,14 +58,16 @@ class SubagentRun:
 
     async def take(self) -> list[dict[str, Any]]:
         """Drain the inbox: the user messages the loop (or an idle wake)
-        appends as they are."""
+        appends as they are.
+        """
         taken, self.inbox = self.inbox, []
         return taken
 
     def progress(self) -> str:
         """The last assistant text so far, cut short — the 'partial progress'
         in a kill or cancel notice. Read off the transcript, which the loop
-        grows in place, so a run killed mid-turn reports where it got to."""
+        grows in place, so a run killed mid-turn reports where it got to.
+        """
         said = (
             m["content"]
             for m in reversed(self.messages)
@@ -101,7 +103,8 @@ def describe_all(runs: list[SubagentRun]) -> str:
 
 class RunTools:
     """The run's dispatcher: its filtered, gated tools plus ``finish``, which
-    never reaches the gate — it only marks the run done."""
+    never reaches the gate — it only marks the run done.
+    """
 
     def __init__(self, inner: ToolDispatcher, run: SubagentRun) -> None:
         self._inner = inner

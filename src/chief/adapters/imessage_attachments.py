@@ -64,7 +64,8 @@ def sips_convert(src: Path, dst: Path) -> bool:
 @dataclass(frozen=True)
 class Labelled:
     """A row's text with its photos labelled. ``owner_photos``: it has photos
-    to stash; ``fingerprint`` names them stably across a row's twin copies."""
+    to stash; ``fingerprint`` names them stably across a row's twin copies.
+    """
 
     text: str
     owner_photos: bool = False
@@ -88,7 +89,8 @@ class ImageStash:
 
     def label(self, db_path: Path, rowid: int, text: str, owner: bool) -> Labelled:
         """``text`` with attachment marks turned into a label. Nothing is
-        opened or converted here. Text without a mark passes through."""
+        opened or converted here. Text without a mark passes through.
+        """
         if OBJECT_MARK not in text:
             return Labelled(text)
         said = text.replace(OBJECT_MARK, "").strip()
@@ -101,7 +103,8 @@ class ImageStash:
 
     def stash(self, db_path: Path, rowid: int) -> tuple[str, ...]:
         """The row's photos as stashed JPEG paths. Call it for the owner's
-        rows only (the caller knows who sent it)."""
+        rows only (the caller knows who sent it).
+        """
         sources = [src for src, _, _ in self._images(db_path, rowid)]
         return tuple(
             p
@@ -162,7 +165,8 @@ class ImageStash:
 
 def _downloaded(src: Path, wait: float) -> bool:
     """Whether ``src`` is there and done growing, waiting up to ``wait``
-    seconds: an incoming photo's row lands before its file finishes."""
+    seconds: an incoming photo's row lands before its file finishes.
+    """
     deadline = time.monotonic() + wait
     last = -1
     while True:

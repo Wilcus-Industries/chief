@@ -53,7 +53,8 @@ async def deliver_subagent_notices(app: "App", data_dir: Path) -> None:
 
     Each notice reaches the parent like any peer message — injected or waking
     it — so the parent decides whether to respawn. Never raises: a bad notice
-    file must not take the fresh boot down."""
+    file must not take the fresh boot down.
+    """
     if app.peers is None:
         return
     for notice in take_notices(data_dir):

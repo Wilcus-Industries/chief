@@ -38,7 +38,8 @@ def build_send_route(
 ) -> Route:
     """``interrupt: true`` hands the text to the thread's in-flight turn (seen
     at its next tool boundary); without a running turn — or without the flag —
-    it queues as an ordinary turn behind whatever is running."""
+    it queues as an ordinary turn behind whatever is running.
+    """
 
     async def send(request: Request) -> Response:
         if not is_authed(request):

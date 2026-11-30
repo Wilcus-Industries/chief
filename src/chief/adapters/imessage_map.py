@@ -30,7 +30,8 @@ def map_row(
     A group message threads on its chat, not on whoever spoke — the one
     case where ``sender`` and ``thread_key`` differ. Groups are never the
     owner's self-chat, so they take the stranger path: published for
-    monitors, never answered. Which groups matter is monitor policy."""
+    monitors, never answered. Which groups matter is monitor policy.
+    """
     if not text:
         return None  # attachment-only row: attributedBody held no text
     if text.startswith(BOT_PREFIX) and not dedicated:

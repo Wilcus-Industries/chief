@@ -137,7 +137,8 @@ class ServiceManager:
     def restart(self) -> None:
         """Restart in place — never stop() then start(). On darwin ``kickstart
         -k`` relaunches atomically; a bootout first races the drain (see
-        ``_bootstrap_after_bootout``) and leaves the daemon down."""
+        ``_bootstrap_after_bootout``) and leaves the daemon down.
+        """
         if self.platform == "darwin":
             killed = self.runner(["launchctl", "kickstart", "-k", self._domain_target])
             if killed.returncode == 0:
@@ -163,7 +164,8 @@ class ServiceManager:
 
     def _bootstrap_after_bootout(self, attempts: int = 20) -> None:
         """``bootout`` returns while the old job drains, and a bootstrap then
-        fails ``5: Input/output error``: wait for the label to go, then retry."""
+        fails ``5: Input/output error``: wait for the label to go, then retry.
+        """
         for _ in range(attempts):
             if self.runner(["launchctl", "print", self._domain_target]).returncode:
                 break

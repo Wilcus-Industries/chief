@@ -73,20 +73,23 @@ _UNSAFE_NAME_CHAR = re.compile(r"[^a-zA-Z0-9._-]")
 
 def neutralize_hook_tags(text: str) -> str:
     """Entity-escape only ``<hook``/``</hook`` sequences so untrusted text can't
-    break out of or forge a delimiter. All other text passes through verbatim."""
+    break out of or forge a delimiter. All other text passes through verbatim.
+    """
     return _HOOK_TAG.sub(r"&lt;\1", text)
 
 
 def sanitize_package_name(name: str) -> str:
     """Reduce a package name to the delimiter- and path-safe slug charset
     ``[a-zA-Z0-9._-]``, dropping anything else — so a crafted name can neither
-    break the ``source="..."`` attribute nor carry a path separator."""
+    break the ``source="..."`` attribute nor carry a path separator.
+    """
     return _UNSAFE_NAME_CHAR.sub("", name)
 
 
 def is_safe_package_name(name: str) -> bool:
     """True only if ``name`` is already a clean slug and not a traversal
-    component — the loader skips packages that fail this before any mkdir."""
+    component — the loader skips packages that fail this before any mkdir.
+    """
     return (
         bool(name) and name == sanitize_package_name(name) and name not in (".", "..")
     )

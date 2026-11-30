@@ -50,14 +50,16 @@ class WindowSource(Protocol):
 
 def estimate_tokens(messages: list[dict[str, Any]]) -> int:
     """Rough token count: serialized length over four, plus a flat
-    :data:`IMAGE_TOKENS` per stored photo."""
+    :data:`IMAGE_TOKENS` per stored photo.
+    """
     text = sum(len(json.dumps(m)) for m in for_model(messages)) // 4
     return text + IMAGE_TOKENS * image_count(messages)
 
 
 def message_tokens(messages: list[dict[str, Any]]) -> int:
     """What the message budget counts: the transcript minus a leading summary
-    note (the system prompt is never in it)."""
+    note (the system prompt is never in it).
+    """
     if messages and is_note(messages[0]):
         messages = messages[1:]
     return estimate_tokens(messages)
@@ -144,7 +146,8 @@ class Compactor:
 
     def _split_index(self, messages: list[dict[str, Any]]) -> int:
         """First user message at or past the tail mark — a turn boundary, so
-        no assistant tool call is ever severed from its tool results."""
+        no assistant tool call is ever severed from its tool results.
+        """
         candidate = max(0, len(messages) - self._keep_recent)
         for i in range(candidate, len(messages)):
             if messages[i].get("role") == "user":

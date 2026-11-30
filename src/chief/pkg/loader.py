@@ -28,7 +28,8 @@ def dep_importable(dep: str) -> bool:
 
     ``python_deps`` lists IMPORT names (``yaml``), never distribution names
     (``PyYAML``). A dotted name whose parent package is absent makes
-    ``find_spec`` raise instead of returning None — same answer: not there."""
+    ``find_spec`` raise instead of returning None — same answer: not there.
+    """
     try:
         return importlib.util.find_spec(dep) is not None
     except ModuleNotFoundError:
@@ -38,7 +39,8 @@ def dep_importable(dep: str) -> bool:
 @dataclass(frozen=True)
 class HookSpec:
     """Where a package's agent-loop hooks live: a module file and its
-    ``register(context, hooks)`` entry point, both relative to the package dir."""
+    ``register(context, hooks)`` entry point, both relative to the package dir.
+    """
 
     module: str
     register: str
@@ -116,7 +118,8 @@ def _validate_manifest(manifest: Path) -> list[str]:
 
 def _validate_hooks(manifest: Path, hooks: object) -> list[str]:
     """A declared ``hooks`` block must be a mapping with non-empty ``module``
-    and ``register``; a malformed one fails the done-check and is rolled back."""
+    and ``register``; a malformed one fails the done-check and is rolled back.
+    """
     if hooks is None:
         return []
     if (
@@ -149,7 +152,8 @@ def _parse(manifest: Path) -> Package | None:
 
 def _parse_hooks(hooks: object) -> HookSpec | None:
     """Build a HookSpec from a well-formed mapping; drop anything else silently
-    (a malformed block fails loudly in validate() instead — see _validate_hooks)."""
+    (a malformed block fails loudly in validate() instead — see _validate_hooks).
+    """
     if isinstance(hooks, dict) and hooks.get("module") and hooks.get("register"):
         return HookSpec(module=str(hooks["module"]), register=str(hooks["register"]))
     return None

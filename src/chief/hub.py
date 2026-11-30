@@ -22,7 +22,8 @@ class ObserverHub:
 
     def listen(self, thread: str | None = None) -> asyncio.Queue[Frame]:
         """Register a new observer watching ``thread`` (None = coarse only);
-        pair with drop() on disconnect."""
+        pair with drop() on disconnect.
+        """
         queue: asyncio.Queue[Frame] = asyncio.Queue()
         self._watchers[queue] = thread
         return queue

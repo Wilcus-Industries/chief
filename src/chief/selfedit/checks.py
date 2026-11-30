@@ -13,6 +13,7 @@ from collections.abc import Callable
 # The project done-check (CLAUDE.md); injectable so tests use a fast stand-in.
 DEFAULT_CHECKS: tuple[tuple[str, ...], ...] = (
     ("uv", "run", "pytest", "-q"),
+    ("uv", "run", "ruff", "format", "--check", "."),
     ("uv", "run", "ruff", "check", "."),
     ("uv", "run", "mypy", "."),
 )

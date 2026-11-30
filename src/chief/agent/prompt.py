@@ -55,7 +55,8 @@ def system_prompt(path: Path = SYSTEM_PROMPT_PATH) -> str:
 async def boot_prompt(store: MessageStore, extras: str) -> str:
     """The boot-time base prompt: the base text, the stamp explanation, then
     ``extras`` (skill and shell lines), with the onboarding suffix while no
-    session exists yet. The host's notes follow whichever base a box has."""
+    session exists yet. The host's notes follow whichever base a box has.
+    """
     prompt = f"{system_prompt()}\n\n{STAMP_NOTE}{extras}"
     if not await store.has_sessions():
         prompt += ONBOARDING_SUFFIX

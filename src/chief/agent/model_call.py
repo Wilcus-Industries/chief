@@ -1,6 +1,7 @@
 """One model call inside the tool loop: stream it, then shape its transcript
 message. Split out of ``loop.py`` (length cap); the loop owns iteration,
-tool dispatch, and injections."""
+tool dispatch, and injections.
+"""
 
 import json
 import logging
@@ -36,7 +37,8 @@ async def stream_once(
     The model is sent ``messages`` minus display-only keys (stored reasoning),
     photos loaded. A backend that refuses before streaming anything (a
     text-only model, an oversized request) gets one retry with the photos as
-    ``[photo]`` stubs, so one picture can never brick a thread."""
+    ``[photo]`` stubs, so one picture can never brick a thread.
+    """
     started: list[bool] = []
     try:
         return await _stream(
@@ -83,7 +85,8 @@ async def _stream(
 
 def assistant_message(completion: Completion) -> dict[str, Any]:
     """The transcript message for a completion; non-blank reasoning rides along
-    under ``reasoning`` for display."""
+    under ``reasoning`` for display.
+    """
     message: dict[str, Any] = {
         "role": "assistant",
         "content": completion.text or None,

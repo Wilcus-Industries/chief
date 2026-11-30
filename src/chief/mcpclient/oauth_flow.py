@@ -1,6 +1,7 @@
 """The SDK's OAuth provider as chief builds it: the redirect/callback pair it
 drives, the line it draws between a refresh that was refused and one that could
-not be answered, and the text and URL handling around them."""
+not be answered, and the text and URL handling around them.
+"""
 
 import asyncio
 import logging
@@ -30,7 +31,8 @@ class _ExpectedLoginWall(logging.Filter):
     The SDK logs every exception its flow raises. ``NeedsAuth`` is the normal
     way a server that wants a login announces itself, on every boot, and a
     ``LoginError`` (declined, expired, replaced) is an owner-facing outcome the
-    broker already reports."""
+    broker already reports.
+    """
 
     def filter(self, record: logging.LogRecord) -> bool:
         exc = record.exc_info[1] if record.exc_info else None
@@ -47,7 +49,8 @@ class LoginFlow:
     wall surfaces: it raises ``NeedsAuth`` instead of sending anyone a link.
     Given the attempt a ``/login`` created, it sends the link to that attempt's
     surface — once; a later redirect is a live session that lost its login, and
-    goes back to ``NeedsAuth`` rather than quietly opening a second flow."""
+    goes back to ``NeedsAuth`` rather than quietly opening a second flow.
+    """
 
     def __init__(
         self,
@@ -112,7 +115,8 @@ class _TransientAwareProvider(OAuthClientProvider):
     a 4xx above all, is the server's answer and still reaches the redirect step.
 
     ``_handle_refresh_response`` is the SDK's private method (mcp 1.28); the
-    struggling-endpoint tests fail loudly if an upgrade moves it."""
+    struggling-endpoint tests fail loudly if an upgrade moves it.
+    """
 
     async def _handle_refresh_response(self, response: httpx.Response) -> bool:
         if response.status_code >= 500 or response.status_code == 429:
@@ -128,7 +132,8 @@ def new_provider(
     ttl: float,
 ) -> OAuthClientProvider:
     """The SDK's OAuth provider for ``config``: a public client (PKCE, no
-    secret) that registers itself, with ``flow`` as its redirect/callback."""
+    secret) that registers itself, with ``flow`` as its redirect/callback.
+    """
     assert config.url is not None
     metadata = OAuthClientMetadata.model_validate(
         {
@@ -149,7 +154,8 @@ def with_scopes(url: str, scopes: tuple[str, ...] | None) -> str:
     """``url`` asking for the configured scopes instead of the SDK's pick.
 
     The SDK chooses a scope from what the server advertises and overwrites
-    whatever the client asked for; config wins, so it is applied to the link."""
+    whatever the client asked for; config wins, so it is applied to the link.
+    """
     if not scopes:
         return url
     parts = urlsplit(url)
@@ -168,5 +174,6 @@ def link_message(server: str, url: str) -> str:
 
 def callback_params(url: str) -> dict[str, str]:
     """The query of a pasted callback address, shrugging off the whitespace,
-    quotes and angle brackets a chat app wraps around a link."""
+    quotes and angle brackets a chat app wraps around a link.
+    """
     return dict(parse_qsl(urlsplit(url.strip().strip("<>\"'")).query))

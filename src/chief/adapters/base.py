@@ -1,5 +1,6 @@
 """The adapter interface. Channels are dumb pipes: deliver inbound Messages,
-expose send. Nothing channel-specific lives outside the adapter itself."""
+expose send. Nothing channel-specific lives outside the adapter itself.
+"""
 
 import time
 from abc import ABC, abstractmethod
@@ -19,7 +20,8 @@ class Message:
     for a row sent while chief was down). A replay carries the original; it is
     not part of a message's identity. ``attachments`` are stashed photo paths.
     ``store``/``rowid`` say which record row it came from (iMessage), so a
-    monitor reads its thread from that record and finds the event exactly."""
+    monitor reads its thread from that record and finds the event exactly.
+    """
 
     channel: str
     sender: str
@@ -40,7 +42,8 @@ Inject = Callable[[Message, Requeue], bool]
 
 class Adapter(ABC):
     """A channel endpoint. Subclasses deliver inbound Messages to the
-    dispatcher callback they were constructed with."""
+    dispatcher callback they were constructed with.
+    """
 
     name: str
 

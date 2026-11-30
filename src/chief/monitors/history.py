@@ -26,7 +26,8 @@ class Line:
     store; ``sender`` is the raw handle; ``mine`` marks chief's own sends.
     ``shared`` marks a send from an account chief shares with the owner, which
     could be either of them. ``owner_photos``: the owner attached photos, which
-    a wake stashes into ``images`` (paths) only when it shows the line."""
+    a wake stashes into ``images`` (paths) only when it shows the line.
+    """
 
     id: int
     at: float
@@ -47,7 +48,8 @@ class HistorySource(Protocol):
         """``(store, lines)``: the thread's newest ``limit`` lines (no newer
         than ``upto``, when given), oldest first, and which store held them —
         ``store`` itself when the event named one. ``[]`` lines when no store
-        has the thread. Synchronous: callers thread these off the loop."""
+        has the thread. Synchronous: callers thread these off the loop.
+        """
         ...
 
     def photos(self, store: str, line: Line) -> tuple[str, ...]:
@@ -59,7 +61,8 @@ class SeenCursors:
     """Per monitor and watched thread (``key``), the newest line id its last
     wake there showed, and the session it woke — so wiping that session can
     forget the cursor and the next wake starts with context again. Persisted
-    as JSON; ``path=None`` keeps it in memory (tests)."""
+    as JSON; ``path=None`` keeps it in memory (tests).
+    """
 
     def __init__(self, path: Path | None = None) -> None:
         self._path = path

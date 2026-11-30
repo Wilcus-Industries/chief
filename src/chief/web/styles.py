@@ -1,5 +1,6 @@
 """The web UI stylesheet, served at /app.css. A gruvbox terminal console.
-Transcript rules live in styles_chat.py (concatenated)."""
+Transcript rules live in styles_chat.py (concatenated).
+"""
 
 from chief.web.styles_chat import CHAT_STYLES
 

@@ -24,7 +24,8 @@ logger = logging.getLogger(__name__)
 
 class _LabelSafeLoader(yaml.SafeLoader):  # type: ignore[misc]
     """SafeLoader that keeps unquoted YAML 1.1 booleans (``labels: [YES, NO]``)
-    as label strings: the bool resolver is cut down to true/false only."""
+    as label strings: the bool resolver is cut down to true/false only.
+    """
 
 
 _LabelSafeLoader.yaml_implicit_resolvers = {
@@ -105,7 +106,8 @@ class Classifier:
     ) -> str:
         """One declared label. TypeSafe answers first when configured (a typed
         Choice — no free-text parse); on its failure, or with ``typesafe=False``,
-        a model turn on ``model`` (else the definition's, else the default)."""
+        a model turn on ``model`` (else the definition's, else the default).
+        """
         definition = self._registry.get(name)
         if definition is None:
             raise ClassifierError(f"no classifier named '{name}'")

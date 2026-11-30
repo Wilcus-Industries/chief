@@ -79,7 +79,8 @@ def build_broker(config: Config, dispatcher: Sender, audit: AuditLog) -> OAuthBr
     Nothing is auto-sent to a non-owner audience, whoever triggered the turn
     (PRD #308), and a login link is no exception: asked for in a thread whose
     surface reaches a non-owner, it goes to the owner's primary surface instead,
-    naming the thread."""
+    naming the thread.
+    """
     primary = primary_target(config)
 
     async def send(surface: Surface, text: str) -> None:

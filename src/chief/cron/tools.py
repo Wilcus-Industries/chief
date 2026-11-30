@@ -83,7 +83,8 @@ def register_cron_tools(
     async def _approve_command(context: ToolContext, spec: str, command: str) -> bool:
         """Ask the owner before a command schedule exists — a command runs with
         nobody present, so creation is the only control point; no asker wired
-        means refuse, rather than let a missing control read as permission."""
+        means refuse, rather than let a missing control read as permission.
+        """
         if ask is None:
             return False
         # json.dumps escapes newlines, so neither field can draw its own

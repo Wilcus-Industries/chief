@@ -46,7 +46,8 @@ HISTORY_QUERY = (
 @dataclass(frozen=True)
 class HistoryStore:
     """One ``chat.db`` and whose its ``is_from_me`` rows are: ``"chief"``,
-    ``"owner"``, or ``"prefixed"`` (chief's when they carry ``prefix``)."""
+    ``"owner"``, or ``"prefixed"`` (chief's when they carry ``prefix``).
+    """
 
     db_path: Path
     from_me: str

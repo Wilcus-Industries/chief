@@ -90,7 +90,8 @@ def tool_screener(
     hooks: "HookRegistry | None", timeout: float, logger: logging.Logger
 ) -> PostTool | None:
     """The ``post_tool`` callable :func:`chief.agent.loop.run_turn` takes, or
-    ``None`` when nothing is registered (the loop then skips the seam)."""
+    ``None`` when nothing is registered (the loop then skips the seam).
+    """
     if hooks is None:
         return None
 

@@ -6,7 +6,8 @@ The done-check, in full:
 uv run pytest && uv run ruff format --check . && uv run ruff check . && uv run mypy .
 ```
 
-mypy runs `strict = true`. Ruff selects `E, F, I, UP, B`, target py312. Every test
+mypy runs `strict = true`. Ruff selects `E, F, I, UP, B, D` (Google docstrings; tests
+exempt), target py312. Every test
 carries a 30s timeout — every real test is sub-second, so a hung test fails fast.
 
 `asyncio_mode = "auto"`, so async tests need no decorator.

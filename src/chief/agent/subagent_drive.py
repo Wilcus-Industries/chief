@@ -25,7 +25,8 @@ logger = logging.getLogger(__name__)
 class RunDeps:
     """What every run's loop shares: the model, the slot cap, the budget (and
     the model to fall back to once it is spent), and the post_tool screen (the
-    core injection screen runs inside the subagent)."""
+    core injection screen runs inside the subagent).
+    """
 
     provider: Provider
     default_model: str
@@ -52,7 +53,8 @@ async def drive(
 ) -> None:
     """Run turns until the run finishes, times out idle, fails, or is cancelled;
     every ending is reported to the parent (except a silent cancel).
-    ``idle_timeout`` is read when the run goes idle, so a retune applies."""
+    ``idle_timeout`` is read when the run goes idle, so a retune applies.
+    """
 
     async def spent(usage: Usage) -> None:  # per call: a cancel loses nothing
         if deps.budget is not None:
@@ -98,7 +100,8 @@ async def drive(
 
 async def _model(run: SubagentRun, deps: RunDeps) -> str | None:
     """The model for the run's next turn: its own, else the downgrade once the
-    budget is spent — or None (stop) when no downgrade is configured."""
+    budget is spent — or None (stop) when no downgrade is configured.
+    """
     status = await deps.budget.status() if deps.budget is not None else None
     if status is None or status.state is not BudgetState.EXHAUSTED:
         return run.agent.model or deps.default_model

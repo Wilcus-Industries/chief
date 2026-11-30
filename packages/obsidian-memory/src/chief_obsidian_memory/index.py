@@ -22,7 +22,8 @@ from chief_obsidian_memory.storelock import StoreLock
 
 class SearchHit(NamedTuple):
     """One search result: the note it came from, its heading, the chunk text,
-    and a cosine similarity in ``[0, 1]`` (higher is closer)."""
+    and a cosine similarity in ``[0, 1]`` (higher is closer).
+    """
 
     note_path: str
     heading: str
@@ -64,7 +65,8 @@ class VaultIndex:
 
         The collection is dropped and recreated so removed notes and headings
         don't linger. Raises ``FileNotFoundError`` if the vault path is missing,
-        so a misconfigured vault fails loudly instead of yielding empty recall."""
+        so a misconfigured vault fails loudly instead of yielding empty recall.
+        """
         if not self._vault.is_dir():
             raise FileNotFoundError(f"vault path does not exist: {self._vault}")
         with self._lock:
@@ -82,7 +84,8 @@ class VaultIndex:
         reconciled before the query — recall never needs a manual reindex, and
         never serves stale or empty results silently. The sweep is skippable via
         ``auto_refresh`` and rate-limited by ``refresh_min_interval_s``. A
-        missing vault surfaces loudly from :meth:`build`."""
+        missing vault surfaces loudly from :meth:`build`.
+        """
         with self._lock:
             self._ensure()
             self._maybe_sweep()
@@ -95,7 +98,8 @@ class VaultIndex:
         """Re-embed only the notes whose mtime advanced and bytes changed, index
         new notes, and drop deleted ones; returns how many notes were touched.
         The manual counterpart to the in-search sweep — always runs, ignoring
-        ``auto_refresh``/throttle. Cheap: an untouched note costs one ``stat``."""
+        ``auto_refresh``/throttle. Cheap: an untouched note costs one ``stat``.
+        """
         with self._lock:
             return self._sweep_now()
 
@@ -103,7 +107,8 @@ class VaultIndex:
         """Run the sweep on the search read-path, honoring the config policy:
         ``auto_refresh`` off skips it; a positive ``refresh_min_interval_s``
         skips it when the last sweep is within the window. Assumes the store
-        lock is held (search holds it)."""
+        lock is held (search holds it).
+        """
         if not self._settings.auto_refresh or self._throttled():
             return
         self._sweep_now()
@@ -158,7 +163,8 @@ class VaultIndex:
 
     def _ensure(self) -> Any:
         """Open the collection, building the whole index if it is empty or was
-        dropped/corrupted — the self-heal path."""
+        dropped/corrupted — the self-heal path.
+        """
         collection = self._open()
         if collection.count() == 0:
             self.build()

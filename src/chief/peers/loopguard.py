@@ -32,7 +32,8 @@ class PairCounter:
 
     def note(self, a: str, b: str) -> bool:
         """Count one message between ``a`` and ``b``; True once the count in
-        the window has reached the threshold (both sides should be warned)."""
+        the window has reached the threshold (both sides should be warned).
+        """
         now = self._clock()
         stamps = self._seen.setdefault(frozenset({a, b}), deque())
         stamps.append(now)

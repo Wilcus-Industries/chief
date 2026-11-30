@@ -67,7 +67,8 @@ def register_session_tools(
 
     ``owner_handles`` tags owner-audience threads in ``list``; ``primary`` (the
     ``(channel, thread)`` from ``owner.primary_target``) is tagged
-    ``(owner, primary)`` — the one thread a forward to the owner goes to."""
+    ``(owner, primary)`` — the one thread a forward to the owner goes to.
+    """
 
     def _tag(channel: str, thread: str) -> str:
         if (channel, thread) == primary:

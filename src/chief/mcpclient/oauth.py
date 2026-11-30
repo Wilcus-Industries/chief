@@ -74,7 +74,8 @@ class OAuthBroker:
         self, config: ServerConfig, attempt: LoginAttempt | None
     ) -> OAuthClientProvider:
         """A fresh SDK provider for one connection attempt (``attempt`` is the
-        ``/login`` driving it, or None for a passive boot/reconnect)."""
+        ``/login`` driving it, or None for a passive boot/reconnect).
+        """
         record = self._servers[config.name]
         flow = LoginFlow(record, attempt, self._send, self._clock, self._ttl)
         storage = self._storage(record)
@@ -98,7 +99,8 @@ class OAuthBroker:
 
     def connected(self, server: str, count: int, attempt: LoginAttempt | None) -> None:
         """``server`` is up: clear its notice, and end the login(s) that got it
-        here; ``attempt`` is the ``/login`` the connection was made for."""
+        here; ``attempt`` is the ``/login`` the connection was made for.
+        """
         record = self._servers[server]
         record.state = "connected"
         record.dropped.clear()
@@ -113,7 +115,8 @@ class OAuthBroker:
 
     def force_refresh(self, server: str) -> bool:
         """Have ``server``'s next connection refresh its stored access token
-        instead of sending it; False when no refresh token is stored."""
+        instead of sending it; False when no refresh token is stored.
+        """
         return self._storage(self._servers[server]).force_refresh()
 
     def disabled(self, server: str) -> None:
@@ -173,7 +176,8 @@ class OAuthBroker:
 
     def _audit_best_effort(self, kind: str, server: str, reason: str) -> None:
         """The supervisor audits mid-failure and mid-connect, where a log that
-        cannot be written must cost the line, not the supervisor."""
+        cannot be written must cost the line, not the supervisor.
+        """
         try:
             self._audit.record(kind, server=server, reason=reason)
         except OSError:
@@ -181,7 +185,8 @@ class OAuthBroker:
 
     def _storage(self, record: ServerAuth) -> FileTokenStorage:
         """A token store that stops writing once a logout bumps the generation
-        it was built in."""
+        it was built in.
+        """
         config, generation = record.config, record.generation
         assert config.url is not None
         return FileTokenStorage(

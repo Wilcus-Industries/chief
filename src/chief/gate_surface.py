@@ -34,7 +34,8 @@ def card_pointer(dispatcher: Dispatcher, target: tuple[str, str]) -> Pointer:
 
     Best effort: a dead primary channel must not turn the card into a failed
     tool call — the card still waits in the cockpit — so a send failure is
-    logged, not raised."""
+    logged, not raised.
+    """
     channel, thread = target
 
     async def point(thread_key: str) -> None:
@@ -84,7 +85,8 @@ def approval_asker(
 
 def channel_announcer(dispatcher: Dispatcher, audience: Audience) -> Announce:
     """Announce a starting tool call on the thread's own surface — never on a
-    non-owner one, where it would leak the agent's work to a stranger."""
+    non-owner one, where it would leak the agent's work to a stranger.
+    """
 
     async def announce(ctx: ToolContext, text: str) -> None:
         if audience(ctx.channel, ctx.thread_key):

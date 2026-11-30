@@ -73,7 +73,8 @@ async def dirty_files(root: Path) -> list[str]:
 
 def _porcelain_path(line: str) -> str:
     """The (new) path from one porcelain line: renames read ``XY old -> new``
-    and special-char paths come double-quoted — report just the destination."""
+    and special-char paths come double-quoted — report just the destination.
+    """
     path = line[3:]
     if " -> " in path:
         path = path.split(" -> ", 1)[1]

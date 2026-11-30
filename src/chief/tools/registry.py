@@ -22,7 +22,8 @@ class ToolContext:
     """Where a tool call came from; injected into tools that want it.
 
     ``subagent`` is the run id when a subagent made the call: ``thread_key`` and
-    ``channel`` are then its parent's, so cards and wakes land on the parent."""
+    ``channel`` are then its parent's, so cards and wakes land on the parent.
+    """
 
     thread_key: str
     channel: str
@@ -60,7 +61,8 @@ class ToolRegistry:
 
     def register(self, tool: Tool, *, replace: bool = False) -> None:
         """Add a tool; a duplicate name is a wiring bug unless ``replace``
-        (MCP reconnects re-register their tools)."""
+        (MCP reconnects re-register their tools).
+        """
         if not replace and tool.spec.name in self._tools:
             raise ValueError(f"duplicate tool name: {tool.spec.name}")
         self._tools[tool.spec.name] = tool

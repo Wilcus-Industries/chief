@@ -92,7 +92,8 @@ def _publish(
 
 def _notes(repo_dir: Path, *, since: releases.Release | None) -> str:
     """Subject lines since the previous release — what the release command
-    can generate on its own, no more."""
+    can generate on its own, no more.
+    """
     span = f"{since.tag}..HEAD" if since is not None else "HEAD"
     log = _git(repo_dir, "log", "--no-merges", "--format=- %s", span)
     return log.strip() or "No changes recorded."

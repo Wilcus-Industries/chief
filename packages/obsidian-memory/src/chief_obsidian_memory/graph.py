@@ -28,7 +28,8 @@ class VaultGraph:
         """Note paths within ``hops`` wikilinks of ``note`` (itself excluded).
 
         ``note`` may be given as a note path (``roof.md``) or a bare stem
-        (``roof``). Returns ``[]`` for an unknown or link-less note."""
+        (``roof``). Returns ``[]`` for an unknown or link-less note.
+        """
         import networkx as nx
 
         graph = self._get()
@@ -76,7 +77,8 @@ def related(
 
     Order is semantic hits first (closest first), then each hit's graph
     neighbours within ``hops``, de-duplicated — so a linked note that no vector
-    query would rank still surfaces."""
+    query would rank still surfaces.
+    """
     ordered: list[str] = []
     seen: set[str] = set()
 

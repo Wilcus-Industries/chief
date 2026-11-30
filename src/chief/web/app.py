@@ -115,7 +115,8 @@ def build_web_app(
 
     async def history_tool(request: Request) -> Response:
         """One tool call's args + result, fetched lazily off a row's click —
-        never in the ``history`` payload above."""
+        never in the ``history`` payload above.
+        """
         if not auth.is_authed(request):
             return unauthorized()
         thread = request.query_params.get("thread", "")

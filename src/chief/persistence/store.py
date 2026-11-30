@@ -25,7 +25,8 @@ class MessageStore:
         ``stream_policy`` seeds the per-thread override at creation only — an
         existing row keeps whatever policy it already has. Returns ``True`` when
         a new row was created, ``False`` when the thread already existed (so a
-        caller can tell the agent its policy was not applied)."""
+        caller can tell the agent its policy was not applied).
+        """
         async with self._factory() as db:
             if await db.get(SessionRow, thread_key) is None:
                 db.add(

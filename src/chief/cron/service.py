@@ -91,7 +91,8 @@ class CronService:
     ) -> tuple[str, str]:
         """Re-point a schedule's wake. Returns (status, wake_thread), status
         ``ok`` | ``missing`` | ``command`` | ``unknown-target``. Resolve runs
-        only after the checks, so a rejected retarget writes nothing."""
+        only after the checks, so a rejected retarget writes nothing.
+        """
         async with self._factory() as db:
             row = await db.get(ScheduleRow, schedule_id)
             if row is None:

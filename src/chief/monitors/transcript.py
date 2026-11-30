@@ -69,7 +69,8 @@ class Namer:
 
     def legend(self, lines: Sequence[Line]) -> str:
         """``Henry = +1555…`` for each named speaker, so the handle (the
-        identity monitors scope on) is still one glance away."""
+        identity monitors scope on) is still one glance away.
+        """
         pairs = [
             f"{label} = {_UNSAFE.sub('', handle)[:64]}"
             for handle, label in self.labels(lines).items()
@@ -95,7 +96,8 @@ def render(
 ) -> str:
     """The chat log for ``lines``. Lines past ``new_after`` from anyone but
     chief carry :data:`NEW_MARK` (``None``: none are new). ``withhold``
-    replaces every untrusted line's text with :data:`WITHHELD`."""
+    replaces every untrusted line's text with :data:`WITHHELD`.
+    """
     labels = namer.labels(lines)
     today = datetime.fromtimestamp(clock()).date()
     out = []

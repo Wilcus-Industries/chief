@@ -112,7 +112,8 @@ class MonitorRouter:
     ) -> None:
         """Wake with the thread since this monitor's last wake. Any untrusted
         line the judge's screen did not cover is screened here first, so no
-        one's words reach the session unscreened."""
+        one's words reach the session unscreened.
+        """
         lines, new_after, clipped = self._log.shown(monitor.id, log)
         unscreened = {line.id for line in lines if not self._log.namer.trusted(line)}
         if unscreened - screened and not (verdict is not None and verdict.withhold):

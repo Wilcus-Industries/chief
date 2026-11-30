@@ -42,7 +42,8 @@ class Injected:
     """One offered message: its text, an async hook fired as the loop takes it
     (stream the inbound frame, publish to the bus), a sync hook to requeue it
     when the turn ends first, and when it arrived (epoch seconds; the offer, by
-    default)."""
+    default).
+    """
 
     text: str
     on_consumed: Callable[[], Awaitable[None]]
@@ -73,7 +74,8 @@ class Inbox:
     async def take(self) -> list[dict[str, Any]]:
         """Drain every queued message as a user message stamped with its
         arrival, in arrival order, firing its consume hook. Items leave one at
-        a time, so a raising hook leaves the rest for close."""
+        a time, so a raising hook leaves the rest for close.
+        """
         taken = []
         while self._items:
             item = self._items.pop(0)

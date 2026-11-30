@@ -27,7 +27,7 @@ __all__ = ["Posture", "chief_account", "read_posture"]
 
 
 def chief_account(report: Path = ACCOUNT_REPORT) -> tuple[str, int] | None:
-    """chief's own user and uid, or ``None`` if it runs as the owner.
+    """Chief's own user and uid, or ``None`` if it runs as the owner.
 
     ``chief status`` is typed by the *owner*, so the caller's identity is
     never the one to probe on a dedicated box — it would report the owner's

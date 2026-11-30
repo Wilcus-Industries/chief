@@ -1,6 +1,7 @@
 """The supervisor's side of a ``/login``: how a parked server picks up the attempt
 that wakes it, and how that attempt ends once its connection comes up or breaks.
-(The owner's side — start, paste back, logout — is ``oauth_login``.)"""
+(The owner's side — start, paste back, logout — is ``oauth_login``.)
+"""
 
 import logging
 
@@ -31,7 +32,8 @@ def connected(record: ServerAuth, count: int, attempt: LoginAttempt | None) -> b
     ``record.attempt``: a ``start`` that gave up waiting cleared that, and a newer
     ``/login`` replaced it. Both end here — the first so that a later network
     blip is not read as its login breaking, the second so that its owner, who is
-    still waiting, gets the answer."""
+    still waiting, gets the answer.
+    """
     ending = [a for a in (attempt, record.attempt) if a is not None and not a.connected]
     record.attempt = None
     plural = "tool" if count == 1 else "tools"
@@ -44,7 +46,8 @@ def connected(record: ServerAuth, count: int, attempt: LoginAttempt | None) -> b
 
 def failed(record: ServerAuth, attempt: LoginAttempt, exc: BaseException) -> str:
     """End ``attempt`` with the reason it broke; returns the error's type name,
-    which is what the audit trail records."""
+    which is what the audit trail records.
+    """
     error = leaf(exc)
     reason = str(error) if isinstance(error, LoginError) else repr(error)
     logger.warning("mcp login for %s failed: %s", attempt.server, reason)

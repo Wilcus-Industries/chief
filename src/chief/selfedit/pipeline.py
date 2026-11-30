@@ -162,7 +162,8 @@ class SelfEditPipeline:
 
         The safe exit from an edit -> red-check loop. Untracked files are left
         alone (they may be data the agent still wants) but are reported so
-        nothing is silently forgotten."""
+        nothing is silently forgotten.
+        """
         async with self._lock:
             dirty = await self._dirty_files()
             if not dirty:

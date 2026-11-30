@@ -32,7 +32,8 @@ STAMP_FORMAT = "%Y-%m-%dT%H-%M-%SZ"
 
 def snapshots(history_dir: Path) -> list[Path]:
     """Every snapshot, oldest first. The last entry is what is live now, so
-    the previous config is the second-to-last."""
+    the previous config is the second-to-last.
+    """
     if not history_dir.is_dir():
         return []
     return sorted(history_dir.glob("*.yaml"))

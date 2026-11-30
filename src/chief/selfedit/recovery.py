@@ -29,7 +29,8 @@ DRAIN_TIMEOUT_SECONDS = 30.0
 class RestartBoundary(Protocol):
     """The outermost side-effect boundary a caller fires after a turn's reply
     (and any cursor) is durable, so a pending self-edit execs last. Satisfied
-    by ``RestartController``; a no-op elsewhere."""
+    by ``RestartController``; a no-op elsewhere.
+    """
 
     async def fire_if_requested(self) -> None: ...
 
@@ -71,7 +72,8 @@ class RestartController:
         """Run ``callback`` in the breath before the exec — after the drain,
         alongside the restart notice (the subagent pool records its live runs
         so each parent hears they died). A raising hook is logged, never
-        allowed to stop the restart."""
+        allowed to stop the restart.
+        """
         self._pre_restart.append(callback)
 
     def request(self, notice: RestartNotice | None = None) -> None:
@@ -88,7 +90,8 @@ class RestartController:
 
     async def enter_turn(self) -> None:
         """Admission gate: hold new turns once a restart is pending, then
-        register as active so the drain waits for this turn to commit."""
+        register as active so the drain waits for this turn to commit.
+        """
         await self._admitting.wait()
         self._active += 1
         self._idle.clear()

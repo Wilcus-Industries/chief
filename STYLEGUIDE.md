@@ -27,9 +27,14 @@ workflow; this file covers how code is written.
 
 - **Comments explain WHY, not WHAT.** Don't restate the code. Comment business rules,
   non-obvious decisions, and trade-offs — things a reader can't recover from the code alone.
-- **Document the public surface.** Every public/exported function, class, and module gets
-  a short doc describing its contract (purpose, args, returns, errors). Internal helpers
-  rely on names + types instead.
+- **Docstrings.** Public functions, classes, and modules get Google-style docstrings
+  (`Args:` / `Returns:` / `Raises:`, only the sections that apply), enforced by ruff's
+  `google` pydocstyle convention. Private (`_name`) functions get one or two lines in
+  the imperative mood, or nothing when the signature says it all. Never restate the
+  signature in prose.
+- **A docstring describes the function, nothing else:** what it does and what a caller
+  can rely on. A *why* that still constrains the code goes in a comment beside the line
+  it explains. History — what broke, how it used to work — goes in the commit message.
 - **Type your interfaces.** Annotate public signatures where the language supports it.
   Avoid escape hatches (`any`, untyped casts); if you must, justify it in a comment.
 - **No dead code.** Remove unused functions, imports, variables, and commented-out blocks

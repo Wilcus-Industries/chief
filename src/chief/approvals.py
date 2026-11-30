@@ -66,7 +66,8 @@ class ApprovalBroker:
 
     def pending_question(self, thread_key: str) -> str | None:
         """The card text still waiting on ``thread_key``, if any — lets a late
-        subscriber (dashboard reconnect) render the card instead of nothing."""
+        subscriber (dashboard reconnect) render the card instead of nothing.
+        """
         entry = self._pending.get(thread_key)
         return entry[0] if entry is not None else None
 

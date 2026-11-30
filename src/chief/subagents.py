@@ -81,7 +81,8 @@ class FilteredTools:
 
     For a detached subagent, ``send_msg`` is always allowed (else an
     allowlisted agent could never reach its parent) and ``restart`` /
-    ``revert_edits`` never are: no turn boundary would fire the exec."""
+    ``revert_edits`` never are: no turn boundary would fire the exec.
+    """
 
     def __init__(
         self,
@@ -113,7 +114,8 @@ class SubagentScope:
     (parent + run id) for cards and audit; only ``send_msg`` and MCP tools
     (an opted-in server must see the parent's session) receive it. Native
     tools run context-free: a subagent must not move its parent's shell cwd,
-    switch its model, or schedule as it."""
+    switch its model, or schedule as it.
+    """
 
     def __init__(self, inner: ToolDispatcher) -> None:
         self._inner = inner

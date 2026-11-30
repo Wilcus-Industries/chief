@@ -39,7 +39,8 @@ class MonitorGate:
         """``(fired monitors, verdict)`` for the event ``payload``, judged and
         screened as ``text`` (its chat log). ``untrusted=False`` — every line
         is the owner's or chief's own — skips the screen. The verdict is
-        ``None`` then, without a screen, or when nothing could fire."""
+        ``None`` then, without a screen, or when nothing could fire.
+        """
         fired = [m for m in monitors if _code_match(m, payload)]
         judged = [m for m in monitors if m.predicate.get("kind") == "classifier"]
         if not fired and not judged:

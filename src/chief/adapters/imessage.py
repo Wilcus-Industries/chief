@@ -142,7 +142,8 @@ class IMessageAdapter(Adapter):
         that row rather than answering it twice (at-most-once); graceful
         self-edit restarts drain instead. Dedicated mode polls with an EMPTY
         scope, so the self-chat clause matches nothing and only real inbound
-        rows qualify."""
+        rows qualify.
+        """
         scope = frozenset() if self._dedicated else self._owner_handles
         for store in self._stores:
             rows = await asyncio.to_thread(store.fetch, scope)

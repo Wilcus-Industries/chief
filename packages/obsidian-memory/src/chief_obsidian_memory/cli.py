@@ -150,7 +150,8 @@ def _repo_root() -> Path | None:
     ``config.yaml`` beside the ``data/installed.yaml`` install registry (this
     CLI only exists once a package install wrote it) — or None when there
     isn't one. Requiring the registry stops a stray config.yaml higher up
-    from silently binding recall to the wrong vault and index."""
+    from silently binding recall to the wrong vault and index.
+    """
     for candidate in (Path.cwd(), *Path.cwd().parents):
         if (candidate / "config.yaml").is_file() and (
             candidate / "data" / "installed.yaml"
@@ -163,7 +164,8 @@ def _settings(args: argparse.Namespace) -> MemorySettings:
     """Resolve settings from the daemon ``obsidian_memory`` config block (found
     via :func:`_repo_root`), then let an explicit ``--vault``/
     ``CHIEF_MEMORY_VAULT`` override its vault path. Fails loudly — naming what
-    was searched — when neither config nor flag supplies a vault."""
+    was searched — when neither config nor flag supplies a vault.
+    """
     from chief.config import load_raw
 
     root = _repo_root()

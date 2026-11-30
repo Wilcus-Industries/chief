@@ -39,7 +39,8 @@ def with_images(
     content: str, paths: list[str], load: int
 ) -> str | list[dict[str, Any]]:
     """``content`` plus its photos: the newest ``load`` as content parts, the
-    rest as stubs (``0``: all stubs, a plain string)."""
+    rest as stubs (``0``: all stubs, a plain string).
+    """
     if load <= 0:
         return " ".join([content, *(STUB for _ in paths)]).strip()
     stubbed = len(paths) - min(load, len(paths))
@@ -62,7 +63,8 @@ def with_images(
 
 def data_url(path: Path) -> str | None:
     """The image at ``path`` as a base64 data URL, or ``None`` when it is
-    gone, unreadable, too big, or not a type a model takes."""
+    gone, unreadable, too big, or not a type a model takes.
+    """
     media = MEDIA_TYPES.get(path.suffix.lower())
     if media is None:
         return None
@@ -79,7 +81,8 @@ def data_url(path: Path) -> str | None:
 
 def loadable(messages: list[dict[str, Any]]) -> dict[int, int]:
     """``{message index: photos to load}`` for the newest :data:`MAX_LOADED`
-    photos across the transcript; everything older is a stub."""
+    photos across the transcript; everything older is a stub.
+    """
     chosen: dict[int, int] = {}
     budget = MAX_LOADED
     for i in range(len(messages) - 1, -1, -1):

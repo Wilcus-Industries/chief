@@ -75,7 +75,8 @@ async def _build_agent_core(
     """Budget, bus, registry, the manager/dispatcher/tools_factory trio, and the
     monitor/cron services. The trio stays in one scope so ``tools_factory``'s
     late binding of ``dispatcher`` (created below it) resolves at call time —
-    splitting them would break the closure cycle."""
+    splitting them would break the closure cycle.
+    """
     budget = Budget(factory, config.budget_cap_usd, config.budget_warn_ratio)
     bus = EventBus()
     hub = ObserverHub()

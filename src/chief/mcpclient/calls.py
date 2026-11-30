@@ -29,7 +29,8 @@ async def call_tool(
     A request in flight when its transport dies is never answered — the SDK's
     session cannot deliver its "connection closed" error from inside the very
     teardown that raised — so without the race against ``gone`` a tool call
-    would wait forever."""
+    would wait forever.
+    """
     work = asyncio.ensure_future(
         live.session.call_tool(tool_name, arguments, meta=meta)
     )

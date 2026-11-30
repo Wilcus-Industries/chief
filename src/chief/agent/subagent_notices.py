@@ -32,7 +32,8 @@ def write_notices(data_dir: Path, notices: list[dict[str, Any]]) -> None:
 
 def take_notices(data_dir: Path) -> list[dict[str, str]]:
     """Read and consume the file; empty when absent, stale, or unreadable —
-    never raises, a corrupt file must not block a boot."""
+    never raises, a corrupt file must not block a boot.
+    """
     path = data_dir / NOTICES_FILE
     if not path.exists():
         return []

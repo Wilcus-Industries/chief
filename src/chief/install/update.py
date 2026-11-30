@@ -133,6 +133,7 @@ def _apply(
 _NEXT_STEP = (
     "The changes are staged on the pre-update commit and nothing is committed "
     "yet. Restart to commit them under the done-check (chief: the restart "
-    "tool; by hand: `uv run pytest && uv run ruff check . && uv run mypy .` "
+    "tool; by hand: `uv run pytest && uv run ruff format --check . && uv run "
+    "ruff check . && uv run mypy .` "
     "then commit)."
 )

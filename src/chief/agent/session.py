@@ -82,7 +82,8 @@ class Session:
     @property
     def busy(self) -> bool:
         """True while a turn is in flight (the per-thread lock is held for the
-        whole of ``run_turn``)."""
+        whole of ``run_turn``).
+        """
         return self._lock.locked()
 
     @property
@@ -92,7 +93,8 @@ class Session:
 
     def inject(self, item: Injected) -> bool:
         """Offer an owner message to the in-flight turn (seen at its next tool
-        boundary, or handed back via ``item.on_leftover``); False when idle."""
+        boundary, or handed back via ``item.on_leftover``); False when idle.
+        """
         return self._inbox.offer(item)
 
     async def run_turn(
@@ -244,7 +246,8 @@ class Session:
         the transcript *before* this user turn is appended, in the form a model
         is sent it (``for_model(self._messages)``: each message's stamp folded
         into its content, not the stored text) — so a hook judges relevance
-        against the conversation so far, as the model sees it."""
+        against the conversation so far, as the model sees it.
+        """
         first_turn = not self._session_started
         self._session_started = True
         turn = TurnContext(
@@ -267,7 +270,8 @@ class Session:
     def _base_system(self) -> str:
         """The base prompt plus a note of the thread's origin channel so the
         agent knows which device it's speaking through. Soul and package hooks
-        layer on top in :meth:`_assemble_system`."""
+        layer on top in :meth:`_assemble_system`.
+        """
         prompt = self._system_prompt
         if self._origin_channel:
             prompt = (
@@ -278,7 +282,8 @@ class Session:
 
     async def _maybe_compact(self) -> None:
         """Fold old history into a note when the transcript outgrows the
-        window; the persisted transcript is truncated to match."""
+        window; the persisted transcript is truncated to match.
+        """
         if self._compactor is None:
             return
         thread = (self.thread_key, self._origin_channel or "")
@@ -292,7 +297,8 @@ class Session:
     async def compact(self) -> str:
         """Force a compaction now, bypassing the threshold (the ``/compact``
         command and nightly autocompact). Refuses mid-turn rather than block on
-        the turn lock, so a caller never hangs behind a long reply."""
+        the turn lock, so a caller never hangs behind a long reply.
+        """
         if self._compactor is None:
             return "compaction is not configured"
         if self._lock.locked():
@@ -316,5 +322,6 @@ class Session:
         """Persist one turn message (assistant call or tool result) the
         instant the loop produces it. ``self._messages`` is extended once, in
         ``_one_turn``, after the whole turn finishes — this only writes the
-        store early, so a concurrent reader sees real progress mid-turn."""
+        store early, so a concurrent reader sees real progress mid-turn.
+        """
         await self._store.append(self.thread_key, [message])

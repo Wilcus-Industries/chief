@@ -136,7 +136,8 @@ class CommandSet:
 
         No argument compacts THIS thread; an argument names a target thread_key
         (how the nightly ``chief compact <handle>`` job, arriving on a ``cli:``
-        socket thread, aims at the owner's self-chat)."""
+        socket thread, aims at the owner's self-chat).
+        """
         return await self._manager.compact(args or message.thread_key)
 
     async def _model(self, args: str, message: Message) -> str:

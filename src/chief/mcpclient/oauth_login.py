@@ -1,5 +1,6 @@
 """The owner-driven half of a login: start one, finish it from the address the
-owner's browser ended up on, and end it (logout)."""
+owner's browser ended up on, and end it (logout).
+"""
 
 import asyncio
 import logging
@@ -33,7 +34,8 @@ _UNAVAILABLE = {
 
 async def start(record: ServerAuth, surface: Surface) -> str:
     """Arm an interactive attempt for ``record`` (replacing an open one) and
-    wait for its link to reach ``surface`` — or for the attempt to end first."""
+    wait for its link to reach ``surface`` — or for the attempt to end first.
+    """
     name = record.config.name
     if record.state != "needs_auth":
         return _UNAVAILABLE[record.state].format(name)
@@ -67,7 +69,8 @@ async def complete(
 
     The link's ``state`` is the only thing that ties an address to a login, so
     it is matched in constant time against the open links and nothing else is
-    believed: an unknown state completes nothing."""
+    believed: an unknown state completes nothing.
+    """
     params = callback_params(callback_url)
     unknown = LoginResult(
         False, f"flow expired or not recognized — /login {server or '<server>'} again"
@@ -94,7 +97,8 @@ async def complete(
 
 async def logout(record: ServerAuth, storage: FileTokenStorage) -> LoginResult:
     """Forget ``record``'s login: revoke it where the server allows, delete the
-    stored tokens, and end the live connection so it cannot outlive them."""
+    stored tokens, and end the live connection so it cannot outlive them.
+    """
     name = record.config.name
     if record.state == "connecting":
         return LoginResult(False, _UNAVAILABLE["connecting"].format(name))
@@ -127,7 +131,8 @@ def _match(
 
 async def _revoke(storage: FileTokenStorage) -> None:
     """Tell the authorization server to drop the tokens (RFC 7009), if it has a
-    revocation endpoint; best effort, a failure never blocks a logout."""
+    revocation endpoint; best effort, a failure never blocks a logout.
+    """
     endpoint, tokens = storage.revocation_endpoint(), await storage.get_tokens()
     if not endpoint or tokens is None:
         return

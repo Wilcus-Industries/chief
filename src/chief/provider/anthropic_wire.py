@@ -105,7 +105,8 @@ def _turns(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _blocks(content: Any) -> Any:
     """OpenAI content parts as Anthropic blocks: text stays text, a data-URL
-    ``image_url`` becomes a base64 ``image`` block. A string passes through."""
+    ``image_url`` becomes a base64 ``image`` block. A string passes through.
+    """
     if not isinstance(content, list):
         return content
     blocks: list[dict[str, Any]] = []

@@ -99,7 +99,8 @@ class InflightLog:
         attachments: tuple[str, ...] = (),
     ) -> _Ticket:
         """Record a held message; ``at`` is when it arrived (now by default),
-        ``attachments`` its photo paths."""
+        ``attachments`` its photo paths.
+        """
         turn_id = uuid.uuid4().hex
         now = time.time()
         self._entries[turn_id] = {
@@ -118,7 +119,8 @@ class InflightLog:
 
     def take_interrupted(self) -> list[Interrupted]:
         """The previous process's unfinished messages, oldest first; once.
-        They stay recorded until ``adopt``ed and ended, or ``forget``-ten."""
+        They stay recorded until ``adopt``ed and ended, or ``forget``-ten.
+        """
         taken = [(i, self._entries[i]) for i in self._leftovers if i in self._entries]
         self._leftovers = []
         return [
@@ -138,7 +140,8 @@ class InflightLog:
     def adopt(self, turn_id: str) -> _Ticket:
         """Take over a leftover for its resume, keeping its arrival time. The
         attempt counts only once the resumed turn starts: one held at the gate
-        by a restart never ran, so dying there is no strike against it."""
+        by a restart never ran, so dying there is no strike against it.
+        """
         return _Ticket(self, turn_id, resumed=True)
 
     def forget(self, turn_id: str) -> None:

@@ -80,7 +80,8 @@ class Tracker(Protocol):
 
 class CommandRunner(Protocol):
     """Slash-command hook: a string answers deterministically, a Message
-    rewrites the turn (skill invocation), None means not a command."""
+    rewrites the turn (skill invocation), None means not a command.
+    """
 
     async def run(self, message: Message) -> str | Message | None: ...
 
@@ -139,7 +140,8 @@ class Dispatcher:
         """Record a message the moment chief holds it (see
         ``chief.selfedit.inflight``), so a death before it is answered can't
         lose it. Only owner and system messages: a stranger's never runs a
-        turn, so it is never replayed as one either."""
+        turn, so it is never replayed as one either.
+        """
         if self._inflight is None or message.sender not in (OWNER, SYSTEM):
             return NullTicket()
         return self._inflight.track(
@@ -153,7 +155,8 @@ class Dispatcher:
 
     def hold(self, threads: list[str]) -> None:
         """Queue new messages on these threads behind their boot resume
-        (``chief.selfedit.resume``) until ``release``."""
+        (``chief.selfedit.resume``) until ``release``.
+        """
         for thread in threads:
             self._held.setdefault(thread, asyncio.Event())
 
@@ -172,7 +175,8 @@ class Dispatcher:
         approval deadlock).
 
         Only the owner answers: a stranger's "yes" on a thread with a pending
-        card (theirs, or a group's) is never consumed as an approval."""
+        card (theirs, or a group's) is never consumed as an approval.
+        """
         if self._approvals is None or message.sender != OWNER:
             return False
         return self._approvals.resolve(message.thread_key, message.text)
@@ -186,7 +190,8 @@ class Dispatcher:
 
         The agent sees it at the turn's next tool boundary, where it streams
         as an ``inbound`` frame and is published to the bus like any owner
-        message."""
+        message.
+        """
         if message.sender != OWNER or message.text.startswith("/"):
             return False
         if message.attachments:
@@ -230,7 +235,8 @@ class Dispatcher:
 
         ``ticket`` is the message's in-flight record when the caller made it
         (the iMessage FIFO, at enqueue); otherwise it is recorded here. Every
-        outcome but a cancel (the daemon going down) ends it."""
+        outcome but a cancel (the daemon going down) ends it.
+        """
         ticket = ticket or self.track(message)
         try:
             await self._route(message, ticket)
@@ -245,7 +251,8 @@ class Dispatcher:
         approval-checked and published before it was recorded, so neither
         runs again; the command stage does (a queued ``/clear`` is recorded
         before it reaches it). Only ever as the owner or system: nothing else
-        is recorded, but a record is a file."""
+        is recorded, but a record is a file.
+        """
         if message.sender not in (OWNER, SYSTEM):
             logger.warning(
                 "not resuming a %r turn on %s", message.sender, message.thread_key
@@ -283,7 +290,8 @@ class Dispatcher:
     ) -> tuple[Message, TurnTicket] | None:
         """The slash-command stage: None when a command answered (its record
         ended), else the turn to run — a skill rewrite swaps in a fresh record,
-        so a replay runs the rewritten turn, not the command again."""
+        so a replay runs the rewritten turn, not the command again.
+        """
         if self._commands is None:
             return message, ticket
         outcome = await self._commands.run(message)
@@ -299,7 +307,8 @@ class Dispatcher:
 
     async def _ended(self, message: Message, ticket: TurnTicket) -> None:
         """Run the turn, then end its record: after the reply is sent, so a
-        death mid-send still wakes the thread."""
+        death mid-send still wakes the thread.
+        """
         try:
             await self._run_turn(message, ticket)
         except Exception:
@@ -313,7 +322,8 @@ class Dispatcher:
         ``command`` frame (carrying the command too), so it is never mistaken
         for the reply a running turn is streaming — and a quiet (non-owner)
         thread, where it shows only in the cockpit. A client tapped into any
-        other thread gets the same frame."""
+        other thread gets the same frame.
+        """
         tk = message.thread_key
         owner_surface = self._audience(message.channel, tk)
         if message.channel != WEB_CHANNEL and owner_surface:

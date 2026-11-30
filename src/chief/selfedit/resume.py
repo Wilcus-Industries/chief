@@ -36,7 +36,8 @@ RESUME_NOTE = (
 @dataclasses.dataclass(frozen=True)
 class Resume:
     """One turn to run: the record it answers, plus any it makes redundant
-    (a second cut-off turn on a thread that already gets a wake)."""
+    (a second cut-off turn on a thread that already gets a wake).
+    """
 
     message: Message
     turn_id: str
@@ -91,7 +92,8 @@ def resume_interrupted(
 ) -> list[asyncio.Task[None]]:
     """Start one task per thread (already ``hold``-ed by the boot); the caller
     keeps the tasks referenced. Each record is adopted only as its turn runs,
-    so the rest of a thread's list stays on disk if this process dies too."""
+    so the rest of a thread's list stays on disk if this process dies too.
+    """
 
     async def run(thread: str, items: list[Resume]) -> None:
         logger.info("resuming %d interrupted turn(s) on %s", len(items), thread)

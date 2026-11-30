@@ -101,7 +101,8 @@ def _grep_tree(root: Path, matcher: re.Pattern[str]) -> list[str]:
 
 def register_file_tools(registry: ToolRegistry, root: Path) -> None:
     """Expose read_file/grep (read-only) and write_file/edit_file, all rooted at
-    ``root`` for relative paths but free to reach absolute paths anywhere."""
+    ``root`` for relative paths but free to reach absolute paths anywhere.
+    """
 
     def resolve(path: str) -> Path:
         p = Path(path)

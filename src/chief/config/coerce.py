@@ -166,7 +166,8 @@ def positive_int(raw: Any, key: str) -> int:
     """Coerce a count/seconds key that must be a positive integer.
 
     ``0`` would mean "no subagent may run" or "warn on every message" — never
-    what a typo meant — and a float or string is refused rather than truncated."""
+    what a typo meant — and a float or string is refused rather than truncated.
+    """
     if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
         raise ConfigError(f"{key} must be a positive integer, got {raw!r}")
     return raw

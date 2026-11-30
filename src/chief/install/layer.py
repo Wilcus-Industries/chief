@@ -132,7 +132,8 @@ def _conflicted_paths(records: list[str]) -> list[str]:
 
 def _run(repo_dir: Path, args: tuple[str, ...], timeout: float) -> tuple[int, str, str]:
     """(exit code, stdout, stderr). Kept apart: merge-tree's stdout is parsed
-    record-by-record, so a warning on stderr must never land inside it."""
+    record-by-record, so a warning on stderr must never land inside it.
+    """
     try:
         result = subprocess.run(
             ["git", "-C", str(repo_dir), *args],

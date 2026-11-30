@@ -1,5 +1,6 @@
 """What the OAuth pieces pass around: surfaces, per-server state, the open
-login's records, and the exceptions that carry a login's fate."""
+login's records, and the exceptions that carry a login's fate.
+"""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -29,7 +30,8 @@ class NeedsAuth(Exception):
     the token endpoint refused, a token the server no longer accepts), never for
     a network error, a 5xx or a 429 — ``oauth_flow`` keeps a token endpoint that
     merely could not answer from reading as a refusal — so catching it is the
-    whole "needs login" test."""
+    whole "needs login" test.
+    """
 
     def __init__(self, server: str) -> None:
         super().__init__(f"mcp server {server} needs login")
@@ -52,7 +54,8 @@ class PendingFlow:
 
     ``future`` is what the SDK's callback step awaits: resolved with
     ``(code, state)`` when the owner's address arrives, or failed with the
-    reason the link is dead."""
+    reason the link is dead.
+    """
 
     server: str
     state: str
@@ -63,7 +66,8 @@ class PendingFlow:
 @dataclass
 class LoginAttempt:
     """One ``/login``: where to answer, whether the link went out (``link``)
-    and how it ended (``done``)."""
+    and how it ended (``done``).
+    """
 
     server: str
     surface: Surface
@@ -105,7 +109,8 @@ def leaf(exc: BaseException) -> BaseException:
 
 def find_needs_auth(exc: BaseException) -> bool:
     """Whether ``NeedsAuth`` is ``exc`` or anywhere inside its groups — the
-    SDK's task groups wrap what a request raised."""
+    SDK's task groups wrap what a request raised.
+    """
     if isinstance(exc, BaseExceptionGroup):
         return any(find_needs_auth(inner) for inner in exc.exceptions)
     return isinstance(exc, NeedsAuth)

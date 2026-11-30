@@ -47,7 +47,8 @@ class FileTokenStorage:
 
     ``writable`` is asked before every write. Logout deletes the file while the
     connection it ends can still refresh on its way out; answering False from
-    then on keeps that refresh from writing the login back."""
+    then on keeps that refresh from writing the login back.
+    """
 
     def __init__(
         self,
@@ -72,7 +73,8 @@ class FileTokenStorage:
         without what discovery found, so the first refresh after a restart posts
         to a guessed ``<mcp origin>/token`` — the refresh token and client id sent
         to a host the server never named. ``get_tokens`` puts both back, and
-        ``set_tokens`` reads this context for the discovery to store."""
+        ``set_tokens`` reads this context for the discovery to store.
+        """
         self._context = context
 
     async def get_tokens(self) -> OAuthToken | None:
@@ -110,7 +112,8 @@ class FileTokenStorage:
     def force_refresh(self) -> bool:
         """Have the next provider refresh the stored access token instead of
         sending it. False when no refresh token is stored to do that with, or
-        the file cannot be written (the caller is mid-failure, so no raising)."""
+        the file cannot be written (the caller is mid-failure, so no raising).
+        """
         if not (self._load().get("tokens") or {}).get("refresh_token"):
             return False
         try:
@@ -131,7 +134,8 @@ class FileTokenStorage:
         The SDK works the expiry out once the response has arrived, and a request
         it sends in the last moments can already be refused — and a refused request
         never refreshes, it starts a new login. So the expiry is lowered here, on
-        the SDK's context and in what is stored, which a restart brings back."""
+        the SDK's context and in what is stored, which a restart brings back.
+        """
         lifetime = tokens.expires_in
         expires_at = calculate_token_expiry(lifetime)
         if expires_at is not None and lifetime is not None:
@@ -154,7 +158,8 @@ class FileTokenStorage:
 
     def _discovered(self) -> dict[str, Any]:
         """What discovery has found so far, as fields to store (none while this
-        storage is not attached, or before any 401 sent the SDK discovering)."""
+        storage is not attached, or before any 401 sent the SDK discovering).
+        """
         context = self._context
         if context is None:
             return {}

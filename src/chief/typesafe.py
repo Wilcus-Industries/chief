@@ -38,7 +38,8 @@ class TypeSafeError(RuntimeError):
 @dataclass(frozen=True)
 class Answer:
     """One typed answer. ``noul`` is set for Noul questions, ``choice`` for
-    Choice questions; ``confidence`` when the API reports one."""
+    Choice questions; ``confidence`` when the API reports one.
+    """
 
     type: str
     noul: float | None = None
@@ -62,7 +63,8 @@ def choice(instructions: str, labels: tuple[str, ...]) -> dict[str, Any]:
 
 class Asker(Protocol):
     """Anything that answers typed questions — :class:`TypeSafeClient`, or a
-    test double."""
+    test double.
+    """
 
     async def ask(
         self,

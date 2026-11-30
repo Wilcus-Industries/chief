@@ -172,5 +172,6 @@ class Config:
     @property
     def echo_guarded_handles(self) -> tuple[str, ...]:
         """Handles the out-of-band send guard covers — none in dedicated mode,
-        where texting the owner is an ordinary send that never polls back."""
+        where texting the owner is an ordinary send that never polls back.
+        """
         return () if self.imessage_dedicated else self.imessage_owner_handles

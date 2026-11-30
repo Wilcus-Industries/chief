@@ -29,7 +29,8 @@ def package_data_dir() -> Path:
 
 def index_home_for(data_dir: Path) -> Path:
     """The chroma index home under a package data dir. The single derivation
-    the ambient hook and the CLI share, so both open the same collection."""
+    the ambient hook and the CLI share, so both open the same collection.
+    """
     return data_dir / "index"
 
 
@@ -77,7 +78,8 @@ class MemorySettings:
     @classmethod
     def from_config(cls, mapping: Mapping[str, Any] | None) -> "MemorySettings":
         """Build settings from the sliced ``obsidian_memory`` dict, defaulting
-        every missing sub-key and coercing list-valued keys to tuples."""
+        every missing sub-key and coercing list-valued keys to tuples.
+        """
         raw = dict(mapping or {})
         known = {f.name for f in fields(cls)}
         kwargs: dict[str, Any] = {}

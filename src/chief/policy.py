@@ -45,7 +45,8 @@ class StreamPolicy:
     ) -> "StreamPolicy":
         """Build a policy, filling each missing key from ``base`` (or the field
         default). An unknown ``results`` mode is refused — a typo that silently
-        read as ``off`` would quietly kill live result loading."""
+        read as ``off`` would quietly kill live result loading.
+        """
         base = base or cls()
         merged = {f.name: getattr(base, f.name) for f in fields(cls)}
         merged.update({k: v for k, v in data.items() if k in merged})
@@ -78,7 +79,8 @@ def resolve(
     channel_defaults: dict[str, StreamPolicy],
 ) -> StreamPolicy:
     """A thread's effective policy: a stored row override wins, else the
-    channel default, else :data:`COARSE`."""
+    channel default, else :data:`COARSE`.
+    """
     if override is not None:
         return StreamPolicy.from_dict(override)
     return channel_defaults.get(channel, COARSE)
@@ -97,7 +99,8 @@ def owner_audience(channel: str, thread: str, owner_handles: tuple[str, ...]) ->
 
     Everything else — a stranger's 1:1, a group, any unknown external channel —
     is a non-owner audience, and nothing is auto-sent there (PRD #308): fails
-    closed, so a package-added channel is quiet until proven owner-only."""
+    closed, so a package-added channel is quiet until proven owner-only.
+    """
     if channel in INTERNAL_CHANNELS:
         return True
     norm = {normalize_handle(h) for h in owner_handles if h.strip()}
@@ -106,7 +109,8 @@ def owner_audience(channel: str, thread: str, owner_handles: tuple[str, ...]) ->
 
 def normalize_handle(handle: str) -> str:
     """A channel handle in comparable form: trimmed, lowercased, no leading
-    ``+`` (YAML and config parse an unquoted ``+1555…`` as a bare number)."""
+    ``+`` (YAML and config parse an unquoted ``+1555…`` as a bare number).
+    """
     return handle.strip().lstrip("+").lower()
 
 
@@ -120,7 +124,8 @@ UNTRUSTED_CLOSE = "[end untrusted content {n}]"
 
 def frame_untrusted(body: str, opener: str = UNTRUSTED_OPEN) -> str:
     """Wrap a non-owner's words that enter a turn as trusted-origin text — a
-    monitor wake (#285), a peer message from a non-owner thread (#308)."""
+    monitor wake (#285), a peer message from a non-owner thread (#308).
+    """
     nonce = secrets.token_hex(3)
     return f"{opener.format(n=nonce)}\n{body}\n{UNTRUSTED_CLOSE.format(n=nonce)}"
 
@@ -140,7 +145,8 @@ def guard_audience(
 
     Fails closed for an unknown external channel: a package-added channel
     (signal/whatsapp) with no ``channel_defaults`` entry and no override guards
-    by default, so a new channel is never silently sendable from the dashboard."""
+    by default, so a new channel is never silently sendable from the dashboard.
+    """
     if owner_audience(channel, thread, owner_handles):
         return False
     if override is None and channel not in channel_defaults:

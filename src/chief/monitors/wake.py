@@ -33,7 +33,8 @@ _UNSAFE = re.compile(r"[^\w@+.:;\-]")
 class ThreadLog:
     """An event's thread as lines; ``event`` indexes the event's own line.
     ``store`` names the record they came from; ``tracked`` means they came
-    from one at all, so cursors apply."""
+    from one at all, so cursors apply.
+    """
 
     thread_key: str
     store: str
@@ -87,7 +88,8 @@ class WakeLog:
 
     def already_shown(self, monitor_id: int, log: ThreadLog) -> bool:
         """This monitor's last wake in the thread already carried the event (a
-        burst read in one go): waking again would repeat it."""
+        burst read in one go): waking again would repeat it.
+        """
         seen = self._cursors.get(monitor_id, log.key) if log.tracked else None
         return seen is not None and seen >= log.lines[log.event].id
 
@@ -116,7 +118,8 @@ class WakeLog:
 
     def shown(self, monitor_id: int, log: ThreadLog) -> tuple[list[Line], int, bool]:
         """``(lines, new_after, clipped)`` for this monitor's wake; ``clipped``
-        when more was said since its last wake than one wake carries."""
+        when more was said since its last wake than one wake carries.
+        """
         seen = self._cursors.get(monitor_id, log.key) if log.tracked else None
         if seen is not None:
             new = [line for line in log.lines if line.id > seen]
@@ -133,7 +136,8 @@ class WakeLog:
         self, channel: str, log: ThreadLog, lines: list[Line]
     ) -> list[Line]:
         """``lines`` with the owner's photos stashed — only for lines a wake
-        actually shows, never for every line read."""
+        actually shows, never for every line read.
+        """
         source = self._histories.get(channel)
         if source is None or not log.tracked:
             return lines
@@ -192,7 +196,8 @@ def _before(lines: list[Line], index: int) -> int:
 
 def _event_index(lines: list[Line], payload: dict[str, Any]) -> int:
     """Where the event sits: its own row when the channel said which, else the
-    newest line matching its sender and text, else the newest not chief's."""
+    newest line matching its sender and text, else the newest not chief's.
+    """
     rowid = payload.get("rowid")
     for i in range(len(lines) - 1, -1, -1):
         if isinstance(rowid, int) and lines[i].id == rowid:

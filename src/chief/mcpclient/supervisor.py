@@ -49,7 +49,8 @@ class Supervisor:
     async def supervise(self, ready: asyncio.Future[int]) -> None:
         """Run until cancelled: connect, hold, and recover. ``ready`` resolves
         with the tool count on the first connect (0 when parked on a login) or
-        fails if the server cannot start."""
+        fails if the server cannot start.
+        """
         attempt: LoginAttempt | None = None
         try:
             while True:
@@ -113,7 +114,8 @@ class Supervisor:
         refresh token gets one try. The access token may only have been turned
         away early, or never named an expiry; a refresh the server refuses meets
         the same wall and parks. The dead connection is not dropped, so a call in
-        flight on it waits for the outcome and learns which."""
+        flight on it waits for the outcome and learns which.
+        """
         name = self.config.name
         if self._retrying or not broker.force_refresh(name):
             return False

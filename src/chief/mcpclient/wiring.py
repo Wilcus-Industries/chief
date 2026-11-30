@@ -1,7 +1,8 @@
 """Boot phase for MCP: the server configs, the OAuth broker, and the manager.
 
 Kept out of ``chief.wiring`` so that file stays under the 200-line cap, the way
-``chief.peers.wiring`` keeps messaging out of ``chief.app``."""
+``chief.peers.wiring`` keeps messaging out of ``chief.app``.
+"""
 
 from chief.audit import AuditLog
 from chief.commands import CommandSet
@@ -18,7 +19,8 @@ def build_mcp_configs(config: Config) -> tuple[ServerConfig, ...]:
     ``timeout``, ``headers``, ``auth``, ``scopes`` or tool filter
     (``include_tools`` / ``exclude_tools``) — or a ``${secret:}`` that
     resolves to nothing — is dropped (logged, not raised) by
-    ``server_config_from_entry``: see there for why."""
+    ``server_config_from_entry``: see there for why.
+    """
     return tuple(
         sc
         for name, entry in config.mcp_servers.items()

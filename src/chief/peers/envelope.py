@@ -52,7 +52,8 @@ def render(
     The close marker carries the id, minted after the sender wrote its text,
     so a body can't fake its end and forge a second header. ``untrusted``
     (a sender whose thread reaches a non-owner, so may carry injected text)
-    also wraps the body in the nonce frame a monitor wake gets."""
+    also wraps the body in the nonce frame a monitor wake gets.
+    """
     regarding = f" re {message.reply_to}" if message.reply_to else ""
     body = frame_untrusted(message.text) if untrusted else message.text
     text = (

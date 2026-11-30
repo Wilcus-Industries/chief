@@ -134,7 +134,8 @@ class _StreamAccumulator:
         """Consume one parsed SSE chunk; return its new reasoning/text deltas.
 
         Reasoning is whatever the model already emits as ``delta.reasoning``
-        — the request does not ask for it, so enabling it changes nothing."""
+        — the request does not ask for it, so enabling it changes nothing.
+        """
         if usage := chunk.get("usage"):
             self._usage = Usage(
                 prompt_tokens=usage.get("prompt_tokens", 0),

@@ -38,7 +38,8 @@ def load_hooks(
     classifier: Classifier,
 ) -> None:
     """Register the hooks of every installed, non-disabled package that declares
-    them. Errors are contained per-package; the registry gains what loads."""
+    them. Errors are contained per-package; the registry gains what loads.
+    """
     for pkg in library.scan():
         if pkg.name not in installed or pkg.name in disabled or pkg.hooks is None:
             if (

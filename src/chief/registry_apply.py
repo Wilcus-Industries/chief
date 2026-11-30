@@ -29,7 +29,8 @@ def load_installed(path: Path = INSTALLED_REGISTRY) -> dict[str, object]:
 
     A registry that exists but doesn't parse to a mapping degrades to ``{}`` —
     which silently turns every package's hooks off at once — so that
-    degradation must be LOUD: an ERROR naming the file, never a quiet empty."""
+    degradation must be LOUD: an ERROR naming the file, never a quiet empty.
+    """
     if not path.exists():
         return {}
     try:
@@ -64,7 +65,8 @@ def apply(
 
     Reads through :func:`load_installed` so a corrupt registry degrades the
     same LOUD way everywhere — and the documented remedy (rewrite it with
-    chief.registry_apply) is exactly this function running."""
+    chief.registry_apply) is exactly this function running.
+    """
     data = load_installed(path)
     if remove:
         data.pop(name, None)

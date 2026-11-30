@@ -1,6 +1,7 @@
 """Boot phase for messaging: the router and the subagent pool, wired into the
 manager (orphan cleanup) and the restart controller (restart notices) — kept
-out of ``chief.app`` so that file stays a short table of contents."""
+out of ``chief.app`` so that file stays a short table of contents.
+"""
 
 import asyncio
 from collections.abc import Callable
@@ -25,7 +26,8 @@ class Peers:
     """The messaging services ``build_app`` threads into tools and the App.
 
     ``pre_restart`` records the live subagents so each parent hears, after the
-    reboot, that its subagent died (registered on the restart controller)."""
+    reboot, that its subagent died (registered on the restart controller).
+    """
 
     router: PeerRouter
     pool: SubagentPool
@@ -45,7 +47,8 @@ def build_peers(
     provider: Provider,
 ) -> Peers:
     """The router (waking idle receivers through the real dispatcher) and the
-    pool (each run gated through the parent's tools factory)."""
+    pool (each run gated through the parent's tools factory).
+    """
     if core.tools_factory is None:
         raise ValueError("build_peers needs the core's tools_factory")
     counter = PairCounter(config.peers_loop_warn_count, config.peers_loop_window_s)

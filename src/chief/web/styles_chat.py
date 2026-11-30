@@ -1,6 +1,7 @@
 """Transcript styles: messages, markdown, activity groups (tool calls +
 thinking), approval cards, pending sends. Split out of styles.py to keep it
-under the length cap; concatenated into /app.css."""
+under the length cap; concatenated into /app.css.
+"""
 
 CHAT_STYLES = """
 .msg{max-width:78ch; margin:0 0 1.1rem; white-space:pre-wrap; word-break:break-word;}

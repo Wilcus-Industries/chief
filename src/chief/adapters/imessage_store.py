@@ -97,7 +97,8 @@ class RecentDedup:
         than the one polled before it, and a sync backfill can land a repeat from
         hours ago after one from now. So the match is on the size of the gap, not
         its sign. The prune is one-sided on purpose: an entry ahead of ``at``
-        stays, because a later row may still be its twin."""
+        stays, because a later row may still be its twin.
+        """
         self._seen = {k: t for k, t in self._seen.items() if at - t <= self._window}
         prev = self._seen.get(key)
         self._seen[key] = at
@@ -111,7 +112,8 @@ def sent_at(date: int) -> float:
     written since macOS 10.13, seconds in the older rows an upgraded store kept
     (the two ranges never overlap). A date that is neither — unset (0),
     negative, from before iMessage, or in the future — gives the time now:
-    chief cannot say when it was sent, only that it has it."""
+    chief cannot say when it was sent, only that it has it.
+    """
     now = time.time()
     for per_second in (1e9, 1.0):
         sent = APPLE_EPOCH + date / per_second
@@ -167,7 +169,8 @@ def fetch_rows(
     thread it off the loop).
 
     ``scope_handles`` are the self-chat identifiers; empty (dedicated mode)
-    turns that scope off, leaving only real inbound rows."""
+    turns that scope off, leaving only real inbound rows.
+    """
     handles = tuple(scope_handles)
     scope = ",".join("?" for _ in handles) if handles else "NULL"
     query = POLL_QUERY.format(scope=scope)

@@ -37,7 +37,8 @@ Wake = Callable[[Message], Coroutine[Any, Any, None]]
 
 async def _consumed() -> None:
     """A peer message needs no hook when its turn takes it: it is persisted
-    with the turn, and system-sender text is never re-published to the bus."""
+    with the turn, and system-sender text is never re-published to the bus.
+    """
 
 
 class Run(Protocol):
@@ -82,7 +83,8 @@ class PeerRouter:
         self, sender: str, to: str, text: str, reply_to: str | None = None
     ) -> str:
         """A session's ``send_msg``. Returns the tool result (an ``error: …``
-        string on refusal)."""
+        string on refusal).
+        """
         if to == sender:
             return "error: you can't send a message to yourself"
         if to.startswith(SUBAGENT_PREFIX):
@@ -128,7 +130,8 @@ class PeerRouter:
 
         Synchronous on purpose: the offer and the inbox's close can't
         interleave on the single event loop, so a message is either taken,
-        handed back to :meth:`_wake_later`, or refused and woken now."""
+        handed back to :meth:`_wake_later`, or refused and woken now.
+        """
         message = Message(channel, SYSTEM, to, rendered)
         session = self._manager.peek(to)
         item = Injected(rendered, _consumed, lambda: self._wake_later(message))
@@ -137,7 +140,8 @@ class PeerRouter:
 
     def _wake_later(self, message: Message) -> None:
         """Wake the receiver as a background task: idle, or its turn ended
-        before reaching the message (the inbox hands it back on close)."""
+        before reaching the message (the inbox hands it back on close).
+        """
         task = asyncio.get_running_loop().create_task(self._wake(message))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
@@ -150,7 +154,8 @@ class PeerRouter:
 
     async def _owner_thread(self, thread: str) -> bool:
         """Whether ``thread``'s surface reaches only the owner (fails closed
-        on a thread with no row)."""
+        on a thread with no row).
+        """
         if self._audience is None:
             return True
         channel = await self._store.channel(thread)

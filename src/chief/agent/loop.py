@@ -96,7 +96,8 @@ async def run_turn(
 
     ``stop`` returning True after a tool batch ends the turn there with the
     last assistant text — a subagent that called ``finish`` costs no further
-    model call. ``on_usage`` sees each model call's usage as it lands."""
+    model call. ``on_usage`` sees each model call's usage as it lands.
+    """
     usage = Usage()
     seen_calls: dict[tuple[str, str], int] = {}
     last_text = ""

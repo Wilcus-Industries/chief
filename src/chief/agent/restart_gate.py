@@ -40,7 +40,8 @@ class TurnTicket(Protocol):
     moment it reaches chief: ``started`` once its user message is in the
     transcript, ``done`` once it is answered (or failed, or was never a turn).
     A message whose ticket isn't done when the process dies is replayed or
-    woken by the next boot."""
+    woken by the next boot.
+    """
 
     def started(self) -> None: ...
 

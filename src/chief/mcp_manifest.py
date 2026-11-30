@@ -60,7 +60,8 @@ def validate_mcp_servers(manifest: Path, mcp_servers: object) -> list[str]:
     """A declared ``mcp_servers`` block must map to mappings, each setting
     exactly one of ``url`` or ``command`` in the shape ``McpServerSpec``
     expects (``ServerConfig``'s own rule) — malformed fails the done-check
-    and is rolled back."""
+    and is rolled back.
+    """
     if mcp_servers is None:
         return []
     if not isinstance(mcp_servers, dict):
@@ -125,7 +126,8 @@ def parse_mcp_servers(mcp_servers: object) -> tuple[McpServerSpec, ...]:
     scalar/non-iterable ``command`` must be dropped rather than mangled or
     raising ``TypeError`` out of ``PackageLibrary.scan`` (issue #238). A
     malformed ``auth`` / ``headers`` / ``scopes`` value is dropped on its own,
-    keeping the entry."""
+    keeping the entry.
+    """
     if not isinstance(mcp_servers, dict):
         return ()
     specs = []

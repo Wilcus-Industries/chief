@@ -20,7 +20,8 @@ class StoreLock:
 
     Assumes one holder per process (daemon hook OR separate-process CLI):
     two instances in one process hold distinct descriptors, and flock does
-    not nest across those, so they would block each other."""
+    not nest across those, so they would block each other.
+    """
 
     def __init__(self, index_home: Path) -> None:
         self._path = Path(index_home) / ".lock"

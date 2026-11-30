@@ -59,7 +59,8 @@ async def run_judge(
 ) -> str | None:
     """Gate each candidate concurrently; return the pointer nudge, or ``None``
     when nothing survives. ``vault`` is the vault root the pointers resolve
-    against, so each nudge names an absolute, directly-openable path."""
+    against, so each nudge names an absolute, directly-openable path.
+    """
     if not candidates:
         return None
     verdicts = await asyncio.gather(
@@ -74,7 +75,8 @@ async def run_judge(
 async def _relevant(classifier: Classifier, transcript: str, hit: "SearchHit") -> bool:
     """One candidate's verdict. A classifier that never resolves a label drops
     the candidate rather than failing the turn — a missed nudge is recoverable
-    (the agent can still search), a raised recall hook is not."""
+    (the agent can still search), a raised recall hook is not.
+    """
     try:
         label = await classifier.classify(CLASSIFIER_NAME, _payload(transcript, hit))
     except ClassifierError:

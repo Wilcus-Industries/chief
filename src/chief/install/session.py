@@ -47,7 +47,7 @@ class SessionPlan:
 
 
 def disk_encrypted(platform: str, runner: Runner = default_runner) -> bool | None:
-    """macOS disk-encryption state from ``fdesetup status``.
+    """MacOS disk-encryption state from ``fdesetup status``.
 
     ``None`` means unknown — a failed call, unparseable output, or a platform
     where the question does not apply. Callers must treat it as encrypted:
@@ -66,7 +66,7 @@ def disk_encrypted(platform: str, runner: Runner = default_runner) -> bool | Non
 
 
 def password_conflict(login_password: str, apple_id_password: str) -> str | None:
-    """macOS refuses automatic login when the two passwords match."""
+    """MacOS refuses automatic login when the two passwords match."""
     if login_password and login_password == apple_id_password:
         return (
             "chief's login password must differ from its Apple ID password — "

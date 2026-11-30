@@ -68,7 +68,8 @@ class SubagentPool:
         wait: bool = False,
     ) -> str:
         """Start a run. Returns at once, unless ``wait`` — then with the result,
-        or early with the run's first question (after which it carries on async)."""
+        or early with the run's first question (after which it carries on async).
+        """
         run = SubagentRun(
             id=new_run_id(parent_key),
             parent_key=parent_key,
@@ -111,7 +112,8 @@ class SubagentPool:
 
     def deliver(self, run_id: str, text: str) -> None:
         """A message for a run: drained at its next tool step, or wakes it idle.
-        It is stamped now, as it arrives, whichever of the two picks it up."""
+        It is stamped now, as it arrives, whichever of the two picks it up.
+        """
         run = self._runs.get(run_id)
         if run is not None:
             run.inbox.append(user_message(text))
@@ -132,7 +134,8 @@ class SubagentPool:
 
     async def cancel(self, run_id: str, by: str) -> bool:
         """Cancel a run and wait for it to wind down; the parent is told
-        ``cancelled by <by>``. False when no such run is live."""
+        ``cancelled by <by>``. False when no such run is live.
+        """
         job = self._tasks.get(run_id)
         run = self._runs.get(run_id)
         if job is None or run is None:
@@ -187,7 +190,8 @@ class SubagentPool:
     @staticmethod
     def _interrupt(run: SubagentRun, text: str) -> bool:
         """Hand ``text`` to a parent blocked in ``wait=true``, if there is one;
-        that unblocks it for good — later messages arrive as messages."""
+        that unblocks it for good — later messages arrive as messages.
+        """
         waiter, run.waiter = run.waiter, None
         if waiter is None or waiter.done():
             return False

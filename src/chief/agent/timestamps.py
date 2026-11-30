@@ -67,7 +67,8 @@ def stamp(at: float | None = None, read: float | None = None) -> str:
     ``; read HH:MM:SS`` before the closing bracket, in the same zone. That time
     spells out its date, or its zone, only when they differ from ``at``'s: a
     bare time of day would pass for the same day after a night's downtime, and
-    for the same UTC offset across a clock change."""
+    for the same UTC offset across a clock change.
+    """
     arrived = _local(time.time() if at is None else at)
     label = f"{arrived:%Y-%m-%d %H:%M:%S} {_zone(arrived)}"
     if read is not None:
@@ -99,7 +100,8 @@ def stamped(
     message: dict[str, Any], at: float | None = None, read: float | None = None
 ) -> dict[str, Any]:
     """``message`` plus the stamp of the instant ``at`` (now by default), and of
-    when it was read, if ``read`` is given."""
+    when it was read, if ``read`` is given.
+    """
     return {**message, STAMP_KEY: stamp(at, read)}
 
 
@@ -109,7 +111,8 @@ def user_message(
     """A user turn: ``text`` raw, stamped with when it arrived (``at``; now by
     default). One built more than ``BACKLOG_SECONDS`` after ``at`` also says when
     it was read: now, the moment it is built. ``images`` are photo paths, kept
-    as paths (``provider.images``)."""
+    as paths (``provider.images``).
+    """
     now = time.time()
     waited = at is not None and now - at > BACKLOG_SECONDS
     message: dict[str, Any] = {"role": "user", "content": text}
@@ -120,5 +123,6 @@ def user_message(
 
 def tool_message(call_id: str, result: str) -> dict[str, Any]:
     """A tool result: ``result`` raw, stamped with when it landed. It is built
-    the moment it lands, so that is already now and it has no read time."""
+    the moment it lands, so that is already now and it has no read time.
+    """
     return stamped({"role": "tool", "tool_call_id": call_id, "content": result})
