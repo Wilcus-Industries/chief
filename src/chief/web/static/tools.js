@@ -1,15 +1,4 @@
-"""JS for the transcript's activity groups and approval cards.
 
-An activity group is one run of tool calls and thinking with no reply text
-between them, collapsed by default to a single row naming the newest call.
-Expanded, it lists each step; a tool step's args + result are fetched lazily
-off its own expand (``/history/tool``), and what the owner opened stays open
-across re-renders. An approval card renders yes/always/no buttons that POST
-/approve, answering the same broker the origin channel's reply would (#267).
-All JS is concatenated into one global scope.
-"""
-
-TOOL_SCRIPT = """
 /* approval card: mirrors a gray-zone tool call's card to this dashboard —
    answering here resolves the same broker an origin-channel reply would */
 function addApproval(thread, question){
@@ -106,14 +95,14 @@ function addTool(callId, name){
 async function loadCall(callId, body){
   let r = callCache[callId];
   if (!r){
-    body.replaceChildren(span("act-note", "loading\\u2026"));
+    body.replaceChildren(span("act-note", "loading\u2026"));
     const t = encodeURIComponent(state.current), c = encodeURIComponent(callId);
     r = await getJSON(`/history/tool?thread=${t}&call_id=${c}`);
     if (r && r.status !== "pending") callCache[callId] = r;
   }
   const note = (t) => body.replaceChildren(span("act-note", t));
-  if (!r || r.status === "pending") note("result pending \\u2014 reopen to retry");
-  else if (r.status !== "ok") note("unavailable \\u2014 folded away by compaction");
+  if (!r || r.status === "pending") note("result pending \u2014 reopen to retry");
+  else if (r.status !== "ok") note("unavailable \u2014 folded away by compaction");
   else {
     body.replaceChildren(pre("act-args", JSON.stringify(r.args, null, 2)),
       pre("act-result", r.result));
@@ -127,4 +116,3 @@ function addThinking(text){
   body.textContent = text; d.appendChild(body);
   g.lastChild.appendChild(d); relabel(g); follow(); return body;
 }
-"""

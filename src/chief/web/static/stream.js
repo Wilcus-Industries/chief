@@ -1,48 +1,4 @@
-"""JS for the transcript's live stream.
 
-Covers the SSE client, the history re-render,
-client-only (ephemeral) rows, and scroll-follow.
-
-The transcript is rebuilt from stored history only on a buffer switch or an
-SSE reconnect — never per frame — so nothing streamed live is wiped mid-turn.
-A slash command and its answer are never stored, so they are kept here as
-*ephemeral* rows, each anchored to how many stored rows preceded it, and
-re-placed after a re-render. The view follows new output only while the owner
-is already at the bottom; scrolled up, a "latest" button appears instead.
-Concatenated into /app.js (one global scope).
-"""
-
-# Pure (no DOM), so tests run it under node on its own.
-STREAM_PURE_SCRIPT = """
-/* a collapsed activity group's one-line label: the newest tool call's name */
-function groupLabel(tools){
-  if (!tools.length) return "thinking";
-  if (tools.length === 1) return tools[0];
-  return `${tools.length} tool calls \\u00b7 ${tools[tools.length - 1]}`;
-}
-
-/* within a few lines of the bottom counts as "following the output" */
-function nearBottom(box){
-  return box.scrollHeight - box.scrollTop - box.clientHeight < 48;
-}
-
-/* a bubble's text at its final: what streamed, unless the final extends it —
-   a reply joined mid-stream (buffer switch, SSE reconnect) holds only its tail.
-   With tool frames off one bubble spans several model calls; the final is then
-   only the last call, so the streamed text is kept. */
-function finalText(streamed, final){
-  const joinedLate = final.length > streamed.length && final.endsWith(streamed);
-  return !streamed || joinedLate ? final : streamed;
-}
-
-/* client-only rows still placeable: anchored past the stored rows means the
-   transcript shrank (/clear, compaction), and they belonged to what it lost */
-const liveEphemeral = (list, stored) => list.filter((e) => e.anchor <= stored);
-"""
-
-STREAM_SCRIPT = (
-    STREAM_PURE_SCRIPT
-    + """
 let es = null, wasDown = false, liveThink = null, pinned = true;
 const ephemeral = {};  /* thread -> [{anchor, role, text, node}] never stored */
 const sentCmds = {};   /* thread -> this tab's command rows awaiting answers */
@@ -111,7 +67,7 @@ async function reloadHistory(tk, keepScroll){
   });
   placeEphemeral(tk);
   if (!log.children.length)
-    log.appendChild(span("empty", "no messages yet \\u2014 type below to start."));
+    log.appendChild(span("empty", "no messages yet \u2014 type below to start."));
   reconcilePending(pending[tk] || [],
     (rows || []).filter((r) => r.role === "owner").map((r) => r.text));
   renderPending();
@@ -174,5 +130,3 @@ async function onCommand(f){
   if (tk !== state.current) return;
   addEph("owner", f.command); addEph("chief", f.text); follow();
 }
-"""
-)

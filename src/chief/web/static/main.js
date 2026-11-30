@@ -1,20 +1,4 @@
-"""The web UI client, served at /app.js.
 
-Core helpers, status bar, readline completion, boot; the sidebar lives in
-script_buffers.py, send and its pending list in script_send.py, the SSE stream
-client in script_stream.py, activity
-groups + approval cards in script_tools.py, the markdown renderer in
-script_markdown.py (concatenated).
-"""
-
-from chief.web.script_buffers import BUFFERS_SCRIPT
-from chief.web.script_markdown import MARKDOWN_SCRIPT
-from chief.web.script_policy import POLICY_SCRIPT
-from chief.web.script_send import SEND_SCRIPT
-from chief.web.script_stream import STREAM_SCRIPT
-from chief.web.script_tools import TOOL_SCRIPT
-
-SCRIPT = """
 const el = (id) => document.getElementById(id);
 const log = el("log"), input = el("input"), pop = el("complete");
 const state = {current: null, sessions: [], commands: [], matches: [], sel: -1};
@@ -77,7 +61,7 @@ function addMsg(role, text, who){
 /* ---- readline-style completion ---- */
 function showPop(){
   const q = input.value;
-  state.matches = (q.startsWith("/") && !/\\s/.test(q))
+  state.matches = (q.startsWith("/") && !/\s/.test(q))
     ? state.commands.filter((c) => c.startsWith(q)) : [];
   if (!state.matches.length){ hidePop(); return; }
   state.sel = 0; pop.hidden = false; pop.replaceChildren();
@@ -140,11 +124,3 @@ async function posture(){
   const poll = () => { monitors(); posture(); };
   poll(); setInterval(poll, 10000);
 })();
-""" + (
-    BUFFERS_SCRIPT
-    + SEND_SCRIPT
-    + POLICY_SCRIPT
-    + STREAM_SCRIPT
-    + TOOL_SCRIPT
-    + MARKDOWN_SCRIPT
-)

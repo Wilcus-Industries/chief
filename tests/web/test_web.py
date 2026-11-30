@@ -23,9 +23,8 @@ from chief.policy import COARSE, DEFAULT_CHANNEL_DEFAULTS, RICH
 from chief.tools import ToolRegistry
 from chief.web.adapter import WebAdapter
 from chief.web.app import build_web_app
+from chief.web.assets import STYLES, read
 from chief.web.auth import Auth
-from chief.web.script_send import PENDING_SCRIPT
-from chief.web.styles import STYLES
 from chief.web.view import render_transcript
 from tests.agent.test_loop import echo_registry
 from tests.agent.test_session import noop_delta
@@ -689,7 +688,7 @@ async def test_a_stamped_turn_still_settles_the_pending_copy_the_cockpit_holds(
     rows = (await client.get("/history?thread=web:main")).json()
 
     left = run_js(
-        PENDING_SCRIPT
+        read("send_pending.js")
         + """
 const owners = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const list = [{text: "deploy it", mode: "queued", seen: 0}];

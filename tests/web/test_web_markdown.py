@@ -1,4 +1,4 @@
-"""The web transcript's markdown parser (``script_markdown.py``), run under node.
+"""The web transcript's markdown parser (``markdown.js``), run under node.
 
 The parser is pure (text -> ``{tag, children}`` tree), so it is exercised
 without a DOM. Skipped where node is not installed.
@@ -6,8 +6,7 @@ without a DOM. Skipped where node is not installed.
 
 from typing import Any
 
-from chief.web.script import SCRIPT
-from chief.web.script_markdown import MARKDOWN_SCRIPT
+from chief.web.assets import SCRIPT, read
 from tests.node_js import needs_node, run_js
 
 pytestmark = needs_node
@@ -15,7 +14,7 @@ pytestmark = needs_node
 
 def parse(text: str) -> list[Any]:
     program = (
-        MARKDOWN_SCRIPT
+        read("markdown.js")
         + "\nconst input = require('fs').readFileSync(0, 'utf8');"
         + "\nprocess.stdout.write(JSON.stringify(mdBlocks(input)));"
     )

@@ -1,17 +1,18 @@
-"""The web client's transcript stream (``script_stream.py``): its pure helpers
+"""The web client's transcript stream (``stream.js``): its pure helpers
 run under node; the page wiring is checked as text. Skipped without node."""
 
 from typing import Any
 
-from chief.web.pages import CHAT_PAGE
-from chief.web.script_stream import STREAM_PURE_SCRIPT
+from chief.web.assets import CHAT_PAGE, read
 from tests.node_js import needs_node, run_js
 
 pytestmark = needs_node
 
 
 def call(expr: str) -> Any:
-    return run_js(STREAM_PURE_SCRIPT + f"process.stdout.write(JSON.stringify({expr}));")
+    return run_js(
+        read("stream_pure.js") + f"process.stdout.write(JSON.stringify({expr}));"
+    )
 
 
 def test_a_collapsed_group_shows_only_the_latest_tool_name() -> None:

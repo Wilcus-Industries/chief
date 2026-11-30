@@ -1,29 +1,4 @@
-"""JS for the buffer sidebar.
 
-Covers the list, delete, the inline new-buffer field,
-and the narrow-screen drawer. Only web scratch buffers can be deleted — the
-same rule the ``/delete`` route enforces; the primary and every real channel
-are permanent. Concatenated into /app.js.
-"""
-
-# Pure (no DOM), so tests run it under node on its own.
-BUFFERS_PURE_SCRIPT = r"""
-/* mirrors /delete: web scratch buffers only, never the primary */
-const deletable = (s) => s.channel === "web" && s.thread !== "web:main";
-
-/* a reply preview for the sidebar: markdown marks and line breaks dropped */
-function plainSnippet(text){
-  return text
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "")
-    .replace(/[*_`~]/g, "")
-    .replace(/\s+/g, " ").trim();
-}
-"""
-
-BUFFERS_SCRIPT = (
-    BUFFERS_PURE_SCRIPT
-    + """
 function renderBuffers(){
   const list = el("buflist"); list.replaceChildren();
   state.sessions.forEach((s, i) => {
@@ -35,7 +10,7 @@ function renderBuffers(){
     if (s.channel !== "web") li.append(span("badge", s.channel));
     if (deletable(s)){
       const x = document.createElement("button");
-      x.type = "button"; x.className = "kill"; x.textContent = "\\u00d7";
+      x.type = "button"; x.className = "kill"; x.textContent = "\u00d7";
       x.title = "delete buffer " + label(s.thread);
       x.setAttribute("aria-label", x.title);
       x.onclick = (e) => { e.stopPropagation(); delBuf(s.thread); };
@@ -60,7 +35,7 @@ async function delBuf(tk){
       body: JSON.stringify({thread: tk})});
     if (!r.ok) reason = (await r.text()) || "server error";
   } catch (err) { reason = "network error"; }
-  if (reason){ notice(`not deleted \\u2014 ${reason}`, "bad"); return; }
+  if (reason){ notice(`not deleted \u2014 ${reason}`, "bad"); return; }
   unread.delete(tk); delete ephemeral[tk];
   if (state.current === tk) await switchTo("web:main");
   await loadSessions(); notice(`deleted ${label(tk)}`);
@@ -83,7 +58,7 @@ async function loadSessions(){
 /* "+ new" turns into a name field: Enter opens the buffer, Esc cancels */
 el("newbuf").onclick = () => {
   const btn = el("newbuf"), field = document.createElement("input");
-  field.id = "newname"; field.placeholder = "buffer name \\u21b5";
+  field.id = "newname"; field.placeholder = "buffer name \u21b5";
   btn.hidden = true; btn.after(field); field.focus();
   let open = true;  /* removing the field fires blur: close once */
   const done = () => { if (open){ open = false; field.remove(); btn.hidden = false; } };
@@ -103,5 +78,3 @@ el("newbuf").onclick = () => {
 /* narrow screens: the sidebar is a drawer behind the status bar's menu button */
 el("menu").onclick = () => document.body.classList.toggle("drawer");
 const closeDrawer = () => document.body.classList.remove("drawer");
-"""
-)

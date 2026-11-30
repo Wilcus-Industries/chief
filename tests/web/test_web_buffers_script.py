@@ -1,10 +1,9 @@
-"""The web client's buffer sidebar (``script_buffers.py``): pure helpers under
+"""The web client's buffer sidebar (``buffers.js``): pure helpers under
 node, page wiring as text. Skipped without node."""
 
 from typing import Any
 
-from chief.web.pages import CHAT_PAGE
-from chief.web.script_buffers import BUFFERS_PURE_SCRIPT
+from chief.web.assets import CHAT_PAGE, read
 from tests.node_js import needs_node, run_js
 
 pytestmark = needs_node
@@ -12,7 +11,7 @@ pytestmark = needs_node
 
 def call(expr: str) -> Any:
     program = f"process.stdout.write(JSON.stringify({expr}));"
-    return run_js(BUFFERS_PURE_SCRIPT + program)
+    return run_js(read("buffers_pure.js") + program)
 
 
 def test_only_web_scratch_buffers_offer_delete_matching_the_server() -> None:

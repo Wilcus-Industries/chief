@@ -1,13 +1,4 @@
-"""JS for the focused buffer's stream-policy panel (#265).
 
-Shows the resolved
-policy and its provenance (channel default vs a per-thread override), and
-flips one field at a time — each change POSTs straight to /policy, no save
-button, no page reload; the very next turn streams under it since dispatch
-re-resolves the policy fresh every turn.
-"""
-
-POLICY_SCRIPT = """
 const polDeltas = el("pol-deltas"), polTools = el("pol-tools"),
   polResults = el("pol-results"), polGuard = el("pol-guard"),
   polSrc = el("pol-src"), polReset = el("pol-reset");
@@ -45,4 +36,3 @@ function currentPolicy(){
 [polDeltas, polTools, polGuard, polResults].forEach(
   (i) => i.onchange = () => savePolicy(currentPolicy()));
 polReset.onclick = () => savePolicy(null);
-"""

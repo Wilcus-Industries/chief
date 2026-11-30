@@ -22,15 +22,13 @@ from chief.monitors.service import MonitorService
 from chief.persistence.store import MessageStore
 from chief.policy import StreamPolicy, guard_audience
 from chief.web.adapter import WebAdapter
+from chief.web.assets import CHAT_PAGE, LOGIN_PAGE, SCRIPT, STYLES
 from chief.web.auth import COOKIE_NAME, Auth
 from chief.web.live import build_live_routes
 from chief.web.oauth_routes import build_oauth_routes
-from chief.web.pages import CHAT_PAGE, LOGIN_PAGE
 from chief.web.policy_routes import build_policy_routes
-from chief.web.script import SCRIPT
 from chief.web.send_route import build_send_route
 from chief.web.status_routes import build_status_routes
-from chief.web.styles import STYLES
 from chief.web.view import render_transcript, tool_call_response
 
 

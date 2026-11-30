@@ -1,13 +1,4 @@
-"""The web UI stylesheet, served at /app.css.
 
-A gruvbox terminal console.
-Transcript rules live in styles_chat.py (concatenated).
-"""
-
-from chief.web.styles_chat import CHAT_STYLES
-
-STYLES = (
-    """
 :root{
   --bg0:#1d2021; --bg1:#282828; --bg2:#3c3836; --bg3:#504945;
   --fg:#ebdbb2; --dim:#a89984; --faint:#7c6f64;
@@ -63,7 +54,7 @@ body{
   white-space:nowrap;}
 #buflist .badge{font-size:10px; color:var(--faint); text-transform:uppercase;
   letter-spacing:.08em;}
-#buflist li.unread .name::after{content:" \\25CF"; color:var(--aqua);
+#buflist li.unread .name::after{content:" \25CF"; color:var(--aqua);
   font-size:10px;}
 #buflist .snippet{flex-basis:100%; color:var(--faint); font-size:11px;
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
@@ -151,6 +142,3 @@ body{
   body.drawer #buffers{transform:none;}
   #log, #f, #policy{padding-left:.9rem; padding-right:.9rem;}
 }
-"""
-    + CHAT_STYLES
-)

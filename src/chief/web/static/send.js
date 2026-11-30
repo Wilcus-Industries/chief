@@ -1,64 +1,12 @@
-"""JS for sending: the queued/interrupt pending list and the send keybinds.
 
-A sent message is held as *pending* — shown dimmed below the transcript, in
-its own container so a history re-render can never wipe it — until the server
-streams its ``inbound`` frame (the turn actually took the text), and only then
-joins the transcript. Enter queues behind a running turn; Ctrl/Cmd+Enter
-interrupts it (the agent sees the text at its next tool boundary). On a touch
-device there is no Ctrl key, so Enter interrupts there. Concatenated into one
-global scope.
-"""
-
-# Pure (no DOM), so tests run it under node on its own.
-PENDING_SCRIPT = """
-/* drop the oldest pending entry matching an inbound frame's text; returns
-   whether one matched (a frame from another tab matches nothing) */
-function settlePending(list, text){
-  const i = list.findIndex((p) => p.text === text);
-  if (i < 0) return false;
-  list.splice(i, 1); return true;
-}
-
-/* drop entries history already shows — the backstop for an inbound frame this
-   tab never saw (sent, then switched away; an SSE outage). Each entry noted how
-   many owner rows carried its text when sent, so a higher count means it
-   landed; identical texts settle oldest-first, one per extra row. */
-function reconcilePending(list, ownerTexts){
-  const count = {}, used = {};
-  ownerTexts.forEach((t) => { count[t] = (count[t] || 0) + 1; });
-  for (let i = 0; i < list.length; i++){
-    const p = list[i], landed = (count[p.text] || 0) - p.seen;
-    if (landed > (used[p.text] || 0)){
-      used[p.text] = (used[p.text] || 0) + 1; list.splice(i--, 1);
-    }
-  }
-}
-"""
-
-# Pure too: the composer keybinds as a decision, so they test without a DOM.
-KEYS_SCRIPT = """
-/* a composer keydown -> "send" | "interrupt" | null (null: the textarea's own
-   behaviour, so Shift+Enter inserts a newline and an IME keeps its Enter) */
-function composerKey(e, touch){
-  if (e.key !== "Enter" || e.isComposing) return null;
-  if (e.ctrlKey || e.metaKey) return "interrupt";
-  if (e.shiftKey || e.altKey) return null;
-  return touch ? "interrupt" : "send";
-}
-"""
-
-SEND_SCRIPT = (
-    PENDING_SCRIPT
-    + KEYS_SCRIPT
-    + """
 const pending = {};  /* thread -> [{text, mode, seen}] sent, not yet taken */
 const TOUCH = matchMedia("(pointer: coarse)").matches;
-const PENDING_TAG = {queued: "queued", injected: "interrupt \\u2014 next step"};
+const PENDING_TAG = {queued: "queued", injected: "interrupt \u2014 next step"};
 input.placeholder = matchMedia("(max-width: 640px)").matches
-  ? "message chief \\u00b7 / for commands"
-  : "message chief   \\u00b7   / for commands   \\u00b7   " +
+  ? "message chief \u00b7 / for commands"
+  : "message chief   \u00b7   / for commands   \u00b7   " +
     (TOUCH ? "enter interrupts"
-      : "shift+enter newline   \\u00b7   ctrl+enter interrupts");
+      : "shift+enter newline   \u00b7   ctrl+enter interrupts");
 
 /* grow the textarea with its text, up to a cap; past that it scrolls */
 function fitInput(){
@@ -127,7 +75,7 @@ async function send(interrupt){
     if (!outcome){                              /* failed: keep the draft */
       if (cmd) dropEph(tk, cmd);
       if (!input.value){ input.value = text; fitInput(); }
-      notice("not sent \\u2014 " + (reason || "server error"), "bad");
+      notice("not sent \u2014 " + (reason || "server error"), "bad");
     }
   }
   if (tk === state.current) renderPending();
@@ -138,5 +86,3 @@ input.addEventListener("keydown", (e) => {
   const act = composerKey(e, TOUCH); if (!act) return;
   e.preventDefault(); send(act === "interrupt");
 });
-"""
-)

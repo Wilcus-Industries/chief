@@ -1,15 +1,4 @@
-"""JS markdown renderer for chief's replies in the web transcript.
 
-Text is parsed into a plain ``{tag, children}`` tree, then built with
-createElement/textContent only — never innerHTML — so model output (which can
-echo untrusted text: a web page, a stranger's message) cannot inject markup.
-Tags come only from the parser's own literals; links keep http(s)/mailto
-targets and drop the rest. Covers what replies actually use: fences, headings,
-lists, quotes, rules, GFM tables, and inline code/bold/italic/strike/links.
-A raw string so the JS regexes read as written; concatenated into app.js.
-"""
-
-MARKDOWN_SCRIPT = r"""
 /* ---- markdown ---- */
 const MD_SAFE_URL = /^(https?:|mailto:)/i;
 const MD_FENCE = /^\s*(```|~~~)/;
@@ -128,4 +117,3 @@ function mdNode(n){
 }
 
 function setMarkdown(node, text){ node.replaceChildren(...mdBlocks(text).map(mdNode)); }
-"""

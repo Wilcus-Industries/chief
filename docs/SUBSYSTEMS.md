@@ -20,10 +20,11 @@ restart.
 
 ## Web UI — `src/chief/web/`
 
-**Server-rendered shell only.** Two static HTML strings in `pages.py`; no template
-engine. All content is filled client-side by `script.py`. The only server-side
-substitution is `{error}` on the login page. CSS and JS live as Python string
-constants served as separate assets so the HTML stays cacheable.
+**Server-rendered shell only.** Two static HTML files (`static/login.html`,
+`static/chat.html`); no template engine. All content is filled client-side by the
+JS under `static/`. The only server-side substitution is `{error}` on the login page.
+`assets.py` reads the files once at import and joins the JS into `/app.js` and the
+CSS into `/app.css`, served as separate assets so the HTML stays cacheable.
 
 Routes, assembled in one `Starlette(routes=[...])` block in `app.py` — `/approve`
 and `/events` are built by `web/live.py`, `/policy` by `web/policy_routes.py`,

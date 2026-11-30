@@ -1,4 +1,4 @@
-"""The web client's send script (``script_send.py``), run under node.
+"""The web client's send script (``send.js``), run under node.
 
 Skipped where node is not installed.
 """
@@ -6,9 +6,7 @@ Skipped where node is not installed.
 from pathlib import Path
 from typing import Any
 
-from chief.web.pages import CHAT_PAGE
-from chief.web.script import SCRIPT
-from chief.web.script_send import KEYS_SCRIPT, PENDING_SCRIPT
+from chief.web.assets import CHAT_PAGE, SCRIPT, read
 from tests.node_js import check_js, needs_node
 from tests.node_js import run_js as run
 
@@ -23,7 +21,7 @@ def test_the_served_script_parses(tmp_path: Path) -> None:
 
 def test_settle_drops_the_oldest_match_only() -> None:
     out = run(
-        PENDING_SCRIPT
+        read("send_pending.js")
         + """
 const list = [{text: "a"}, {text: "b"}, {text: "a"}];
 const hit = settlePending(list, "a");
@@ -38,7 +36,7 @@ def test_reconcile_settles_only_entries_history_shows() -> None:
     """Two identical sends both saw one prior "ok"; history now has two, so
     exactly the older one landed."""
     out = run(
-        PENDING_SCRIPT
+        read("send_pending.js")
         + """
 const list = [{text: "ok", seen: 1}, {text: "ok", seen: 1}, {text: "new", seen: 0}];
 reconcilePending(list, ["ok", "hello", "ok"]);
@@ -54,7 +52,7 @@ def test_page_has_the_pending_container() -> None:
 
 def _key(event: str, touch: str = "false") -> Any:
     expr = f"composerKey({event}, {touch}) ?? null"
-    return run(KEYS_SCRIPT + f"process.stdout.write(JSON.stringify({expr}));")
+    return run(read("send_keys.js") + f"process.stdout.write(JSON.stringify({expr}));")
 
 
 def test_enter_sends_and_shift_enter_is_a_newline() -> None:
