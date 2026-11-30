@@ -113,6 +113,9 @@ def _git_steps(tree: Path, user: str, email: str) -> tuple[Step, ...]:
 def grant_reason(path: Path, home: Path) -> str | None:
     """Vet a directory the owner offers to grant chief.
 
+    Only an existing directory strictly inside the owner's home may be granted,
+    judged on the resolved path.
+
     Args:
         path: The directory.
         home: The owner's home directory.
@@ -122,8 +125,17 @@ def grant_reason(path: Path, home: Path) -> str | None:
     """
     if not path.is_absolute():
         return f"{path} is not an absolute path"
-    if path in (home, Path("/")):
-        return f"{path} is a home or filesystem root — grant a subdirectory"
+    # Resolved, because the grant is a recursive, irreversible chgrp and `~/..`
+    # or a symlink out reaches every account on the box. Strictly inside the
+    # home also rules out every system root: `chmod -R g+rwX /etc` hands chief
+    # group-write on sudoers, the escalation docs/SECURITY.md promises against.
+    target, root = path.resolve(), home.resolve()
+    if target == root or not target.is_relative_to(root):
+        return f"{path} is not inside {root} — grant a directory of your own"
+    # A missing directory's chgrp would fail mid-plan, after the account and
+    # tree steps have already landed.
+    if not target.is_dir():
+        return f"{path} is not an existing directory"
     return None
 
 

@@ -4,6 +4,7 @@ Asking is separated from doing (:mod:`.dedicated`) so the answers can be
 inspected and pinned without a terminal or a machine to change.
 """
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from chief.install.wizard_io import MIN_PASSWORD_LENGTH, WizardIO
 CREATE = "create"
 EXISTING = "existing"
 DECLINED = "declined"
+_ACCOUNT_NAME = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 
 __all__ = ["CREATE", "DECLINED", "EXISTING", "Answers", "ask"]
 
@@ -60,6 +62,18 @@ def _password(io: WizardIO, user: str) -> str:
         return password
 
 
+def _name(io: WizardIO) -> str:
+    """Ask for the account name until it is a plain one."""
+    # The name reaches argv unquoted and is joined onto the home root, where an
+    # absolute one swallows the join whole: `Path("/Users") / "/etc"` is
+    # `/etc`, i.e. `sysadminctl -addUser … -home /etc`.
+    while True:
+        user = io.prompt(f"  account name [{DEFAULT_USER}]: ").strip() or DEFAULT_USER
+        if _ACCOUNT_NAME.match(user):
+            return user
+        io.say("  lowercase letters, digits, _ and - only — try again.")
+
+
 def _dirs(io: WizardIO, verb: str, home: Path) -> tuple[Path, ...]:
     raw = io.prompt(f"  directories chief may {verb}, space-separated (empty = none): ")
     chosen: list[Path] = []
@@ -97,7 +111,7 @@ def ask(io: WizardIO, *, home: Path) -> Answers:
     if answer in ("n", "no"):
         io.say("account: declined — chief runs as you, exactly as before.")
         return Answers(DECLINED)
-    user = io.prompt(f"  account name [{DEFAULT_USER}]: ").strip() or DEFAULT_USER
+    user = _name(io)
     choice = EXISTING if answer in ("e", "existing") else CREATE
     password = _password(io, user) if choice == CREATE else ""
     io.say("Which of your directories may chief reach? Default is none.")

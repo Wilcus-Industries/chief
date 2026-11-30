@@ -531,8 +531,12 @@ What the boundary buys:
   just closed (`install/account.py`).
 - **The owner picks what chief may reach.** The wizard asks two questions —
   directories to read, directories to write — defaulting to **none**, applied
-  as group permissions. The home directory root is never offered
-  (`grant_reason`).
+  as group permissions. Only existing directories strictly *inside* the
+  owner's home can be granted — judged on the resolved path, so neither `~/..`
+  nor a symlink out smuggles anything in, and the home root itself, `/`, and
+  every system root are refused along with it (`chmod -R g+rwX /etc` would
+  hand chief group-write on `sudoers`, which is the escalation the bullet above
+  rules out) (`install/account.py`, `grant_reason`).
 
 ### What the boundary does not cover
 

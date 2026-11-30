@@ -22,9 +22,10 @@ import pytest
 from chief.config.write import set_dedicated_mode
 from chief.hooks.context import TurnContext
 from chief.install import updatecheck, wizard_steps
-from chief.install.account import Step, account_plan, default_home
+from chief.install.account import Step, account_plan, default_home, grant_reason
 from chief.install.commands import ensure_config, main
 from chief.install.dedicated import existing_home, setup_account
+from chief.install.dedicated_ask import ask
 from chief.install.lifecycle import uninstall
 from chief.install.posture import ON, UNKNOWN, Posture, chief_account, read_posture
 from chief.install.service import ServiceManager
@@ -939,6 +940,41 @@ def test_granted_directories_are_group_permissions_and_never_the_home_root(
     assert f"sudo chmod -R g+rwX {home / 'notes'}" in ran
     # The home root was typed at the read prompt and must have been refused.
     assert f"sudo chgrp -R chief {home}" not in ran
+
+
+def test_a_grant_that_reaches_past_the_home_root_is_refused(
+    tmp_path: Path,
+) -> None:
+    """`grant_reason` backs a promise made in docs/SECURITY.md, and the grant
+    it gates is a recursive, irreversible chgrp. `~/..` resolves to the home's
+    parent — every account on the box. A typo'd path is refused here rather
+    than failing its step after the account and tree steps have landed."""
+    home = tmp_path / "home" / "owner"
+    (home / "notes").mkdir(parents=True)
+    refused = (
+        home / "..",  # resolves to the parent of every account on the box
+        home,
+        Path("/"),
+        Path("notes"),  # relative
+        home / "nope",  # a typo, whose chgrp would abort the plan mid-flight
+        Path("/etc"),  # group-write on sudoers/shadow is root, not a grant
+    )
+    for path in refused:
+        assert grant_reason(path, home) is not None, path
+    assert grant_reason(home / "notes", home) is None
+
+
+def test_the_account_name_must_be_a_plain_account_name(tmp_path: Path) -> None:
+    """It goes straight into argv and is joined onto the home root, where an
+    absolute name swallows the join whole: `Path("/Users") / "/etc"` is
+    `/etc`, i.e. `sysadminctl -addUser … -home /etc`."""
+    prompts = iter(["e", "../etc", "chief bot", "chiefbot", "", ""])
+    io = WizardIO(
+        prompt=lambda _: next(prompts),
+        prompt_secret=lambda _: "",
+        say=lambda _: None,
+    )
+    assert ask(io, home=tmp_path).user == "chiefbot"
 
 
 def test_the_report_carries_what_install_sh_branches_on(tmp_path: Path) -> None:
