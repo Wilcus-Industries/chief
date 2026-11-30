@@ -16,10 +16,9 @@ other turn's.
 
 import asyncio
 import logging
-from collections.abc import Callable, Coroutine
-from typing import Any, Protocol
+from typing import Protocol
 
-from chief.adapters.base import SYSTEM, Message
+from chief.adapters.base import SYSTEM, HandleMessage, Message
 from chief.agent.inbox import Injected
 from chief.agent.manager import SessionManager
 from chief.audit import AuditLog
@@ -31,8 +30,6 @@ from chief.policy import Audience
 logger = logging.getLogger(__name__)
 
 SUBAGENT_PREFIX = "sub:"
-
-Wake = Callable[[Message], Coroutine[Any, Any, None]]
 
 
 async def _consumed() -> None:
@@ -73,7 +70,7 @@ class PeerRouter:
         manager: SessionManager,
         store: MessageStore,
         audit: AuditLog,
-        wake: Wake,
+        wake: HandleMessage,
         counter: PairCounter,
         audience: Audience | None = None,
     ) -> None:

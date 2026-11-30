@@ -13,8 +13,7 @@ from starlette.responses import (
 )
 from starlette.routing import Route
 
-from chief.adapters.base import Inject
-from chief.adapters.socket import HandleMessage
+from chief.adapters.base import HandleMessage, Inject
 from chief.agent.manager import SessionManager
 from chief.approvals import ApprovalBroker
 from chief.hub import ObserverHub

@@ -8,9 +8,8 @@ from typing import Any
 
 from sqlalchemy import select
 
-from chief.adapters.base import SYSTEM, Message
+from chief.adapters.base import SYSTEM, HandleMessage, Message
 from chief.cron.timing import QuietHours, next_fire, utcnow, validate_spec
-from chief.monitors.service import WakeAgent
 from chief.persistence.db import SessionFactory
 from chief.persistence.models import ScheduleRow
 from chief.persistence.store import MessageStore
@@ -32,7 +31,7 @@ class CronService:
     def __init__(
         self,
         factory: SessionFactory,
-        wake: WakeAgent,
+        wake: HandleMessage,
         quiet: QuietHours | None = None,
         poll_seconds: float = DEFAULT_POLL_SECONDS,
         run_command: RunCommand | None = None,

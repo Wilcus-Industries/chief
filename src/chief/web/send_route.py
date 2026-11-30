@@ -14,8 +14,7 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
 from starlette.routing import Route
 
-from chief.adapters.base import OWNER, Inject, Message
-from chief.adapters.socket import HandleMessage
+from chief.adapters.base import OWNER, HandleMessage, Inject, Message
 from chief.agent.restart_gate import TurnTicket
 from chief.approvals import ApprovalBroker
 from chief.persistence.store import MessageStore

@@ -8,15 +8,11 @@ socket connection is by definition the owner.
 import asyncio
 import json
 import logging
-from collections.abc import Callable, Coroutine
 from pathlib import Path
-from typing import Any
 
-from chief.adapters.base import OWNER, Adapter, Message
+from chief.adapters.base import OWNER, Adapter, HandleMessage, Message
 
 logger = logging.getLogger(__name__)
-
-HandleMessage = Callable[[Message], Coroutine[Any, Any, None]]
 
 
 class SocketAdapter(Adapter):

@@ -15,13 +15,14 @@ from typing import Any
 
 from sqlalchemy import select
 
+from chief.adapters.base import HandleMessage
 from chief.bus import EventBus
 from chief.classifiers import Classifier, ClassifierDef
 from chief.contacts import Roster
 from chief.monitors.gate import MonitorGate
 from chief.monitors.history import HistorySource, SeenCursors
 from chief.monitors.predicate import is_unscoped_classifier
-from chief.monitors.router import MonitorRouter, WakeAgent
+from chief.monitors.router import MonitorRouter
 from chief.monitors.transcript import Namer
 from chief.monitors.wake import WakeLog
 from chief.persistence.db import SessionFactory
@@ -32,7 +33,7 @@ from chief.wake_target import RetargetStatus, delete_row, repoint
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["MonitorService", "WakeAgent"]
+__all__ = ["MonitorService"]
 
 
 class MonitorService:
@@ -42,7 +43,7 @@ class MonitorService:
         self,
         factory: SessionFactory,
         bus: EventBus,
-        wake: WakeAgent,
+        wake: HandleMessage,
         classifier: Classifier,
         screen: Screen | None = None,
         owner_handles: tuple[str, ...] = (),

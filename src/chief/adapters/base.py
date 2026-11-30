@@ -6,8 +6,9 @@ channel-specific lives outside the adapter itself.
 
 import time
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
+from typing import Any
 
 from chief.agent.restart_gate import TurnTicket
 
@@ -39,6 +40,9 @@ class Message:
 # cron, peer, resume), which are never re-published to the bus.
 OWNER = "owner"
 SYSTEM = "system"
+
+# Hands one message to chief to run: the dispatcher's ``handle``, or a wake.
+HandleMessage = Callable[[Message], Coroutine[Any, Any, None]]
 
 
 # ``Dispatcher.try_inject``: offer a message to its thread's running turn, with

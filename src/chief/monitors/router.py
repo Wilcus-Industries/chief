@@ -8,7 +8,7 @@ fired monitor carrying the thread since that monitor's last wake (wake.py).
 import logging
 from collections.abc import Awaitable, Callable
 
-from chief.adapters.base import SYSTEM, Message
+from chief.adapters.base import SYSTEM, HandleMessage, Message
 from chief.bus import Event
 from chief.monitors.gate import MonitorGate
 from chief.monitors.history import Line
@@ -21,7 +21,6 @@ from chief.screen import Verdict
 
 logger = logging.getLogger(__name__)
 
-WakeAgent = Callable[[Message], Awaitable[None]]
 
 # A wake's chat log mixes the owner, chief and others, so the frame says whose
 # lines are whose — set by chief from the handle, never by the text — instead
@@ -42,7 +41,7 @@ class MonitorRouter:
         list_monitors: ListMonitors,
         gate: MonitorGate,
         log: WakeLog,
-        wake: WakeAgent,
+        wake: HandleMessage,
     ) -> None:
         """Wire the router to its collaborators.
 

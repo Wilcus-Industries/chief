@@ -5,6 +5,7 @@ iMessage's ``chat.db``), and where the per-monitor cursors live, are monitor
 concerns, not app wiring.
 """
 
+from chief.adapters.base import HandleMessage
 from chief.adapters.imessage import BOT_PREFIX
 from chief.adapters.imessage_attachments import ImageStash
 from chief.bus import EventBus
@@ -13,7 +14,7 @@ from chief.config import Config
 from chief.contacts import Roster
 from chief.monitors.history import HistorySource, SeenCursors
 from chief.monitors.imessage_history import HistoryStore, IMessageHistory
-from chief.monitors.service import MonitorService, WakeAgent
+from chief.monitors.service import MonitorService
 from chief.persistence.db import SessionFactory
 from chief.screen import Screen
 
@@ -39,7 +40,7 @@ def build_monitors(
     config: Config,
     factory: SessionFactory,
     bus: EventBus,
-    wake: WakeAgent,
+    wake: HandleMessage,
     classifier: Classifier,
     screen: Screen | None,
 ) -> MonitorService:
