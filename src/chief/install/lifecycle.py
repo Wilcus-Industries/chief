@@ -12,9 +12,10 @@ from pathlib import Path
 import httpx
 
 from chief.config import load_config
-from chief.install.account import DEFAULT_GROUP, DEFAULT_USER
+from chief.install.account import DEFAULT_GROUP
 from chief.install.account_steps import remove_steps
 from chief.install.dedicated import StepRunner, _run, default_step_runner
+from chief.install.posture import ACCOUNT_REPORT, chief_account
 from chief.install.service import ServiceManager
 from chief.install.wizard_io import WizardIO
 
@@ -70,13 +71,15 @@ def uninstall(
     assume_yes: bool,
     remove_account: bool = False,
     keep_account: bool = False,
-    user: str = DEFAULT_USER,
     group: str = DEFAULT_GROUP,
     confirm: Callable[[str], str] = input,
     say: Callable[[str], None] = print,
     execute: StepRunner = default_step_runner,
 ) -> int:
     """Remove the service and launcher, and optionally data and the account.
+
+    Only the account this install's own report names is ever offered for
+    removal; a single-user install has none and is never asked.
 
     Args:
         service: The autostart service to remove.
@@ -87,7 +90,6 @@ def uninstall(
             ``remove_account`` is set.
         remove_account: Delete the dedicated account without asking.
         keep_account: Keep the dedicated account without asking.
-        user: The dedicated account's name.
         group: The shared group's name.
         confirm: Prompts the owner and returns their answer.
         say: Sink for progress lines.
@@ -106,6 +108,8 @@ def uninstall(
         if answer.strip().lower() not in ("y", "yes"):
             say("aborted — nothing removed.")
             return 1
+    # Read before the purge: --purge-data deletes data/, where the report lives.
+    account = chief_account(repo_dir / ACCOUNT_REPORT)
     service.uninstall()
     launcher.unlink(missing_ok=True)
     say("service + launcher removed.")
@@ -115,16 +119,28 @@ def uninstall(
         say("data + secrets removed.")
     else:
         say("data + secrets kept (pass --purge-data to remove them).")
-    if not keep_account and _account_wanted(remove_account, assume_yes, user, confirm):
-        steps = remove_steps(service.platform, user, group)
-        try:
-            _run(steps, WizardIO(say=say), execute)
-        except RuntimeError as exc:
-            say(f"system account {user} not removed: {exc}.")
-            return 1
-        say(f"system account {user} removed.")
-    else:
+    # Only this install's own report names the account it set chief up with; a
+    # bare `chief` in passwd may be someone else's, and userdel --remove takes
+    # the home with it. No report, no question and no steps.
+    if account is None:
+        say("no dedicated system account is recorded for this install.")
+        return 0
+    user = account[0]
+    steps = remove_steps(service.platform, user, group)
+    if keep_account or not _account_wanted(remove_account, assume_yes, user, confirm):
         say(f"system account kept (pass --remove-account to delete {user}).")
+        if purge_data:
+            # The purge just took the only record of the account with it, so
+            # nothing here can remove it after this.
+            manual = "; ".join(" ".join(step.command()) for step in steps)
+            say(f"  its record is gone with data/ — to remove it by hand: {manual}")
+        return 0
+    try:
+        _run(steps, WizardIO(say=say), execute)
+    except RuntimeError as exc:
+        say(f"system account {user} not removed: {exc}.")
+        return 1
+    say(f"system account {user} removed.")
     return 0
 
 
