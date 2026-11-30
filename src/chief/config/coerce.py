@@ -45,9 +45,8 @@ def mapping(value: Any, key: str) -> dict[str, Any]:
     if value is None:
         return {}
     if not isinstance(value, dict):
-        raise ConfigError(
-            f"{key} must be a mapping, got {type(value).__name__} {value!r}"
-        )
+        # The type only: a block may hold credentials, and this text is logged.
+        raise ConfigError(f"{key} must be a mapping, got {type(value).__name__}")
     return value
 
 

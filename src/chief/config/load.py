@@ -146,11 +146,15 @@ def load_config(path: Path = Path("config.yaml")) -> Config:
     # still gets the shipped ``default`` role.
     roles = dict(coerce.mapping(raw.get("models"), "models"))
     roles.pop("temperature", None)
+    # A blank role is how a role gets cleared; it reads as unset.
+    roles = {name: model for name, model in roles.items() if model not in (None, "")}
     values["models"] = Config().models | roles
     try:
         config = _VALIDATOR.validate_python(values)
     except ValidationError as exc:
-        raise ConfigError(_describe(exc)) from exc
+        # ``from None``: pydantic's own text repeats the input, and the chained
+        # traceback lands in the log — a block may hold credentials.
+        raise ConfigError(_describe(exc)) from None
     if (
         config.imessage_dedicated
         and config.imessage_owner_db_path
@@ -181,7 +185,8 @@ def _lookup(raw: dict[str, Any], dotted: str) -> Any:
     if section:
         return coerce.mapping(raw.get(section), section).get(key, _MISSING)
     if key in _ENV_KEYS:
-        return os.environ.get(f"CHIEF_{key.upper()}", raw.get(key, _MISSING))
+        # ``or``: an empty env var must not hide what the yaml says.
+        return os.environ.get(f"CHIEF_{key.upper()}") or raw.get(key, _MISSING)
     return raw.get(key, _MISSING)
 
 

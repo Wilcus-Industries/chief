@@ -30,6 +30,9 @@ class WebServer:
                 host=host,
                 port=port,
                 log_level="warning",
+                # None: uvicorn's records go to the root (JSON) handler rather
+                # than its own plain-text one.
+                log_config=None,
                 timeout_graceful_shutdown=self.graceful_shutdown_seconds,
             )
         )

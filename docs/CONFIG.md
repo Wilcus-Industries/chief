@@ -17,7 +17,9 @@ production motivated the guard.
 
 Precedence per key: `CHIEF_<KEY>` env var → `config.yaml` → the default on the
 `Config` dataclass. A key written with an empty value (`web_port:` or `""`)
-counts as unset.
+counts as unset, as does an empty env var. Three keys are refused when blank
+rather than defaulted, because a wrong reading would fail silently:
+`imessage.mode`, `update.autonomy` and `provider_backends`.
 
 ### Defaults live on the schema
 
@@ -117,7 +119,8 @@ login registers is `http://127.0.0.1:<web_port>/oauth/callback`.
 
 Notes on specific keys:
 
-- **`models` is merged, not replaced** — `dict(Config().models) | raw_models`.
+- **`models` is merged, not replaced** — the shipped `default` role plus the
+  roles you set; a blank role counts as unset.
 - **`temperature` is popped out of the `models` block**, not a sibling key.
 - **Secrets never come from YAML.** `openrouter_api_key`, `typesafe_api_key`,
   and `web_password` read env first, then `secrets/<name>`. No TypeSafe key is

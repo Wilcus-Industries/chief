@@ -2,6 +2,7 @@
 deterministic config-writer (``merge_config`` / ``config_apply``)."""
 
 import re
+import traceback
 from pathlib import Path
 
 import pytest
@@ -531,4 +532,28 @@ def test_a_bad_mcp_server_block_is_named_without_echoing_its_contents(
     path.write_text("mcp_servers:\n  hound: 'Bearer sk-secret'\n")
     with pytest.raises(ConfigError, match="mcp_servers.hound") as caught:
         load_config(path)
-    assert "sk-secret" not in str(caught.value)
+    # The whole traceback, not just the message: a chained error is logged too.
+    assert "sk-secret" not in "".join(traceback.format_exception(caught.value))
+
+
+def test_a_scalar_backend_is_refused_without_echoing_it(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("provider_backends:\n  p: 'sk-inline-key'\n")
+    with pytest.raises(ConfigError, match="provider_backends") as caught:
+        load_config(path)
+    assert "sk-inline-key" not in "".join(traceback.format_exception(caught.value))
+
+
+def test_an_empty_env_var_does_not_hide_the_yaml_value(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("web_port: 9000\n")
+    monkeypatch.setenv("CHIEF_WEB_PORT", "")
+    assert load_config(path).web_port == 9000
+
+
+def test_a_blank_model_role_reads_as_unset(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("models:\n  default: x\n  downgrade:\n")
+    assert load_config(path).models == {"default": "x"}
