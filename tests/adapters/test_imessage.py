@@ -12,8 +12,9 @@ import pytest
 
 from chief.adapters.base import Message, Requeue
 from chief.adapters.imessage import BOT_PREFIX, IMessageAdapter
+from chief.adapters.imessage_dedup import SeenGuids
 from chief.adapters.imessage_send import owner_send_guard
-from chief.adapters.imessage_store import SeenGuids, open_ro
+from chief.adapters.imessage_store import open_ro
 from chief.agent.restart_gate import NullTicket, RestartBoundary, TurnTicket
 from chief.selfedit.recovery import RestartController
 

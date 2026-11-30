@@ -27,6 +27,7 @@ from pathlib import Path
 from chief.adapters.base import OWNER, Adapter, Inject, Message
 from chief.adapters.imessage_attachments import ImageStash, Labelled
 from chief.adapters.imessage_cursor import RowCursor, Store
+from chief.adapters.imessage_dedup import RecentDedup, SeenGuids, has_guid
 from chief.adapters.imessage_fifo import HandleTicketed, ThreadFifo, Track
 from chief.adapters.imessage_map import BOT_PREFIX, map_row
 from chief.adapters.imessage_send import (
@@ -34,7 +35,6 @@ from chief.adapters.imessage_send import (
     RunJxa,
     run_jxa_subprocess,
 )
-from chief.adapters.imessage_store import RecentDedup, SeenGuids, has_guid
 from chief.agent.restart_gate import RestartBoundary, TurnTicket
 
 logger = logging.getLogger(__name__)
