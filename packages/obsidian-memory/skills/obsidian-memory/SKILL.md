@@ -69,9 +69,10 @@ if it doesn't, ignore it and say nothing. Never claim to know what a note says o
 the strength of its heading alone: you have not read it yet.
 
 The block fires **only on owner turns** — never on a monitor/cron wake or a
-stranger — because the vault is private. The one exception is a monitor wake in
-a thread the owner listed under `obsidian_memory.ambient_threads`. You never need to trigger it; it is
-not a tool.
+stranger — because the vault is private. The one exception is the owner's
+`obsidian_memory.ambient_threads` list: any monitor or schedule wake that lands
+in a listed thread gets recall, whatever thread the triggering text came from,
+and that text is the query. You never need to trigger it; it is not a tool.
 
 ## Saving — conventions (capability follows config)
 

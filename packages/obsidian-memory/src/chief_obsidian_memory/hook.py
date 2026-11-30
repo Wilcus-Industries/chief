@@ -7,6 +7,12 @@ never pays for the vector stack. Recall is owner-gated first of all: a non-owner
 turn (a monitor/cron ``system`` wake, a stranger) never reaches the vault, save
 a ``system`` wake on a thread the owner listed in ``ambient_threads``.
 
+``ambient_threads`` lists *wake sessions*, not content sources: the check is on
+the thread a ``system`` wake lands in. Every monitor or schedule whose wake
+targets a listed thread gets recall, whichever thread its triggering text came
+from (a stranger's chat included), and that text is the recall query. What the
+session sees is still pointers only, never note bodies.
+
 The relevance gate is core's classifier primitive, reached through
 ``context.classifier`` — the package configures no judge model of its own, so
 the prompt lives in an owner-editable ``classifiers/memory-relevance.md``.

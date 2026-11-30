@@ -24,8 +24,13 @@ State these to the owner and get an explicit yes; do not install silently.
   vault, so the hook injects **nothing** on a non-owner turn (a monitor/cron
   `system` wake, a stranger). This is code-enforced, not policy. The one
   owner-granted exception is `obsidian_memory.ambient_threads`: a list of
-  thread keys (a group chat the owner is in) where a `system` wake may also
-  recall. Strangers never do, even there. Empty by default.
+  thread keys where a `system` wake may also recall. Strangers' own turns never
+  do, even there. It lists *wake sessions*, not content sources: **every**
+  monitor or schedule whose wake targets a listed thread gets recall, even when
+  the text that triggered it came from another thread (a stranger's included),
+  and that text becomes the recall query. The session still sees only pointers
+  (path + heading), never note bodies. Empty by default; list a thread only if
+  you accept that for everything that wakes it.
 - **The index lives outside the vault** (one `.db` file under
   `data/hooks/obsidian-memory/index/`),
   so indexing never writes into the notes. Recall is read-only unless the owner
