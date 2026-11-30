@@ -7,15 +7,21 @@ the password changes, and rotating the persisted secret ("log out everywhere")
 invalidates every session. Fail closed: no password, nobody logs in.
 """
 
+import functools
 import hashlib
 import hmac
 import secrets
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from starlette.requests import Request
+from starlette.responses import PlainTextResponse, Response
+from starlette.routing import Route
 
 COOKIE_NAME = "chief_session"
 SECRET_PATH = Path("secrets/web_session_secret")
+
+Handler = Callable[[Request], Awaitable[Response]]
 
 
 def load_or_create_secret(path: Path = SECRET_PATH) -> str:
@@ -89,3 +95,31 @@ class Auth:
         return (
             self.enabled and bool(cookie) and hmac.compare_digest(cookie, self._token)
         )
+
+    def guard(self, routes: list[Route]) -> list[Route]:
+        """Rebuild routes so each answers a plain 401 without a valid session.
+
+        Args:
+            routes: The routes to put behind the owner login.
+
+        Returns:
+            The same routes, in order, with guarded endpoints.
+        """
+        return [
+            Route(
+                route.path,
+                self._guarded(route.endpoint),
+                methods=route.methods,
+                name=route.name,
+            )
+            for route in routes
+        ]
+
+    def _guarded(self, handler: Handler) -> Handler:
+        @functools.wraps(handler)
+        async def guarded(request: Request) -> Response:
+            if not self.is_authed(request):
+                return PlainTextResponse("unauthorized", status_code=401)
+            return await handler(request)
+
+        return guarded

@@ -7,6 +7,7 @@ from pathlib import Path
 import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
+from starlette.applications import Starlette
 
 from chief.adapters.base import Message, Requeue
 from chief.agent.manager import SessionManager
@@ -14,6 +15,7 @@ from chief.approvals import Approval, ApprovalBroker
 from chief.bus import EventBus
 from chief.classifiers import Classifier, ClassifierRegistry
 from chief.hub import ObserverHub
+from chief.mcpclient.oauth import OAuthBroker
 from chief.monitors.service import MonitorService
 from chief.persistence.db import make_session_factory
 from chief.persistence.store import MessageStore
@@ -65,11 +67,10 @@ WebParts = tuple[
 ]
 
 
-@pytest.fixture
-def web(engine: AsyncEngine) -> WebParts:
-    HANDLED.clear()
-    INJECTED.clear()
-    INJECT_TAKES[0] = True
+def build_app(
+    engine: AsyncEngine, oauth: OAuthBroker | None = None
+) -> tuple[Starlette, WebParts]:
+    """Build the web app over real core services, plus a client for it."""
     hub = ObserverHub()
     adapter = WebAdapter(hub)
     factory = make_session_factory(engine)
@@ -102,11 +103,20 @@ def web(engine: AsyncEngine) -> WebParts:
         approvals,
         DEFAULT_CHANNEL_DEFAULTS,
         ("+15550009999",),
+        oauth,
     )
     client = httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://web"
     )
-    return client, adapter, monitors, store, manager, hub, approvals
+    return app, (client, adapter, monitors, store, manager, hub, approvals)
+
+
+@pytest.fixture
+def web(engine: AsyncEngine) -> WebParts:
+    HANDLED.clear()
+    INJECTED.clear()
+    INJECT_TAKES[0] = True
+    return build_app(engine)[1]
 
 
 async def login(client: httpx.AsyncClient) -> None:

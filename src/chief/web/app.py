@@ -76,9 +76,6 @@ def build_web_app(
         The ASGI app.
     """
 
-    def unauthorized() -> Response:
-        return PlainTextResponse("unauthorized", status_code=401)
-
     async def index(request: Request) -> Response:
         if not auth.is_authed(request):
             return HTMLResponse(LOGIN_PAGE.replace("{error}", ""))
@@ -100,8 +97,6 @@ def build_web_app(
         return response
 
     async def sessions(request: Request) -> Response:
-        if not auth.is_authed(request):
-            return unauthorized()
         rows = await store.list_sessions()
         for row in rows:
             # ponytail: one stream_policy query per row; fine at LAN single-owner
@@ -117,8 +112,6 @@ def build_web_app(
         return JSONResponse(rows)
 
     async def history(request: Request) -> Response:
-        if not auth.is_authed(request):
-            return unauthorized()
         thread = request.query_params.get("thread", "")
         if not thread:
             return JSONResponse([])
@@ -126,8 +119,6 @@ def build_web_app(
 
     async def history_tool(request: Request) -> Response:
         """Return one tool call's args and result, fetched on a row click."""
-        if not auth.is_authed(request):
-            return unauthorized()
         thread = request.query_params.get("thread", "")
         call_id = request.query_params.get("call_id", "")
         if not thread or not call_id:
@@ -138,8 +129,6 @@ def build_web_app(
         return JSONResponse(tool_call_response(messages, call_id, busy))
 
     async def delete(request: Request) -> Response:
-        if not auth.is_authed(request):
-            return unauthorized()
         thread = str((await request.json()).get("thread", ""))
         # Only disposable web scratch buffers; never the primary or a real channel.
         if not thread.startswith("web:") or thread == "web:main":
@@ -149,8 +138,6 @@ def build_web_app(
         return PlainTextResponse("", status_code=200)
 
     async def commands(request: Request) -> Response:
-        if not auth.is_authed(request):
-            return unauthorized()
         return JSONResponse(palette())
 
     async def app_css(request: Request) -> Response:
@@ -163,23 +150,19 @@ def build_web_app(
         routes=[
             Route("/", index),
             Route("/login", login, methods=["POST"]),
-            build_send_route(
-                store,
-                adapter.name,
-                handle,
-                inject,
-                approvals,
-                auth.is_authed,
-                unauthorized,
+            *auth.guard(
+                [
+                    build_send_route(store, adapter.name, handle, inject, approvals),
+                    Route("/sessions", sessions),
+                    Route("/delete", delete, methods=["POST"]),
+                    Route("/history", history),
+                    Route("/history/tool", history_tool),
+                    Route("/commands", commands),
+                    *build_live_routes(hub, approvals),
+                    *build_policy_routes(store, channel_defaults),
+                    *build_status_routes(monitors),
+                ]
             ),
-            Route("/sessions", sessions),
-            Route("/delete", delete, methods=["POST"]),
-            Route("/history", history),
-            Route("/history/tool", history_tool),
-            Route("/commands", commands),
-            *build_live_routes(hub, approvals, auth.is_authed, unauthorized),
-            *build_policy_routes(store, channel_defaults, auth.is_authed, unauthorized),
-            *build_status_routes(monitors, auth.is_authed, unauthorized),
             *(build_oauth_routes(oauth) if oauth is not None else []),
             Route("/app.css", app_css),
             Route("/app.js", app_js),

@@ -9,7 +9,6 @@ joining a turn verbatim) never do, so the client settles those itself.
 
 import asyncio
 import re
-from collections.abc import Callable
 
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
@@ -32,8 +31,6 @@ def build_send_route(
     handle: HandleMessage,
     inject: Inject,
     approvals: ApprovalBroker,
-    is_authed: Callable[[Request], bool],
-    unauthorized: Callable[[], Response],
 ) -> Route:
     """Build the ``POST /send`` route.
 
@@ -47,16 +44,12 @@ def build_send_route(
         handle: Runs a queued message as a turn.
         inject: Offers text to a thread's running turn.
         approvals: Broker whose pending card a reply may answer.
-        is_authed: Whether a request carries a valid session.
-        unauthorized: Builds the response for an unauthenticated request.
 
     Returns:
         The ``/send`` route.
     """
 
     async def send(request: Request) -> Response:
-        if not is_authed(request):
-            return unauthorized()
         body = await request.json()
         # The client sends the thread's real key; the channel is resolved from
         # the store (the device that owns the thread), never trusted from the
