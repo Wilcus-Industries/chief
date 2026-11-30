@@ -18,6 +18,7 @@ content matches the newest one already there, which makes the directory a
 record of every *change* rather than of every restart.
 """
 
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -29,6 +30,10 @@ KEEP = 20
 #: is what makes plain name order the same as write order.
 STAMP_FORMAT = "%Y-%m-%dT%H-%M-%SZ"
 
+#: The history's directory name under the data dir. One name, so the boot that
+#: writes snapshots and the boot that restores from them cannot drift apart.
+HISTORY_DIR = "config-history"
+
 
 def snapshots(history_dir: Path) -> list[Path]:
     """List the snapshots in a history directory.
@@ -37,12 +42,55 @@ def snapshots(history_dir: Path) -> list[Path]:
         history_dir: The history directory; may not exist.
 
     Returns:
-        Every snapshot, oldest first. The last is what is live now, so the
-        previous config is the second-to-last.
+        Every snapshot, oldest first. Only a config that booted is ever
+        written, so the last is the last config known to come up.
     """
     if not history_dir.is_dir():
         return []
     return sorted(history_dir.glob("*.yaml"))
+
+
+def restore_newest(
+    history_dir: Path, config_path: Path, failed_copy: Path
+) -> Path | None:
+    """Put the newest snapshot back, keeping the config it replaces.
+
+    The replaced config is saved to ``failed_copy`` first. Both files are
+    written no looser than the live config, and each lands by an atomic
+    rename, so an interrupted restore leaves the old file whole.
+
+    Args:
+        history_dir: The history directory; may not exist.
+        config_path: The live ``config.yaml``.
+        failed_copy: Where the replaced config is kept.
+
+    Returns:
+        The snapshot restored, or ``None`` when there is no history or the
+        config already matches it.
+
+    Raises:
+        OSError: A file could not be read or written.
+    """
+    # The newest, not the second-to-last: a config that failed to boot was
+    # never snapshotted, so the last entry is still the last one that came up.
+    kept = snapshots(history_dir)
+    if not kept:
+        return None
+    newest = kept[-1]
+    restored = newest.read_bytes()
+    mode = newest.stat().st_mode & 0o777
+    if config_path.is_file():
+        current = config_path.read_bytes()
+        if current == restored:
+            return None
+        live = config_path.stat().st_mode & 0o777
+        # Kept, not discarded: it may hold a hand edit the owner still wants.
+        _write_private(failed_copy, current, live)
+        # The narrower of the two: an owner who ran ``chmod 600 config.yaml``
+        # must not have it widened again by a snapshot taken before they did.
+        mode &= live
+    _write_private(config_path, restored, mode)
+    return newest
 
 
 def snapshot(config_path: Path, history_dir: Path, now: datetime) -> Path | None:
@@ -75,8 +123,7 @@ def snapshot(config_path: Path, history_dir: Path, now: datetime) -> Path | None
     # ``copyfile``'s mode handling — which drops the source's bits, so a
     # ``chmod 600 config.yaml`` would have yielded a 0644 copy of the handles
     # the owner had just narrowed.
-    written.write_bytes(current)
-    written.chmod(config_path.stat().st_mode & 0o777)
+    _write_private(written, current, config_path.stat().st_mode & 0o777)
     # Skip the file just written: a box that boots with its clock set ahead
     # leaves a future-stamped entry sorting last forever, and once KEEP of
     # them exist this loop would otherwise unlink the live snapshot.
@@ -84,3 +131,20 @@ def snapshot(config_path: Path, history_dir: Path, now: datetime) -> Path | None
         if stale != written:
             stale.unlink()
     return written
+
+
+def _write_private(path: Path, data: bytes, mode: int) -> None:
+    """Write ``data`` to ``path`` at ``mode`` by an fsynced temp file and rename."""
+    # Created at 0600 rather than chmod'd after the write: these files hold
+    # ``owner_handles``, and a plain write would sit at the umask default for
+    # the breath in between. A leftover temp file is removed first, since
+    # O_CREAT on an existing file keeps its old (possibly looser) mode.
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.unlink(missing_ok=True)
+    fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
+    tmp.chmod(mode)
+    os.replace(tmp, path)

@@ -1,8 +1,11 @@
 """Boot-side half of the self-edit seatbelt.
 
-The pipeline leaves a marker file before restarting. If the new code boots,
-the marker is cleared (healthcheck passed). If boot raises, the repo is
-reset to the recorded commit and the daemon re-execs into the old code.
+The pipeline leaves a marker file before every restart. If the new code boots,
+the marker is cleared (healthcheck passed). If boot raises, whatever the
+restart changed is undone and the daemon re-execs into the old state: the repo
+resets to the recorded commit when one was made, and ``config.yaml`` — which
+git cannot rewind, being gitignored — is put back from its newest history
+snapshot.
 """
 
 import asyncio
@@ -14,11 +17,20 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from chief.config.history import restore_newest
+from chief.gitrun import run_git
 from chief.selfedit.notice import RestartNotice, write_restart_notice
 
 logger = logging.getLogger(__name__)
 
 MARKER_NAME = ".selfedit-pending.json"
+
+#: The config a failed boot was rolled back *from*, kept at the repo root and
+#: gitignored like ``config.yaml``, since it holds the same handles.
+FAILED_CONFIG_NAME = ".config-failed.yaml"
+
+# Bounds the boot-failure ``git reset``; a hung git must not wedge the reboot.
+RESET_TIMEOUT_SECONDS = 60.0
 
 # How long to let in-flight turns commit before restarting anyway. A stuck
 # turn must not wedge the restart forever; a self-edit already merged.
@@ -144,26 +156,92 @@ def clear_marker(repo_root: Path) -> None:
         marker.unlink()
 
 
-def rollback_if_marked(repo_root: Path) -> bool:
-    """After a failed boot, reset to the pre-edit commit if one is recorded.
+def rollback_if_marked(
+    repo_root: Path,
+    config_history: Path | None = None,
+    run: Callable[[list[str]], object] | None = None,
+) -> str:
+    """After a failed boot, undo whatever the marked restart changed.
+
+    Committed repo files rewind with ``git reset --hard``, only when the marker
+    records a commit. The config is put back from the newest snapshot in
+    ``config_history``, the replaced one kept at :data:`FAILED_CONFIG_NAME`.
+    Neither half raises, so one failing never skips the other.
 
     Args:
         repo_root: The chief checkout.
+        config_history: The config-history directory; ``None`` skips the
+            config half.
+        run: Runs ``git`` with the given arguments, raising on failure;
+            replaceable in tests.
 
     Returns:
-        ``True`` when a rollback happened, so the caller should re-exec.
-
-    Raises:
-        subprocess.CalledProcessError: The ``git reset`` failed.
+        What was undone, for the owner's restart notice; empty when nothing
+        was, and the caller must then not re-exec.
     """
+    # Empty means "do not reboot": an identical tree and config would only
+    # reproduce the same failed boot forever.
     marker = repo_root / MARKER_NAME
     if not marker.exists():
-        return False
-    target = str(json.loads(marker.read_text())["rollback_to"])
+        return ""
+    record = json.loads(marker.read_text())
     marker.unlink()
+    undone = []
+    target = record.get("rollback_to")
+    # A marker from before ``committed`` existed was only ever written after a
+    # commit. With nothing committed, resetting would wipe uncommitted work.
+    if target and record.get("committed", True):
+        if _reset(repo_root, str(target), run):
+            undone.append(f"the code is back on {target}")
+    if config_history is not None:
+        restored = _restore_config(repo_root, config_history)
+        if restored is not None:
+            undone.append(
+                f"config.yaml is back from {restored.name}, and the one that "
+                f"failed is kept at {FAILED_CONFIG_NAME}"
+            )
+    if not undone:
+        # Naming the history dir is the one signal that a relocated ``db_path``
+        # left the config half looking somewhere empty.
+        logger.error(
+            "boot failed, but nothing was left to undo (config history: %s); "
+            "not restarting",
+            config_history,
+        )
+    return "; ".join(undone)
+
+
+def _reset(
+    repo_root: Path, target: str, run: Callable[[list[str]], object] | None
+) -> bool:
+    """Hard-reset the checkout to ``target``; log and return False on failure."""
     logger.error("boot failed after self-edit; rolling back to %s", target)
-    subprocess.run(["git", "reset", "--hard", target], cwd=repo_root, check=True)
+    args = ["reset", "--hard", target]
+    try:
+        if run is None:
+            run_git(repo_root, *args, timeout=RESET_TIMEOUT_SECONDS).check_returncode()
+        else:
+            run(args)
+    except (subprocess.SubprocessError, OSError):
+        logger.exception("could not roll the repo back to %s", target)
+        return False
     return True
+
+
+def _restore_config(repo_root: Path, config_history: Path) -> Path | None:
+    """Restore the newest config snapshot; log and return None on failure."""
+    try:
+        restored = restore_newest(
+            config_history, repo_root / "config.yaml", repo_root / FAILED_CONFIG_NAME
+        )
+    except OSError:
+        # A full disk must not turn a recoverable boot failure into one the
+        # caller cannot even report.
+        logger.exception("could not put the config back from %s", config_history)
+        return None
+    if restored is not None:
+        logger.error("boot failed; put the config back from %s", restored)
+    return restored
 
 
 def restart_daemon() -> None:

@@ -43,12 +43,16 @@ class RestartNotice:
         thread_key: The thread it was asked in.
         rationale: The restart's commit message.
         rolled_back: Whether the new code failed to boot and was rolled back.
+        undone: What the rollback put back, as reported by the recovery.
     """
 
     channel: str
     thread_key: str
     rationale: str = ""
     rolled_back: bool = False
+    # A restart moves the commit, the config, or both, so the report names
+    # what moved instead of assuming a previous commit.
+    undone: str = ""
 
     def text(self) -> str:
         """Phrase what the fresh daemon says on the requesting thread.
@@ -57,10 +61,8 @@ class RestartNotice:
             The success or rollback message.
         """
         if self.rolled_back:
-            return (
-                "⚠️ restart failed — the new code did not boot, so it was "
-                "rolled back. Back up on the previous commit."
-            )
+            what = self.undone or "it was rolled back"
+            return f"⚠️ restart failed — the new code did not boot, so {what}."
         detail = f" ({self.rationale})" if self.rationale else ""
         return f"✅ restart success — back up{detail}"
 
@@ -84,6 +86,7 @@ def write_restart_notice(repo_root: Path, notice: RestartNotice) -> None:
                 "thread_key": notice.thread_key,
                 "rationale": notice.rationale,
                 "rolled_back": notice.rolled_back,
+                "undone": notice.undone,
                 "written_at": time.time(),
             }
         )
@@ -117,6 +120,7 @@ def take_restart_notice(repo_root: Path) -> RestartNotice | None:
                 thread_key=str(data["thread_key"]),
                 rationale=str(data.get("rationale", "")),
                 rolled_back=bool(data.get("rolled_back", False)),
+                undone=str(data.get("undone", "")),
             )
     except Exception:
         # A corrupt notice is dropped, not raised: it must never block a boot.
@@ -125,11 +129,12 @@ def take_restart_notice(repo_root: Path) -> RestartNotice | None:
     return notice
 
 
-def mark_notice_rolled_back(repo_root: Path) -> None:
+def mark_notice_rolled_back(repo_root: Path, undone: str = "") -> None:
     """Turn the pending notice into one that reports a rollback.
 
     Args:
         repo_root: The chief checkout.
+        undone: What the recovery put back, named in the report.
     """
     notice = take_restart_notice(repo_root)
     if notice is None:
@@ -141,5 +146,6 @@ def mark_notice_rolled_back(repo_root: Path) -> None:
             thread_key=notice.thread_key,
             rationale=notice.rationale,
             rolled_back=True,
+            undone=undone,
         ),
     )

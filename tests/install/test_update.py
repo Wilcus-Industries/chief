@@ -14,11 +14,14 @@ from pathlib import Path
 
 import pytest
 
+from chief.audit import AuditLog
 from chief.gitrun import run_git
 from chief.install import basepin, layer, migrate, releases, updatecheck
 from chief.install.commands import main
 from chief.install.release import cut_release
 from chief.install.update import abort_update, update
+from chief.selfedit.pipeline import SelfEditPipeline
+from chief.selfedit.recovery import MARKER_NAME, rollback_if_marked
 
 
 def git(repo: Path, *args: str) -> str:
@@ -303,6 +306,38 @@ def test_a_red_check_leaves_the_box_on_the_old_version(
     git(box, "checkout", "HEAD", "--", ".")  # what revert_edits does
     assert (box / "README.md").read_text() == "chief\n"
     assert basepin.resolve_pending(box) is None
+    assert basepin.read_base(box) == pinned
+
+
+async def test_a_failed_boot_after_an_update_rolls_back_and_leaves_the_pin(
+    box: Path, upstream: Path, tmp_path: Path
+) -> None:
+    """The update's restart commits, so its marker is a committed one: a bad
+    boot resets to the pre-update HEAD, and the next healthy boot discards the
+    pending record without moving the pin — exactly as before the marker was
+    written for every restart."""
+    pinned = basepin.read_base(box)
+    _release(upstream, "0.4.0", upstream / "README.md", "four\n")
+    head_before = git(box, "rev-parse", "HEAD").strip()
+    assert update(repo_dir=box, say=lambda _: None) == 0
+    pipeline = SelfEditPipeline(
+        box,
+        AuditLog(tmp_path / "audit.jsonl"),
+        lambda notice: None,
+        checks=(("true",),),
+        validate_config=lambda: None,
+    )
+    assert "committed" in await pipeline.restart("update to v0.4.0", confirm=True)
+    marker = json.loads((box / MARKER_NAME).read_text())
+    assert marker["committed"] is True
+    assert marker["rollback_to"] == head_before
+
+    assert rollback_if_marked(box, box / "data" / "config-history")
+
+    assert git(box, "rev-parse", "HEAD").strip() == head_before
+    assert (box / "README.md").read_text() == "chief\n"
+    assert basepin.resolve_pending(box) is None
+    assert basepin.read_pending(box) is None
     assert basepin.read_base(box) == pinned
 
 
