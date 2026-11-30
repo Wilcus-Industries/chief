@@ -11,8 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import yaml
-
+from chief import frontmatter
 from chief.agent.timestamps import STAMP_NOTE
 from chief.provider.base import ToolCall, ToolSpec
 from chief.tools import Tool, ToolContext, ToolDispatcher, ToolRegistry
@@ -79,11 +78,10 @@ class AgentRegistry:
 
 
 def _parse(path: Path) -> AgentDef | None:
-    text = path.read_text()
-    if not text.startswith("---"):
+    try:
+        meta, body = frontmatter.parse(path.read_text())
+    except frontmatter.FrontmatterError:
         return None
-    _, frontmatter, body = text.split("---", 2)
-    meta = yaml.safe_load(frontmatter) or {}
     tools = meta.get("tools")
     return AgentDef(
         name=str(meta.get("name") or path.stem),

@@ -205,3 +205,26 @@ def test_validate_flags_bad_label_shapes(tmp_path: Path) -> None:
     assert any("scalar-bool" in p and "labels" in p for p in problems)
     assert any("scalar-str" in p and "labels" in p for p in problems)
     assert any("empty-label" in p for p in problems)
+
+
+def test_registry_skips_malformed_definitions(tmp_path: Path) -> None:
+    registry = make_classifiers(
+        tmp_path,
+        **{
+            "wake-judge": WAKE_JUDGE,
+            "unclosed": "---\nname: broken\ndescription: d\nlabels: [A]\n",
+            "scalar": "---\njust a string\n---\nbody\n",
+        },
+    )
+    assert [d.name for d in registry.scan()] == ["wake-judge"]
+    assert registry.get("broken") is None
+
+
+def test_validate_flags_unclosed_and_non_mapping(tmp_path: Path) -> None:
+    root = tmp_path / "classifiers"
+    root.mkdir()
+    (root / "unclosed.md").write_text("---\nname: x\n")
+    (root / "scalar.md").write_text("---\njust a string\n---\nbody\n")
+    problems = validate(root)
+    assert any("unclosed" in p and "closing" in p for p in problems)
+    assert any("scalar" in p and "mapping" in p for p in problems)

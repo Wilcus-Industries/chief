@@ -9,8 +9,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-import yaml
-
+from chief import frontmatter
 from chief.provider.base import ToolSpec
 from chief.tools import Tool, ToolRegistry
 
@@ -114,35 +113,19 @@ def validate(root: Path) -> list[str]:
 
 
 def _validate_skill(skill_file: Path) -> list[str]:
-    text = skill_file.read_text()
-    if not text.startswith("---"):
-        return [f"{skill_file}: missing YAML frontmatter"]
-    parts = text.split("---", 2)
-    if len(parts) < 3:
-        return [f"{skill_file}: frontmatter has no closing '---'"]
     try:
-        meta = yaml.safe_load(parts[1])
-    except yaml.YAMLError as exc:
-        return [f"{skill_file}: frontmatter is not valid yaml ({exc})"]
-    if not isinstance(meta, dict):
-        return [f"{skill_file}: frontmatter is not a mapping"]
-    problems = []
-    if not str(meta.get("name") or "").strip():
-        problems.append(f"{skill_file}: frontmatter missing 'name'")
-    if not str(meta.get("description") or "").strip():
-        problems.append(f"{skill_file}: frontmatter missing 'description'")
-    if not parts[2].strip():
-        problems.append(f"{skill_file}: empty body")
-    return problems
+        meta, body = frontmatter.parse(skill_file.read_text())
+    except frontmatter.FrontmatterError as exc:
+        return [f"{skill_file}: {exc}"]
+    return frontmatter.common_problems(skill_file, meta, body)
 
 
 def _parse(skill_file: Path) -> Skill | None:
-    text = skill_file.read_text()
-    if not text.startswith("---"):
-        logger.warning("skill %s has no frontmatter; skipping", skill_file)
+    try:
+        meta, _ = frontmatter.parse(skill_file.read_text())
+    except frontmatter.FrontmatterError as exc:
+        logger.warning("skill %s: %s; skipping", skill_file, exc)
         return None
-    _, frontmatter, _ = text.split("---", 2)
-    meta = yaml.safe_load(frontmatter) or {}
     name = str(meta.get("name") or skill_file.parent.name)
     description = str(meta.get("description") or "").strip()
     return Skill(name=name, description=description, path=skill_file)

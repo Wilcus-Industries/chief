@@ -16,6 +16,7 @@ from pathlib import Path
 
 import yaml
 
+from chief import frontmatter
 from chief.provider.base import Completion, Provider
 from chief.typesafe import Asker, TypeSafeError, choice
 
@@ -86,11 +87,10 @@ class ClassifierRegistry:
 
 
 def _parse(path: Path) -> ClassifierDef | None:
-    text = path.read_text()
-    if not text.startswith("---"):
+    try:
+        meta, body = frontmatter.parse(path.read_text(), _LabelSafeLoader)
+    except frontmatter.FrontmatterError:
         return None
-    _, frontmatter, body = text.split("---", 2)
-    meta = yaml.load(frontmatter, Loader=_LabelSafeLoader) or {}
     return ClassifierDef(
         name=str(meta.get("name") or path.stem),
         description=str(meta.get("description") or "").strip(),
@@ -239,28 +239,14 @@ def validate(root: Path) -> list[str]:
 
 
 def _validate_classifier(path: Path) -> list[str]:
-    text = path.read_text()
-    if not text.startswith("---"):
-        return [f"{path}: missing YAML frontmatter"]
-    parts = text.split("---", 2)
-    if len(parts) < 3:
-        return [f"{path}: frontmatter has no closing '---'"]
     try:
-        meta = yaml.load(parts[1], Loader=_LabelSafeLoader)
-    except yaml.YAMLError as exc:
-        return [f"{path}: frontmatter is not valid yaml ({exc})"]
-    if not isinstance(meta, dict):
-        return [f"{path}: frontmatter is not a mapping"]
-    problems = []
-    if not str(meta.get("name") or "").strip():
-        problems.append(f"{path}: frontmatter missing 'name'")
-    if not str(meta.get("description") or "").strip():
-        problems.append(f"{path}: frontmatter missing 'description'")
+        meta, body = frontmatter.parse(path.read_text(), _LabelSafeLoader)
+    except frontmatter.FrontmatterError as exc:
+        return [f"{path}: {exc}"]
+    problems = frontmatter.common_problems(path, meta, body)
     labels = meta.get("labels")
     if not isinstance(labels, list) or not labels:
         problems.append(f"{path}: 'labels' must be a non-empty list")
     elif not all(isinstance(item, str) and item.strip() for item in labels):
         problems.append(f"{path}: every label must be a non-empty string")
-    if not parts[2].strip():
-        problems.append(f"{path}: empty body")
     return problems

@@ -55,6 +55,30 @@ def test_library_scans_and_indexes(tmp_path: Path) -> None:
     assert "load_skill" in lines
 
 
+MALFORMED = {
+    "unclosed": "---\nname: broken\ndescription: d\n",
+    "scalar": "---\njust a string\n---\nbody\n",
+}
+
+
+def test_library_skips_malformed_skills(tmp_path: Path) -> None:
+    library = make_skills(tmp_path)
+    for name, text in MALFORMED.items():
+        skill_dir = tmp_path / "skills" / name
+        skill_dir.mkdir()
+        (skill_dir / "SKILL.md").write_text(text)
+    assert [s.name for s in library.scan()] == ["greet"]
+    assert library.get("broken") is None
+
+
+def test_agent_registry_skips_malformed_definitions(tmp_path: Path) -> None:
+    agents = make_agents(tmp_path)
+    for name, text in MALFORMED.items():
+        (tmp_path / "agents" / f"{name}.md").write_text(text)
+    assert [d.name for d in agents.scan()] == ["researcher"]
+    assert agents.get("broken") is None
+
+
 def test_empty_library_adds_nothing_to_the_prompt(tmp_path: Path) -> None:
     assert SkillLibrary(tmp_path / "nowhere").prompt_lines() == ""
 
