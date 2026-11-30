@@ -57,10 +57,19 @@ def _is_valid_scopes(scopes: object) -> TypeGuard[list[str]]:
 
 
 def validate_mcp_servers(manifest: Path, mcp_servers: object) -> list[str]:
-    """A declared ``mcp_servers`` block must map to mappings, each setting
-    exactly one of ``url`` or ``command`` in the shape ``McpServerSpec``
-    expects (``ServerConfig``'s own rule) — malformed fails the done-check
-    and is rolled back."""
+    """Check a manifest's ``mcp_servers`` block.
+
+    It must map names to mappings, each setting exactly one of ``url`` or
+    ``command`` in the shape ``McpServerSpec`` expects (``ServerConfig``'s own
+    rule). A malformed block fails the done-check and is rolled back.
+
+    Args:
+        manifest: Manifest path, used to label each problem.
+        mcp_servers: The raw ``mcp_servers`` value from the manifest.
+
+    Returns:
+        One message per problem; empty when the block is absent or valid.
+    """
     if mcp_servers is None:
         return []
     if not isinstance(mcp_servers, dict):
@@ -95,7 +104,7 @@ def _validate_entry(manifest: Path, name: object, entry: object) -> list[str]:
 
 
 def _validate_options(where: str, entry: dict[str, Any], *, is_url: bool) -> list[str]:
-    """The optional ``auth`` / ``headers`` / ``scopes`` keys of one entry."""
+    """Check the optional ``auth`` / ``headers`` / ``scopes`` keys of one entry."""
     problems = []
     if not is_url:
         problems = [
@@ -116,16 +125,22 @@ def _validate_options(where: str, entry: dict[str, Any], *, is_url: bool) -> lis
 
 
 def parse_mcp_servers(mcp_servers: object) -> tuple[McpServerSpec, ...]:
-    """Build one spec per well-formed entry; drop a malformed block/entry and
-    any unrecognized key inside one silently (validate_mcp_servers is the
-    loud path).
+    """Build one spec per well-formed ``mcp_servers`` entry.
 
-    Re-checks shape here too, not just in validate(): this also runs over
-    the pulled ``data/packages`` clone, which validate() never covers, so a
-    scalar/non-iterable ``command`` must be dropped rather than mangled or
-    raising ``TypeError`` out of ``PackageLibrary.scan`` (issue #238). A
-    malformed ``auth`` / ``headers`` / ``scopes`` value is dropped on its own,
-    keeping the entry."""
+    A malformed block or entry, and any unrecognized key inside one, is dropped
+    silently (``validate_mcp_servers`` is the loud path). A malformed ``auth`` /
+    ``headers`` / ``scopes`` value is dropped on its own, keeping the entry.
+
+    Args:
+        mcp_servers: The raw ``mcp_servers`` value from a manifest.
+
+    Returns:
+        The specs for the entries that set a valid ``url`` or ``command``.
+    """
+    # Shape is re-checked here, not only in validate(): this also runs over the
+    # pulled ``data/packages`` clone, which validate() never covers, so a
+    # scalar/non-iterable ``command`` must be dropped rather than mangled or
+    # raising ``TypeError`` out of ``PackageLibrary.scan`` (issue #238).
     if not isinstance(mcp_servers, dict):
         return ()
     specs = []

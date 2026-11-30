@@ -12,7 +12,14 @@ QuietHours = tuple[time, time]
 
 
 def parse_quiet_hours(raw: str) -> QuietHours | None:
-    """Parse "HH:MM-HH:MM" (empty string means no quiet hours)."""
+    """Parse quiet hours written as ``HH:MM-HH:MM``.
+
+    Args:
+        raw: The text to parse; empty means no quiet hours.
+
+    Returns:
+        The window's start and end, or None for no quiet hours.
+    """
     if not raw:
         return None
     start_raw, end_raw = raw.split("-")
@@ -20,7 +27,16 @@ def parse_quiet_hours(raw: str) -> QuietHours | None:
 
 
 def next_fire(spec: str, after: datetime, quiet: QuietHours | None) -> datetime:
-    """When a schedule fires next, deferred out of the quiet window."""
+    """Compute when a schedule fires next, deferred out of the quiet window.
+
+    Args:
+        spec: A 5-field cron spec or ``@every <seconds>``.
+        after: The time to count from.
+        quiet: Quiet hours to defer out of; None for none.
+
+    Returns:
+        The next fire time.
+    """
     if spec.startswith("@every "):
         fire = after + timedelta(seconds=float(spec.removeprefix("@every ")))
     else:
@@ -29,11 +45,16 @@ def next_fire(spec: str, after: datetime, quiet: QuietHours | None) -> datetime:
 
 
 def validate_spec(spec: str) -> None:
-    """Raise ``ValueError`` unless ``spec`` can actually be scheduled.
+    """Check that a spec can actually be scheduled.
 
-    Creation is the only place a spec is checked before it reaches the loop, so
-    an unparsable one persisted here would raise on every tick forever.
+    Args:
+        spec: A 5-field cron spec or ``@every <seconds>``.
+
+    Raises:
+        ValueError: If the spec cannot be parsed.
     """
+    # Creation is the only place a spec is checked before it reaches the loop,
+    # so an unparsable one persisted here would raise on every tick forever.
     try:
         next_fire(spec, utcnow(), None)
     except Exception as exc:  # croniter raises its own family of errors
@@ -41,7 +62,15 @@ def validate_spec(spec: str) -> None:
 
 
 def defer_quiet(fire: datetime, quiet: QuietHours | None) -> datetime:
-    """Push a fire time inside the quiet window to the window's end."""
+    """Push a fire time inside the quiet window to the window's end.
+
+    Args:
+        fire: The fire time.
+        quiet: The quiet window; None for none.
+
+    Returns:
+        ``fire``, or the window's end if it falls inside it.
+    """
     if quiet is None:
         return fire
     start, end = quiet
@@ -54,10 +83,9 @@ def defer_quiet(fire: datetime, quiet: QuietHours | None) -> datetime:
         end_day = fire + timedelta(days=1) if moment >= start else fire
     if not inside:
         return fire
-    return end_day.replace(
-        hour=end.hour, minute=end.minute, second=0, microsecond=0
-    )
+    return end_day.replace(hour=end.hour, minute=end.minute, second=0, microsecond=0)
 
 
 def utcnow() -> datetime:
+    """Return the current time in UTC."""
     return datetime.now(UTC)

@@ -22,14 +22,22 @@ async def call_tool(
     arguments: dict[str, Any],
     meta: dict[str, Any] | None = None,
 ) -> str | None:
-    """The tool's text (``error: ...`` when it reports one), or ``None`` if the
-    connection ended before it answered. ``meta`` rides on the request as its
-    ``_meta`` (the calling chief session, for a ``session_context`` server).
+    """Call one tool on a live session and return its text.
 
-    A request in flight when its transport dies is never answered — the SDK's
-    session cannot deliver its "connection closed" error from inside the very
-    teardown that raised — so without the race against ``gone`` a tool call
-    would wait forever."""
+    Args:
+        live: The open session and its ended flag.
+        tool_name: The server's own name for the tool.
+        arguments: Arguments to pass to the tool.
+        meta: Sent on the request as ``_meta`` (the calling chief session, for a
+            ``session_context`` server).
+
+    Returns:
+        The tool's text (``error: ...`` when it reports one), or ``None`` if the
+        connection ended before it answered.
+    """
+    # A request in flight when its transport dies is never answered (the SDK's
+    # session cannot deliver its "connection closed" error from inside the very
+    # teardown that raised), so race against ``gone`` or the call waits forever.
     work = asyncio.ensure_future(
         live.session.call_tool(tool_name, arguments, meta=meta)
     )

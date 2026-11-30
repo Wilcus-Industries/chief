@@ -17,19 +17,30 @@ _DATA_ROOT = Path("data/hooks")
 
 
 def package_data_dir() -> Path:
-    """The package's on-disk data dir, ``data/hooks/obsidian-memory``.
+    """Locate the package's on-disk data dir.
 
-    Mirrors the hook loader's ``data_root / name`` (``chief.app`` wires
-    ``data_root=data/hooks``). The CLI has no ``HookContext``, so it rebuilds
-    the same directory from this one place — so it targets the ambient hook's
-    index rather than a private one of its own.
+    Returns:
+        ``data/hooks/obsidian-memory``.
     """
+    # Mirrors the hook loader's ``data_root / name`` (``chief.boot.app`` wires
+    # ``data_root=data/hooks``). The CLI has no ``HookContext``, so it rebuilds
+    # the same directory from this one place, so it targets the ambient hook's
+    # index rather than a private one of its own.
     return _DATA_ROOT / _PACKAGE_NAME
 
 
 def index_home_for(data_dir: Path) -> Path:
-    """The chroma index home under a package data dir. The single derivation
-    the ambient hook and the CLI share, so both open the same collection."""
+    """Derive the chroma index home under a package data dir.
+
+    The single derivation the ambient hook and the CLI share, so both open the
+    same collection.
+
+    Args:
+        data_dir: The package's data dir.
+
+    Returns:
+        The index home.
+    """
     return data_dir / "index"
 
 
@@ -76,8 +87,17 @@ class MemorySettings:
 
     @classmethod
     def from_config(cls, mapping: Mapping[str, Any] | None) -> "MemorySettings":
-        """Build settings from the sliced ``obsidian_memory`` dict, defaulting
-        every missing sub-key and coercing list-valued keys to tuples."""
+        """Build settings from the sliced ``obsidian_memory`` dict.
+
+        Missing sub-keys take their defaults, list-valued keys become tuples, and
+        unknown keys are ignored.
+
+        Args:
+            mapping: The config sub-mapping, or None for all defaults.
+
+        Returns:
+            The settings.
+        """
         raw = dict(mapping or {})
         known = {f.name for f in fields(cls)}
         kwargs: dict[str, Any] = {}

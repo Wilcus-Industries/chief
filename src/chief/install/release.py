@@ -6,11 +6,11 @@ done-check: every box in the fleet applies its own self-edits onto whatever
 this publishes, so shipping a broken tree costs a rollback everywhere at once.
 """
 
-import os
 import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from chief.gitrun import run_git
 from chief.install import releases
 from chief.selfedit.checks import DEFAULT_CHECKS
 
@@ -21,9 +21,6 @@ Publish = Callable[[str, str], None]
 #: A full done-check run is minutes, not seconds.
 CHECK_TIMEOUT_SECONDS = 1800.0
 
-#: A push that needs auth must fail fast, not hang on a credential prompt.
-_NO_PROMPT_ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-
 
 def cut_release(
     *,
@@ -33,7 +30,18 @@ def cut_release(
     publish: Publish | None = None,
     say: Callable[[str], None] = print,
 ) -> int:
-    """Bump, tag, push, and publish. Returns the process exit code."""
+    """Bump the version, tag, push and publish a release.
+
+    Args:
+        repo_dir: The upstream checkout to release from.
+        part: Which version part to bump: ``major``, ``minor`` or ``patch``.
+        checks: Done-check commands that must all pass before tagging.
+        publish: Publishes the GitHub Release; defaults to ``gh``.
+        say: Sink for progress and error lines.
+
+    Returns:
+        The process exit code: ``0`` released, ``1`` refused or failed.
+    """
     try:
         current = releases.read_project_version(repo_dir / "pyproject.toml")
         next_version = current.bump(part)
@@ -91,8 +99,7 @@ def _publish(
 
 
 def _notes(repo_dir: Path, *, since: releases.Release | None) -> str:
-    """Subject lines since the previous release — what the release command
-    can generate on its own, no more."""
+    """List commit subjects since the previous release."""
     span = f"{since.tag}..HEAD" if since is not None else "HEAD"
     log = _git(repo_dir, "log", "--no-merges", "--format=- %s", span)
     return log.strip() or "No changes recorded."
@@ -108,9 +115,7 @@ def _gh_release(tag: str, notes: str) -> None:
         raise RuntimeError(result.stderr.strip() or "gh release create failed")
 
 
-def _first_failing(
-    checks: Sequence[Sequence[str]], repo_dir: Path
-) -> str | None:
+def _first_failing(checks: Sequence[Sequence[str]], repo_dir: Path) -> str | None:
     for cmd in checks:
         try:
             result = subprocess.run(
@@ -138,13 +143,7 @@ def _tag_exists(repo_dir: Path, tag: str) -> bool:
 
 def _git(repo_dir: Path, *args: str) -> str:
     try:
-        result = subprocess.run(
-            ["git", "-C", str(repo_dir), *args],
-            capture_output=True,
-            text=True,
-            timeout=120.0,
-            env=_NO_PROMPT_ENV,
-        )
+        result = run_git(repo_dir, *args, timeout=120.0)
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(f"git {' '.join(args)} timed out") from exc
     if result.returncode != 0:

@@ -31,25 +31,36 @@ STAMP_FORMAT = "%Y-%m-%dT%H-%M-%SZ"
 
 
 def snapshots(history_dir: Path) -> list[Path]:
-    """Every snapshot, oldest first. The last entry is what is live now, so
-    the previous config is the second-to-last."""
+    """List the snapshots in a history directory.
+
+    Args:
+        history_dir: The history directory; may not exist.
+
+    Returns:
+        Every snapshot, oldest first. The last is what is live now, so the
+        previous config is the second-to-last.
+    """
     if not history_dir.is_dir():
         return []
     return sorted(history_dir.glob("*.yaml"))
 
 
 def snapshot(config_path: Path, history_dir: Path, now: datetime) -> Path | None:
-    """Copy ``config_path`` into the history, unless it is already the newest.
+    """Copy a config into the history, unless it is already the newest.
 
-    Returns the file written, or ``None`` when there was no config to copy or
-    it had not changed. ``now`` is passed in rather than read so the caller
-    (and the tests) control the stamp.
+    Args:
+        config_path: The config file to copy.
+        history_dir: Where snapshots are kept; created if absent.
+        now: The timestamp for the new snapshot's name.
 
-    Bytes, not text: a hand-edited config carrying a stray non-UTF-8 byte must
-    not raise on the boot path (#220).
+    Returns:
+        The file written, or None when there was no config to copy or it had
+        not changed.
     """
     if not config_path.is_file():
         return None
+    # Bytes, not text: a hand-edited config with a stray non-UTF-8 byte must not
+    # raise on the boot path (#220).
     current = config_path.read_bytes()
     kept = snapshots(history_dir)
     if kept and kept[-1].read_bytes() == current:

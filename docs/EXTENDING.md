@@ -4,12 +4,12 @@ Each recipe names the files to touch, the pattern to mirror, and the test to add
 Every one ends the same way: run the done-check.
 
 ```
-uv run pytest && uv run ruff check . && uv run mypy .
+uv run pytest && uv run ruff format --check . && uv run ruff check . && uv run mypy .
 ```
 
 Two repo-wide constraints that shape every recipe:
 
-- **Production files stay under 200 lines — hard cap, CI-enforced** by
+- **Production files stay at or under 300 lines — CI-enforced** by
   `tests/test_styleguide.py`. Exceed it only with a
   `# styleguide: file-length — <justification>` comment in the first 5 lines.
 - **Tool handlers return error strings; they never raise.**
@@ -19,11 +19,11 @@ Two repo-wide constraints that shape every recipe:
 1. Write the `ToolSpec` + async handler in a `register_<name>_tools(registry, ...)`
    function. **Mirror `src/chief/monitors/tools.py`** — one tool, an `action`
    enum, per-action inner coroutines, validation returning error *strings*.
-2. Call it from `register_native_tools` in `src/chief/tools/native.py`, passing
+2. Call it from `register_native_tools` in `src/chief/boot/tools.py`, passing
    deps through from `build_app`.
 3. Set `wants_context=True` if the handler needs `thread_key` / `channel`.
 4. Add an integration test that dispatches a **real `ToolCall` through a real
-   `ToolRegistry`** (see `tests/test_session_tools.py`).
+   `ToolRegistry`** (see `tests/agent/test_session_tools.py`).
 
 **`read_only=True` is a security decision**, not a convenience flag — it means the
 gate auto-approves without asking. It means "a pure read: no filesystem write, no

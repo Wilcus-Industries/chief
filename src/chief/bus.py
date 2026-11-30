@@ -24,10 +24,18 @@ class EventBus:
     """In-process pub/sub. A failing handler never blocks the others."""
 
     def __init__(self) -> None:
+        """Create a bus with no subscribers."""
         self._handlers: list[EventHandler] = []
 
     def subscribe(self, handler: EventHandler) -> Callable[[], None]:
-        """Register a handler; returns an unsubscribe callable."""
+        """Register a handler for every published event.
+
+        Args:
+            handler: Async callable invoked with each event.
+
+        Returns:
+            A callable that removes the handler.
+        """
         self._handlers.append(handler)
 
         def unsubscribe() -> None:
@@ -36,7 +44,11 @@ class EventBus:
         return unsubscribe
 
     async def publish(self, event: Event) -> None:
-        """Deliver an event to every subscriber, isolating their failures."""
+        """Deliver an event to every subscriber, isolating their failures.
+
+        Args:
+            event: The event to deliver.
+        """
         for handler in list(self._handlers):
             try:
                 await handler(event)

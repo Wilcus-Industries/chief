@@ -35,14 +35,26 @@ _warned: set[str] = set()
 
 
 def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
-    """Dollar cost of one call; an unlisted model is charged the top rate."""
+    """Return the dollar cost of one call; an unlisted model is charged the top rate.
+
+    Args:
+        model: Model id the call used.
+        input_tokens: Prompt tokens billed.
+        output_tokens: Completion tokens billed.
+
+    Returns:
+        The cost in US dollars.
+    """
     price = PRICES.get(model)
     if price is None:
         price = max(PRICES.values())
         if model not in _warned:
             _warned.add(model)
-            logger.warning("anthropic: no price for %s; budgeting at the top "
-                           "rate %s/%s per MTok", model, *price)
+            logger.warning(
+                "anthropic: no price for %s; budgeting at the top rate %s/%s per MTok",
+                model,
+                *price,
+            )
     price_in, price_out = price
     return (input_tokens * price_in + output_tokens * price_out) / 1_000_000
 
@@ -54,7 +66,17 @@ def to_anthropic_request(
     *,
     max_tokens: int,
 ) -> dict[str, Any]:
-    """Build a streaming ``/v1/messages`` body from a chief transcript."""
+    """Build a streaming ``/v1/messages`` body from a chief transcript.
+
+    Args:
+        model: Model id to request.
+        messages: Transcript in the OpenAI dict shape.
+        tools: Tools the model may call.
+        max_tokens: Output token cap for the request.
+
+    Returns:
+        The request body.
+    """
     system = [str(m.get("content") or "") for m in messages if m["role"] == "system"]
     body: dict[str, Any] = {
         "model": model,
@@ -101,8 +123,7 @@ def _turns(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _blocks(content: Any) -> Any:
-    """OpenAI content parts as Anthropic blocks: text stays text, a data-URL
-    ``image_url`` becomes a base64 ``image`` block. A string passes through."""
+    """Turn OpenAI content parts into Anthropic blocks; a string passes through."""
     if not isinstance(content, list):
         return content
     blocks: list[dict[str, Any]] = []
@@ -110,8 +131,12 @@ def _blocks(content: Any) -> Any:
         if part.get("type") == "image_url":
             header, _, data = str(part["image_url"]["url"]).partition(",")
             media = header.removeprefix("data:").split(";", 1)[0]
-            blocks.append({"type": "image", "source": {
-                "type": "base64", "media_type": media, "data": data}})
+            blocks.append(
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": media, "data": data},
+                }
+            )
         else:
             blocks.append({"type": "text", "text": str(part.get("text", ""))})
     return blocks

@@ -16,10 +16,9 @@ from chief.monitors.service import MonitorService
 from chief.persistence.db import SessionFactory, make_session_factory
 from chief.persistence.store import MessageStore
 from chief.tools import ToolRegistry
-
-from .fakes import FakeProvider, text_turn
-from .test_compaction import FixedWindow, chat
-from .test_dispatch import RecordingAdapter
+from tests.agent.test_compaction import FixedWindow, chat
+from tests.fakes import FakeProvider, text_turn
+from tests.test_dispatch import RecordingAdapter
 
 
 def make_commands_with_compactor(
@@ -288,9 +287,7 @@ async def test_dispatcher_answers_commands_without_a_turn(
     engine: AsyncEngine, store: MessageStore
 ) -> None:
     provider = FakeProvider([])
-    commands, manager, *_ = make_commands(
-        provider, store, make_session_factory(engine)
-    )
+    commands, manager, *_ = make_commands(provider, store, make_session_factory(engine))
     dispatcher = Dispatcher(manager)
     dispatcher.set_commands(commands)
     adapter = RecordingAdapter()

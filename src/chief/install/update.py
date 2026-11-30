@@ -31,7 +31,16 @@ NO_PIN_MESSAGE = (
 
 
 def update(*, repo_dir: Path, say: Callable[[str], None] = print) -> int:
-    """Apply the newest release onto the working tree. See the module doc."""
+    """Apply the newest release onto the working tree.
+
+    Args:
+        repo_dir: The box's git checkout.
+        say: Sink for progress and error lines.
+
+    Returns:
+        ``0`` applied or nothing to do, ``layer.CONFLICTS_EXIT`` applied with
+        conflicts, ``1`` could not run.
+    """
     try:
         return _update(repo_dir=repo_dir, say=say)
     except layer.GitError as exc:
@@ -40,19 +49,21 @@ def update(*, repo_dir: Path, say: Callable[[str], None] = print) -> int:
 
 
 def abort_update(*, repo_dir: Path, say: Callable[[str], None] = print) -> int:
-    """Give up on an applied-but-unresolved update, cleanly.
-
-    Undoing the apply is not enough on its own: the pending record must be
-    cleared in the same breath. If only the tree were reverted (what
-    ``revert_edits`` does), the record would linger with HEAD still on the
-    pre-update commit, and the next unrelated self-edit's healthy boot would
-    read that HEAD movement as the update landing — pinning a release whose
-    changes are no longer in the tree. So the box's give-up path calls this,
-    not the generic revert.
+    """Undo an applied-but-unresolved update and clear its pending record.
 
     A no-op when nothing is pending, so it can never discard real work: only an
     update in flight is undone, and only back onto the commit it was applied on.
+
+    Args:
+        repo_dir: The box's git checkout.
+        say: Sink for progress and error lines.
+
+    Returns:
+        ``0`` on success or when nothing was pending, ``1`` on a git error.
     """
+    # The record must be cleared with the tree: if only the tree were reverted
+    # (as ``revert_edits`` does), a later self-edit's healthy boot would read
+    # HEAD moving as this update landing and pin a release not in the tree.
     try:
         if basepin.read_pending(repo_dir) is None:
             say("nothing to abort: no update is in flight.")
@@ -133,6 +144,7 @@ def _apply(
 _NEXT_STEP = (
     "The changes are staged on the pre-update commit and nothing is committed "
     "yet. Restart to commit them under the done-check (chief: the restart "
-    "tool; by hand: `uv run pytest && uv run ruff check . && uv run mypy .` "
+    "tool; by hand: `uv run pytest && uv run ruff format --check . && uv run "
+    "ruff check . && uv run mypy .` "
     "then commit)."
 )

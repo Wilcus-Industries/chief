@@ -19,6 +19,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from chief.adapters.base import Message
+from chief.adapters.imessage_store import open_ro
 
 logger = logging.getLogger(__name__)
 
@@ -40,10 +41,27 @@ DOWNLOAD_WAIT_SECONDS = 15.0
 Convert = Callable[[Path, Path], bool]
 
 
-def sips_convert(src: Path, dst: Path) -> bool:
-    """``src`` as a JPEG at ``dst``, long edge capped at :data:`MAX_EDGE`."""
-    command = ["sips", "-s", "format", "jpeg", "-Z", str(MAX_EDGE),
-               str(src), "--out", str(dst)]
+def _sips_convert(src: Path, dst: Path) -> bool:
+    """Convert an image to a JPEG with its long edge capped at :data:`MAX_EDGE`.
+
+    Args:
+        src: The source image.
+        dst: Where to write the JPEG.
+
+    Returns:
+        True if ``dst`` was written, False if ``sips`` failed or timed out.
+    """
+    command = [
+        "sips",
+        "-s",
+        "format",
+        "jpeg",
+        "-Z",
+        str(MAX_EDGE),
+        str(src),
+        "--out",
+        str(dst),
+    ]
     try:
         done = subprocess.run(command, capture_output=True, timeout=30, check=False)
     except (OSError, subprocess.TimeoutExpired):
@@ -54,8 +72,11 @@ def sips_convert(src: Path, dst: Path) -> bool:
 
 @dataclass(frozen=True)
 class Labelled:
-    """A row's text with its photos labelled. ``owner_photos``: it has photos
-    to stash; ``fingerprint`` names them stably across a row's twin copies."""
+    """A row's text with its photos labelled.
+
+    ``owner_photos``: it has photos to stash; ``fingerprint`` names them stably
+    across a row's twin copies.
+    """
 
     text: str
     owner_photos: bool = False
@@ -66,9 +87,18 @@ class ImageStash:
     """Where the owner's photos land, and the lookups that find them."""
 
     def __init__(
-        self, folder: Path, convert: Convert = sips_convert,
+        self,
+        folder: Path,
+        convert: Convert = _sips_convert,
         wait: float = DOWNLOAD_WAIT_SECONDS,
     ) -> None:
+        """Set up a stash with no failures recorded.
+
+        Args:
+            folder: Directory the converted JPEGs are written to.
+            convert: Converts a source image to a JPEG at a destination.
+            wait: Seconds to wait for an incoming photo's file to finish.
+        """
         self._folder = folder
         self._convert = convert
         self._wait = wait
@@ -76,8 +106,17 @@ class ImageStash:
         self._failed: set[Path] = set()
 
     def label(self, db_path: Path, rowid: int, text: str, owner: bool) -> Labelled:
-        """``text`` with attachment marks turned into a label. Nothing is
-        opened or converted here. Text without a mark passes through."""
+        """Turn a row's attachment marks into a label; nothing is opened here.
+
+        Args:
+            db_path: The ``chat.db`` the row is in.
+            rowid: The row's id.
+            text: The row's text; text without a mark passes through.
+            owner: Whether the row is the owner's, whose photos may be shown.
+
+        Returns:
+            The labelled text, with a fingerprint of its photos.
+        """
         if OBJECT_MARK not in text:
             return Labelled(text)
         said = text.replace(OBJECT_MARK, "").strip()
@@ -89,35 +128,53 @@ class ImageStash:
         return Labelled(" ".join([label, said]).strip(), owner, fingerprint)
 
     def stash(self, db_path: Path, rowid: int) -> tuple[str, ...]:
-        """The row's photos as stashed JPEG paths. Call it for the owner's
-        rows only (the caller knows who sent it)."""
+        """Stash a row's photos as JPEGs; call for the owner's rows only.
+
+        Args:
+            db_path: The ``chat.db`` the row is in.
+            rowid: The row's id.
+
+        Returns:
+            Paths of the photos that stashed; the rest are skipped.
+        """
         sources = [src for src, _, _ in self._images(db_path, rowid)]
-        return tuple(p for i, src in enumerate(sources)
-                     if (p := self._stash(db_path, rowid, i, src)))
+        return tuple(
+            p
+            for i, src in enumerate(sources)
+            if (p := self._stash(db_path, rowid, i, src))
+        )
 
     def attach(self, message: Message) -> Message:
-        """An owner photo turn with its row's photos stashed onto it."""
+        """Stash an owner photo turn's photos onto it.
+
+        Args:
+            message: The owner's photo message.
+
+        Returns:
+            The message with ``attachments`` set, its photo mark replaced by
+            :data:`UNREADABLE` if none stashed.
+        """
         images = self.stash(Path(message.store), message.rowid)
         text = message.text if images else message.text.replace(PHOTO, UNREADABLE, 1)
         return replace(message, text=text, attachments=images)
 
     def _images(self, db_path: Path, rowid: int) -> list[tuple[Path, str, int]]:
         try:
-            conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-            try:
+            with open_ro(db_path) as conn:
                 rows = conn.execute(ATTACHMENT_QUERY, (rowid,)).fetchall()
-            finally:
-                conn.close()
         except sqlite3.Error as exc:
-            logger.warning("attachments of row %s in %s unreadable: %s",
-                           rowid, db_path, exc)
+            logger.warning(
+                "attachments of row %s in %s unreadable: %s", rowid, db_path, exc
+            )
             return []
         home = db_path.parents[2] if len(db_path.parents) > 2 else Path.home()
         found = []
         for filename, mime, transfer, size in rows:
             name = str(filename or "")
-            if name and (str(mime or "").startswith("image/")
-                         or name.lower().endswith(IMAGE_SUFFIXES)):
+            if name and (
+                str(mime or "").startswith("image/")
+                or name.lower().endswith(IMAGE_SUFFIXES)
+            ):
                 # "~" is the home of whoever owns this store, not chief's.
                 path = home / name[2:] if name.startswith("~/") else Path(name)
                 found.append((path, str(transfer or path.name), int(size or 0)))
@@ -144,8 +201,8 @@ class ImageStash:
 
 
 def _downloaded(src: Path, wait: float) -> bool:
-    """Whether ``src`` is there and done growing, waiting up to ``wait``
-    seconds: an incoming photo's row lands before its file finishes."""
+    """Return whether ``src`` exists and has stopped growing, within ``wait``."""
+    # An incoming photo's row lands before its file finishes downloading.
     deadline = time.monotonic() + wait
     last = -1
     while True:

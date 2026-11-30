@@ -44,7 +44,14 @@ ONBOARDING_SUFFIX = (
 
 
 def system_prompt(path: Path = SYSTEM_PROMPT_PATH) -> str:
-    """The boot-static base prompt: the editable file if present, else default."""
+    """Load the boot-static base prompt.
+
+    Args:
+        path: Editable prompt file.
+
+    Returns:
+        The file's text if present and non-empty, else the default prompt.
+    """
     if path.exists():
         text = path.read_text().strip()
         if text:
@@ -53,9 +60,18 @@ def system_prompt(path: Path = SYSTEM_PROMPT_PATH) -> str:
 
 
 async def boot_prompt(store: MessageStore, extras: str) -> str:
-    """The boot-time base prompt: the base text, the stamp explanation, then
-    ``extras`` (skill and shell lines), with the onboarding suffix while no
-    session exists yet. The host's notes follow whichever base a box has."""
+    """Build the boot-time prompt: base text, stamp explanation, then extras.
+
+    The host's notes follow whichever base a box has. The onboarding suffix is
+    added while no session exists yet.
+
+    Args:
+        store: Message store, checked for existing sessions.
+        extras: Skill and shell lines appended after the stamp explanation.
+
+    Returns:
+        The assembled prompt.
+    """
     prompt = f"{system_prompt()}\n\n{STAMP_NOTE}{extras}"
     if not await store.has_sessions():
         prompt += ONBOARDING_SUFFIX
@@ -63,12 +79,19 @@ async def boot_prompt(store: MessageStore, extras: str) -> str:
 
 
 def read_soul(soul_path: Path = SOUL_PATH) -> str:
-    """The owner's ``Soul.md`` character text, read fresh (empty when the soul
-    package isn't installed). Read per turn by the session and inlined at the
-    top of the prompt, so soul edits take effect next turn with no restart.
+    """Read the owner's ``Soul.md`` character text fresh, never raising.
 
-    Never raises: an absent, unreadable, or non-UTF-8 file is a no-op (empty
-    string), so a hand-edited soul can never crash the daemon.
+    The session calls it per turn and inlines the text at the top of the
+    prompt, so soul edits take effect next turn with no restart. An absent,
+    unreadable, or non-UTF-8 file is a no-op, so a hand-edited soul can never
+    crash the daemon.
+
+    Args:
+        soul_path: Soul file to read.
+
+    Returns:
+        The stripped text, or an empty string when the file can't be read
+        (including when the soul package isn't installed).
     """
     try:
         return soul_path.read_text().strip()

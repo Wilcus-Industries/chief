@@ -1,7 +1,4 @@
 """Cron service: persists schedules and wakes the agent when they fire."""
-# styleguide: file-length — one cohesive schedule service; the persistence CRUD
-# and the fire loop share _factory/_wake/_quiet/_anchor state, so splitting them
-# scatters the lifecycle across files for no real gain.
 
 import asyncio
 import logging
@@ -11,12 +8,12 @@ from typing import Any
 
 from sqlalchemy import select
 
-from chief.adapters.base import Message
+from chief.adapters.base import SYSTEM, HandleMessage, Message
 from chief.cron.timing import QuietHours, next_fire, utcnow, validate_spec
-from chief.monitors.service import WakeAgent
 from chief.persistence.db import SessionFactory
 from chief.persistence.models import ScheduleRow
 from chief.persistence.store import MessageStore
+from chief.wake_target import RetargetStatus, delete_row, repoint
 
 logger = logging.getLogger(__name__)
 
@@ -34,11 +31,20 @@ class CronService:
     def __init__(
         self,
         factory: SessionFactory,
-        wake: WakeAgent,
+        wake: HandleMessage,
         quiet: QuietHours | None = None,
         poll_seconds: float = DEFAULT_POLL_SECONDS,
         run_command: RunCommand | None = None,
     ) -> None:
+        """Set up the service; nothing runs until :meth:`start`.
+
+        Args:
+            factory: Database session factory.
+            wake: Runs the woken session's turn.
+            quiet: Quiet hours that defer prompt schedules; None for none.
+            poll_seconds: Longest the loop sleeps before re-reading schedules.
+            run_command: Runs a command schedule; without it none can fire.
+        """
         self._factory = factory
         self.store = MessageStore(factory)  # the tool resolves wake targets here
         self._wake = wake
@@ -51,9 +57,11 @@ class CronService:
         self._anchor: dict[int, datetime] = {}
 
     def start(self) -> None:
+        """Start the schedule loop."""
         self._task = asyncio.create_task(self._loop())
 
     async def stop(self) -> None:
+        """Cancel the schedule loop and wait for it to end."""
         if self._task is not None:
             self._task.cancel()
             try:
@@ -71,6 +79,22 @@ class CronService:
         prompt: str = "",
         command: str | None = None,
     ) -> int:
+        """Persist a new schedule.
+
+        Args:
+            description: What the schedule is for.
+            spec: A 5-field cron spec or ``@every <seconds>``.
+            wake_channel: Channel of the session a prompt schedule wakes.
+            wake_thread: Thread of the session a prompt schedule wakes.
+            prompt: What to do each time it fires.
+            command: Shell command to run instead of waking a session.
+
+        Returns:
+            The new schedule's id.
+
+        Raises:
+            ValueError: If ``spec`` cannot be scheduled.
+        """
         validate_spec(spec)
         async with self._factory() as db:
             row = ScheduleRow(
@@ -86,28 +110,37 @@ class CronService:
             return row.id
 
     async def retarget(
-        self, schedule_id: int, target: str | None,
-        default_channel: str, default_thread: str,
-    ) -> tuple[str, str]:
-        """Re-point a schedule's wake. Returns (status, wake_thread), status
-        ``ok`` | ``missing`` | ``command`` | ``unknown-target``. Resolve runs
-        only after the checks, so a rejected retarget writes nothing."""
+        self,
+        schedule_id: int,
+        target: str | None,
+        default_channel: str,
+        default_thread: str,
+    ) -> tuple[RetargetStatus, str]:
+        """Re-point a prompt schedule's wake.
+
+        Args:
+            schedule_id: The schedule to re-point.
+            target: Thread key of the session to wake; None for the default.
+            default_channel: Channel used when ``target`` is None.
+            default_thread: Thread used when ``target`` is None.
+
+        Returns:
+            The status and the new wake thread (empty unless ``"ok"``).
+        """
         async with self._factory() as db:
             row = await db.get(ScheduleRow, schedule_id)
-            if row is None:
-                return "missing", ""
-            if row.command:  # command rows wake no session
+            if row is not None and row.command:  # command rows wake no session
                 return "command", ""
-            resolved = await self.store.resolve_wake_target(
-                target, default_channel, default_thread
+            return await repoint(
+                db, self.store, row, target, default_channel, default_thread
             )
-            if resolved is None:
-                return "unknown-target", ""
-            row.wake_channel, row.wake_thread = resolved
-            await db.commit()
-            return "ok", resolved[1]
 
     async def list_enabled(self) -> list[ScheduleRow]:
+        """List the enabled schedules in id order.
+
+        Returns:
+            The schedule rows.
+        """
         async with self._factory() as db:
             rows = await db.scalars(
                 select(ScheduleRow).where(ScheduleRow.enabled).order_by(ScheduleRow.id)
@@ -115,13 +148,15 @@ class CronService:
             return list(rows)
 
     async def delete(self, schedule_id: int) -> bool:
-        async with self._factory() as db:
-            row = await db.get(ScheduleRow, schedule_id)
-            if row is None:
-                return False
-            await db.delete(row)
-            await db.commit()
-            return True
+        """Delete a schedule.
+
+        Args:
+            schedule_id: The schedule to delete.
+
+        Returns:
+            True if it existed.
+        """
+        return await delete_row(self._factory, ScheduleRow, schedule_id)
 
     async def _loop(self) -> None:
         while True:
@@ -150,9 +185,7 @@ class CronService:
                 # A row whose spec predates validation (or was written by hand)
                 # raises every tick. Skipping it keeps one poison row from
                 # starving every schedule after it in the list.
-                logger.exception(
-                    "schedule %s skipped: %s", schedule.id, schedule.spec
-                )
+                logger.exception("schedule %s skipped: %s", schedule.id, schedule.spec)
                 continue
             soonest = min(soonest, (fire - now).total_seconds())
         return max(soonest, 0.01)
@@ -179,18 +212,16 @@ class CronService:
         await self._wake(
             Message(
                 channel=schedule.wake_channel,
-                sender="system",
+                sender=SYSTEM,
                 thread_key=schedule.wake_thread,
                 text=text,
             )
         )
 
     async def _run_scheduled_command(self, schedule_id: int, command: str) -> None:
-        """Run a command row on its own shell thread, ``cron:<id>``.
-
-        The dedicated thread keeps scheduled work from mutating a
-        conversation's persistent shell (cwd, environment).
-        """
+        """Run a command row on its own shell thread, ``cron:<id>``."""
+        # The dedicated thread keeps scheduled work from mutating a
+        # conversation's persistent shell (cwd, environment).
         if self._run_command is None:
             logger.error(
                 "schedule %s has a command but no shell runner is wired", schedule_id
@@ -203,6 +234,4 @@ class CronService:
             # take the whole schedule loop down with it.
             logger.exception("schedule %s command failed: %s", schedule_id, command)
             return
-        logger.info(
-            "schedule %s command exit=%s", schedule_id, result.get("exit_code")
-        )
+        logger.info("schedule %s command exit=%s", schedule_id, result.get("exit_code"))

@@ -1,5 +1,6 @@
-"""Ambient-recall relevance gate: one classifier call per candidate, then a
-pointer nudge — never the note body.
+"""Ambient-recall relevance gate: one classifier call per candidate.
+
+Survivors become a pointer nudge, never the note body.
 
 Two deliberate shapes here:
 
@@ -42,7 +43,16 @@ _NUDGE_HEADER = (
 def format_transcript(
     messages: list[dict[str, object]], user_text: str, window: int
 ) -> str:
-    """Render the last ``window`` messages plus the incoming turn as one block."""
+    """Render the recent messages plus the incoming turn as one block.
+
+    Args:
+        messages: The thread's transcript messages.
+        user_text: The incoming turn's text.
+        window: How many of the latest messages to include; 0 means all.
+
+    Returns:
+        The transcript text.
+    """
     recent = messages[-window:] if window else list(messages)
     lines = ["Conversation so far:"]
     lines += [f"{m.get('role', '?')}: {_text_of(m.get('content'))}" for m in recent]
@@ -57,9 +67,19 @@ async def run_judge(
     cap_tokens: int,
     vault: Path,
 ) -> str | None:
-    """Gate each candidate concurrently; return the pointer nudge, or ``None``
-    when nothing survives. ``vault`` is the vault root the pointers resolve
-    against, so each nudge names an absolute, directly-openable path."""
+    """Gate each candidate concurrently and build the pointer nudge.
+
+    Args:
+        classifier: Runs the ``memory-relevance`` classifier.
+        transcript: The conversation text every candidate is judged against.
+        candidates: Search hits, already ranked; the gate only removes.
+        cap_tokens: Backstop ceiling on the nudge's length.
+        vault: The vault root the pointers resolve against, so each nudge names
+            an absolute, directly-openable path.
+
+    Returns:
+        The nudge, or None when nothing survives.
+    """
     if not candidates:
         return None
     verdicts = await asyncio.gather(
@@ -71,12 +91,10 @@ async def run_judge(
     return _truncate(_format(kept, vault), cap_tokens)
 
 
-async def _relevant(
-    classifier: Classifier, transcript: str, hit: "SearchHit"
-) -> bool:
-    """One candidate's verdict. A classifier that never resolves a label drops
-    the candidate rather than failing the turn — a missed nudge is recoverable
-    (the agent can still search), a raised recall hook is not."""
+async def _relevant(classifier: Classifier, transcript: str, hit: "SearchHit") -> bool:
+    """Judge one candidate; an unresolved label drops it."""
+    # A missed nudge is recoverable (the agent can still search); a raised
+    # recall hook is not, so a ClassifierError must not fail the turn.
     try:
         label = await classifier.classify(CLASSIFIER_NAME, _payload(transcript, hit))
     except ClassifierError:
@@ -85,12 +103,11 @@ async def _relevant(
 
 
 def _payload(transcript: str, hit: "SearchHit") -> str:
-    """Transcript first, candidate last: every candidate in a run shares the
-    transcript prefix, so the provider can cache it across the concurrent calls.
-    """
+    """Build the classifier input: the transcript, then the candidate."""
+    # Transcript first, candidate last: every candidate in a run shares the
+    # transcript prefix, so the provider can cache it across the concurrent calls.
     return (
-        f"{transcript}\n\nCandidate note:\n"
-        f"{hit.note_path} :: {hit.heading}\n{hit.text}"
+        f"{transcript}\n\nCandidate note:\n{hit.note_path} :: {hit.heading}\n{hit.text}"
     )
 
 
@@ -98,9 +115,7 @@ def _format(candidates: "list[SearchHit]", vault: Path) -> str:
     # Absolute path, not the vault-relative one: the agent opens a nudge with its
     # file tools, and a bare `contacts/family.md` does not resolve from the repo
     # root it runs in — it would (and did) flail finding the note.
-    body = "\n".join(
-        f"- {vault / c.note_path} :: {c.heading}" for c in candidates
-    )
+    body = "\n".join(f"- {vault / c.note_path} :: {c.heading}" for c in candidates)
     return f"{_NUDGE_HEADER}\n{body}"
 
 

@@ -44,6 +44,15 @@ class SelfEditPipeline:
         checks: tuple[tuple[str, ...], ...] = DEFAULT_CHECKS,
         validate_config: Callable[[], object] = load_config,
     ) -> None:
+        """Wire the pipeline to a checkout, its audit log and the restart request.
+
+        Args:
+            repo_root: The chief checkout whose working tree is edited.
+            audit: Log that records each restart outcome.
+            restart: Asks the controller for a restart, handed the notice.
+            checks: The done-check commands, run in order.
+            validate_config: Loads the live config; a replaceable stand-in in tests.
+        """
         self._root = repo_root
         self._audit = audit
         self._restart = restart
@@ -67,14 +76,21 @@ class SelfEditPipeline:
 
         A dirty tree first requires confirmation: the changed-file list comes
         back (before any expensive check) and the agent must call again with
-        ``confirm=True`` — so working-tree debris is never swept into a commit
+        ``confirm=True``, so working-tree debris is never swept into a commit
         whose rationale describes a different change.
 
         Green: commit (if dirty), write the rollback marker, request the
         restart. Red: keep the edits and return the failure. A no-op restart
         is allowed, covering config reloads and script-only installs.
-        ``origin`` is the calling thread, recorded so the rebooted daemon
-        reports back there instead of leaving the owner to poke the thread.
+
+        Args:
+            rationale: The commit message for the change.
+            confirm: Acknowledges the changed-file list of a dirty tree.
+            origin: The calling thread, so the rebooted daemon reports back there.
+
+        Returns:
+            A message for the agent: the confirmation list, the failure, or the
+            outcome.
         """
         async with self._lock:
             return await self._guarded_restart(rationale, confirm, origin)
@@ -143,12 +159,10 @@ class SelfEditPipeline:
         return "done-check green; no repo changes, restarting"
 
     async def _commit_if_dirty(self, rationale: str, base: str) -> bool:
-        """Commit tracked working-tree changes and drop a rollback marker.
-
-        Returns whether anything was committed. Gitignored writes (``data``,
-        ``secrets``, ``config.yaml``, off-repo) never enter the commit, so they
-        are unversioned — the rollback marker only rewinds repo files (#198).
-        """
+        """Commit tracked working-tree changes and drop a rollback marker."""
+        # Gitignored writes (``data``, ``secrets``, ``config.yaml``, off-repo)
+        # never enter the commit, so they are unversioned: the rollback marker
+        # only rewinds repo files.
         if not await self._dirty_files():
             return False
         await self._git("add", "-A")
@@ -162,7 +176,11 @@ class SelfEditPipeline:
 
         The safe exit from an edit -> red-check loop. Untracked files are left
         alone (they may be data the agent still wants) but are reported so
-        nothing is silently forgotten."""
+        nothing is silently forgotten.
+
+        Returns:
+            A message listing the reverted files and any untracked files left.
+        """
         async with self._lock:
             dirty = await self._dirty_files()
             if not dirty:
@@ -186,4 +204,3 @@ class SelfEditPipeline:
 
     async def _git(self, *args: str) -> str:
         return await run_git(self._root, *args)
-

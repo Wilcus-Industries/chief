@@ -100,8 +100,14 @@ def _grep_tree(root: Path, matcher: re.Pattern[str]) -> list[str]:
 
 
 def register_file_tools(registry: ToolRegistry, root: Path) -> None:
-    """Expose read_file/grep (read-only) and write_file/edit_file, all rooted at
-    ``root`` for relative paths but free to reach absolute paths anywhere."""
+    """Register read_file/grep (read-only) and write_file/edit_file.
+
+    Relative paths resolve against ``root``; absolute paths reach anywhere.
+
+    Args:
+        registry: The registry to add the tools to.
+        root: Directory relative paths resolve against.
+    """
 
     def resolve(path: str) -> Path:
         p = Path(path)
@@ -147,7 +153,10 @@ def register_file_tools(registry: ToolRegistry, root: Path) -> None:
         count = text.count(old)
         if count == 0:
             return f"error: `old` not found in {path}"
-        target.write_text(text.replace(old, new))
+        try:
+            target.write_text(text.replace(old, new))
+        except OSError as exc:
+            return f"error: cannot write {path}: {exc}"
         return f"edited {path} ({count} replacement(s))"
 
     registry.register(Tool(_READ_SPEC, read_file))

@@ -107,9 +107,7 @@ def test_coerce_parses_a_yaml_shaped_map() -> None:
     got = coerce.stream_channel_defaults(
         {"cli": {"deltas": True, "tools": True, "results": "inline"}}
     )
-    assert got == {
-        "cli": StreamPolicy(deltas=True, tools=True, results="inline")
-    }
+    assert got == {"cli": StreamPolicy(deltas=True, tools=True, results="inline")}
 
 
 def test_coerce_rejects_a_bad_results_mode_naming_the_channel() -> None:

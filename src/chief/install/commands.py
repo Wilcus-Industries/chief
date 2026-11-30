@@ -39,11 +39,16 @@ def ensure_config(
 ) -> bool:
     """Seed config.yaml from the tracked template on first run.
 
-    config.yaml is install-local state (gitignored): the wizard writes the
-    budget cap into it in place, and if it were tracked that edit would leave
-    the tree permanently dirty — which the self-edit pipeline refuses to run
-    against. Returns True when a fresh copy was made.
+    Args:
+        config_path: The install-local config file to create.
+        template: The tracked template to copy it from.
+
+    Returns:
+        ``True`` when a fresh copy was made.
     """
+    # config.yaml is gitignored: the wizard edits it in place, and were it
+    # tracked that would leave the tree permanently dirty, which the self-edit
+    # pipeline refuses to run against.
     if config_path.exists() or not template.exists():
         return False
     config_path.write_text(template.read_text())
@@ -136,8 +141,7 @@ def _dispatch(args: argparse.Namespace) -> int:  # noqa: PLR0911
             return 0
         running = status.current or "an unrecorded base"
         print(
-            f"{status.latest} is out (this box is on {running}) "
-            "— run `chief update`."
+            f"{status.latest} is out (this box is on {running}) — run `chief update`."
         )
         return 0
     if command == "uninstall":
@@ -184,7 +188,14 @@ def _dispatch(args: argparse.Namespace) -> int:  # noqa: PLR0911
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Dispatch one lifecycle command; returns the process exit code."""
+    """Dispatch one lifecycle command.
+
+    Args:
+        argv: Command-line arguments; ``None`` reads ``sys.argv``.
+
+    Returns:
+        The process exit code.
+    """
     args = build_parser().parse_args(argv)
     try:
         return _dispatch(args)

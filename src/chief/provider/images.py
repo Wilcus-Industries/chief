@@ -25,8 +25,11 @@ MAX_IMAGE_BYTES = 5 * 1024 * 1024  # the provider-side cap for one image
 # photo-heavy thread under request-size and per-request image caps.
 MAX_LOADED = 8
 MEDIA_TYPES = {
-    ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
-    ".gif": "image/gif", ".webp": "image/webp",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
 }
 STUB = "[photo]"
 MISSING = "[photo no longer available]"
@@ -35,15 +38,30 @@ MISSING = "[photo no longer available]"
 def with_images(
     content: str, paths: list[str], load: int
 ) -> str | list[dict[str, Any]]:
-    """``content`` plus its photos: the newest ``load`` as content parts, the
-    rest as stubs (``0``: all stubs, a plain string)."""
+    """Return ``content`` plus its photos.
+
+    Args:
+        content: The message text.
+        paths: Stored photo paths, oldest first.
+        load: How many of the newest photos to load as content parts; the rest
+            read as stubs. ``0`` makes them all stubs and returns a plain string.
+
+    Returns:
+        A string, or a list of OpenAI-style content parts when any photo loads.
+    """
     if load <= 0:
         return " ".join([content, *(STUB for _ in paths)]).strip()
     stubbed = len(paths) - min(load, len(paths))
-    parts: list[dict[str, Any]] = [{"type": "text", "text": " ".join(
-        [content or STUB, *(STUB for _ in range(stubbed))]).strip()}]
+    parts: list[dict[str, Any]] = [
+        {
+            "type": "text",
+            "text": " ".join(
+                [content or STUB, *(STUB for _ in range(stubbed))]
+            ).strip(),
+        }
+    ]
     for path in paths[stubbed:]:
-        url = data_url(Path(path))
+        url = _data_url(Path(path))
         if url is None:
             parts.append({"type": "text", "text": MISSING})
         else:
@@ -51,9 +69,16 @@ def with_images(
     return parts
 
 
-def data_url(path: Path) -> str | None:
-    """The image at ``path`` as a base64 data URL, or ``None`` when it is
-    gone, unreadable, too big, or not a type a model takes."""
+def _data_url(path: Path) -> str | None:
+    """Read the image at ``path`` as a base64 data URL.
+
+    Args:
+        path: Image file.
+
+    Returns:
+        The data URL, or ``None`` when the file is gone, unreadable, too big, or
+        not a type a model takes.
+    """
     media = MEDIA_TYPES.get(path.suffix.lower())
     if media is None:
         return None
@@ -69,8 +94,14 @@ def data_url(path: Path) -> str | None:
 
 
 def loadable(messages: list[dict[str, Any]]) -> dict[int, int]:
-    """``{message index: photos to load}`` for the newest :data:`MAX_LOADED`
-    photos across the transcript; everything older is a stub."""
+    """Pick the newest :data:`MAX_LOADED` photos across the transcript to load.
+
+    Args:
+        messages: Stored transcript.
+
+    Returns:
+        ``{message index: photos to load}``; every older photo is a stub.
+    """
     chosen: dict[int, int] = {}
     budget = MAX_LOADED
     for i in range(len(messages) - 1, -1, -1):
@@ -82,4 +113,9 @@ def loadable(messages: list[dict[str, Any]]) -> dict[int, int]:
 
 
 def image_count(messages: list[dict[str, Any]]) -> int:
+    """Return how many photos the transcript holds.
+
+    Args:
+        messages: Stored transcript.
+    """
     return sum(len(m.get(IMAGES_KEY) or ()) for m in messages)

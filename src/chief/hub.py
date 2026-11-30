@@ -18,39 +18,77 @@ class ObserverHub:
     """In-process broadcast of activity frames to connected observers."""
 
     def __init__(self) -> None:
+        """Create a hub with no observers."""
         self._watchers: dict[asyncio.Queue[Frame], str | None] = {}
 
     def listen(self, thread: str | None = None) -> asyncio.Queue[Frame]:
-        """Register a new observer watching ``thread`` (None = coarse only);
-        pair with drop() on disconnect."""
+        """Register a new observer; pair with ``drop`` on disconnect.
+
+        Args:
+            thread: Thread the observer watches; None receives coarse frames only.
+
+        Returns:
+            The queue frames arrive on.
+        """
         queue: asyncio.Queue[Frame] = asyncio.Queue()
         self._watchers[queue] = thread
         return queue
 
     def drop(self, queue: asyncio.Queue[Frame]) -> None:
+        """Unregister an observer; unknown queues are ignored.
+
+        Args:
+            queue: The queue ``listen`` returned.
+        """
         self._watchers.pop(queue, None)
 
     def broadcast(self, frame: Frame) -> None:
-        """Deliver a frame to every connected observer (coarse reach)."""
+        """Deliver a frame to every connected observer (coarse reach).
+
+        Args:
+            frame: The frame to deliver.
+        """
         for queue in self._watchers:
             queue.put_nowait(frame)
 
     def is_watched(self, thread: str) -> bool:
-        """True if any connected client has ``thread`` as its focused buffer."""
+        """Tell whether any connected client has a thread as its focused buffer.
+
+        Args:
+            thread: Thread key to look for.
+
+        Returns:
+            True if some observer is watching that thread.
+        """
         # ponytail: O(n) scan over connected clients; fine at LAN single-owner scale
         return thread in self._watchers.values()
 
     def to_watchers(self, thread: str, frame: Frame) -> None:
-        """Deliver a rich frame only to the clients watching ``thread``."""
+        """Deliver a rich frame only to the clients watching a thread.
+
+        Args:
+            thread: Thread key the frame belongs to.
+            frame: The frame to deliver.
+        """
         for queue, watched in self._watchers.items():
             if watched == thread:
                 queue.put_nowait(frame)
 
     def tick(self, thread_key: str, channel: str, preview: str) -> None:
-        """One coarse activity tick for a completed turn on a tapped-off thread."""
+        """Broadcast one coarse activity tick for a completed turn.
+
+        Args:
+            thread_key: Thread the turn ran on.
+            channel: Channel the turn ran on.
+            preview: Short text shown in the sidebar.
+        """
         self.broadcast(
-            {"type": "tick", "thread": thread_key,
-             "channel": channel, "preview": preview}
+            {
+                "type": "tick",
+                "thread": thread_key,
+                "channel": channel,
+                "preview": preview,
+            }
         )
 
     def close(self) -> None:

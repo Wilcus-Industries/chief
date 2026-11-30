@@ -271,7 +271,9 @@ async def serve_fake(**knobs: Any) -> AsyncIterator[FakeOAuth]:
     for name, value in knobs.items():
         setattr(fake, name, value)
     config = uvicorn.Config(
-        fake.build_app(), log_level="warning", lifespan="on",
+        fake.build_app(),
+        log_level="warning",
+        lifespan="on",
         timeout_graceful_shutdown=1,
     )
     server = uvicorn.Server(config)

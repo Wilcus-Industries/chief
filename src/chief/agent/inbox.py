@@ -32,17 +32,26 @@ OnInterim = Callable[[str], Awaitable[None]]
 class Injections(Protocol):
     """What the tool loop needs of an inbox (:class:`Inbox` satisfies it)."""
 
-    def pending(self) -> bool: ...
+    def pending(self) -> bool:
+        """Report whether any message is waiting."""
+        ...
 
-    async def take(self) -> list[dict[str, Any]]: ...
+    async def take(self) -> list[dict[str, Any]]:
+        """Drain the waiting messages as user messages."""
+        ...
 
 
 @dataclass(frozen=True)
 class Injected:
-    """One offered message: its text, an async hook fired as the loop takes it
-    (stream the inbound frame, publish to the bus), a sync hook to requeue it
-    when the turn ends first, and when it arrived (epoch seconds; the offer, by
-    default)."""
+    """One message offered to a running turn.
+
+    Attributes:
+        text: The message text.
+        on_consumed: Async hook fired as the loop takes it (stream the inbound
+            frame, publish to the bus).
+        on_leftover: Sync hook to requeue it when the turn ends first.
+        at: When it arrived, in epoch seconds (the offer, by default).
+    """
 
     text: str
     on_consumed: Callable[[], Awaitable[None]]
@@ -54,26 +63,41 @@ class Inbox:
     """Offers accepted only between ``open`` and ``close``."""
 
     def __init__(self) -> None:
+        """Create a closed, empty inbox."""
         self._open = False
         self._items: list[Injected] = []
 
     def open(self) -> None:
+        """Start accepting offers."""
         self._open = True
 
     def offer(self, item: Injected) -> bool:
-        """Queue ``item`` for the running turn; False when no turn is running."""
+        """Queue ``item`` for the running turn.
+
+        Args:
+            item: The message to offer.
+
+        Returns:
+            False when no turn is running, else True.
+        """
         if not self._open:
             return False
         self._items.append(item)
         return True
 
     def pending(self) -> bool:
+        """Report whether any message is waiting."""
         return bool(self._items)
 
     async def take(self) -> list[dict[str, Any]]:
-        """Drain every queued message as a user message stamped with its
-        arrival, in arrival order, firing its consume hook. Items leave one at
-        a time, so a raising hook leaves the rest for close."""
+        """Drain every queued message as an arrival-stamped user message.
+
+        Messages come back in arrival order, each firing its consume hook. Items
+        leave one at a time, so a raising hook leaves the rest for ``close``.
+
+        Returns:
+            The user messages taken.
+        """
         taken = []
         while self._items:
             item = self._items.pop(0)

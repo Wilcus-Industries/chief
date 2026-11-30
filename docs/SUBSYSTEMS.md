@@ -20,10 +20,11 @@ restart.
 
 ## Web UI — `src/chief/web/`
 
-**Server-rendered shell only.** Two static HTML strings in `pages.py`; no template
-engine. All content is filled client-side by `script.py`. The only server-side
-substitution is `{error}` on the login page. CSS and JS live as Python string
-constants served as separate assets so the HTML stays cacheable.
+**Server-rendered shell only.** Two static HTML files (`static/login.html`,
+`static/chat.html`); no template engine. All content is filled client-side by the
+JS under `static/`. The only server-side substitution is `{error}` on the login page.
+`assets.py` reads the files once at import and joins the JS into `/app.js` and the
+CSS into `/app.css`, served as separate assets so the HTML stays cacheable.
 
 Routes, assembled in one `Starlette(routes=[...])` block in `app.py` — `/approve`
 and `/events` are built by `web/live.py`, `/policy` by `web/policy_routes.py`,
@@ -162,7 +163,7 @@ what each discovers as `mcp_<server>_<tool>`. The pieces, each small on purpose:
 | `oauth_flow.py`, `oauth_login.py`, `oauth_attempt.py`, `oauth_notice.py`, `oauth_types.py` | the SDK provider and its redirect/callback pair; the owner's start / complete / logout; the supervisor's pickup and ending of a `/login` attempt; the once-only "needs login" notice; shared types |
 | `token_store.py` | `secrets/mcp-oauth/<server>.json`, the SDK's `TokenStorage` |
 | `auth_tools.py` | `server_login`, `server_login_complete`, `/login`, `/logout`, the pre-turn hint, and `build_broker` |
-| `wiring.py` | boot phase: the parsed configs, the broker, and the manager (`build_mcp`) |
+| `../boot/mcp.py` | boot phase: the parsed configs, the broker, and the manager (`build_mcp`) |
 
 `McpManager._register_tools` registers only the tools that pass the server's
 `include_tools` / `exclude_tools` globs (`ServerConfig.tool_enabled`); a filtered
@@ -271,7 +272,7 @@ every in-scope monitor, routed by `MonitorRouter` (`monitors/router.py`):
 
 A wake is the watched thread as a chat log, read from the channel's own record
 when it has one (`HistorySource`; iMessage reads `chat.db` by chat identifier,
-`adapters/imessage_history.py`), else the event alone:
+`monitors/imessage_history.py`), else the event alone:
 
 ```
 thread chat123: 2 new since you last looked (▶ marks new; "you" is you)
@@ -422,7 +423,7 @@ frontmatter shape — but with a tool and a real tool loop. `AgentDef`: `name`,
   the run to wind down and the parent is told `cancelled by parent`. The owner's
   `/tasks` and `/cancel <id>` cover every run (`cancelled by owner`).
 
-Lifecycle (`agent/subagent_drive.py` `drive`): each turn is the standard
+Lifecycle (`subagents/drive.py` `drive`): each turn is the standard
 `agent.loop.run_turn` on `definition.model or default_model`, with a no-op
 `on_delta`, the core `post_tool` screen, the run's inbox as the loop's `drain`,
 and `stop` once `finish` was called. Cost is recorded under `subagent:<name>`

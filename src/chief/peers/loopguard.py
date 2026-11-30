@@ -25,14 +25,29 @@ class PairCounter:
         window_s: float,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        """Configure the rolling window.
+
+        Args:
+            threshold: Message count in the window that trips the warning.
+            window_s: Window length in seconds.
+            clock: Monotonic time source; injectable for tests.
+        """
         self._threshold = threshold
         self._window = window_s
         self._clock = clock
         self._seen: dict[frozenset[str], deque[float]] = {}
 
     def note(self, a: str, b: str) -> bool:
-        """Count one message between ``a`` and ``b``; True once the count in
-        the window has reached the threshold (both sides should be warned)."""
+        """Count one message between two senders.
+
+        Args:
+            a: One sender of the pair.
+            b: The other sender.
+
+        Returns:
+            True once the count in the window has reached the threshold, so
+            both sides should be warned.
+        """
         now = self._clock()
         stamps = self._seen.setdefault(frozenset({a, b}), deque())
         stamps.append(now)

@@ -9,12 +9,12 @@ from dataclasses import replace
 
 from chief.adapters.base import Message
 from chief.agent.manager import SessionManager
-from chief.agent.subagent_pool import SubagentPool
 from chief.cron.service import CronService
 from chief.monitors.service import MonitorService
 from chief.persistence.store import MessageStore
 from chief.provider.model_names import UnknownModelError, validate_model_name
 from chief.skills import SkillLibrary
+from chief.subagents.pool import SubagentPool
 
 CommandHandler = Callable[[str, Message], Awaitable[str]]
 
@@ -32,6 +32,17 @@ class CommandSet:
         model_aliases: frozenset[str] = frozenset(),
         pool: SubagentPool | None = None,
     ) -> None:
+        """Create the command set with its built-ins registered.
+
+        Args:
+            manager: Session manager the thread commands act on.
+            monitors: Source for ``/monitors``.
+            cron: Source for ``/schedules``.
+            store: Message store, used to find buffers to prune.
+            skills: Library whose skills double as commands.
+            model_aliases: Aliases ``/model`` accepts besides full model names.
+            pool: Subagent pool; ``/tasks`` and ``/cancel`` exist only with it.
+        """
         self._manager = manager
         self._monitors = monitors
         self._cron = cron
@@ -53,13 +64,22 @@ class CommandSet:
             self._commands["cancel"] = self._cancel
 
     def register(self, name: str, handler: CommandHandler) -> None:
+        """Add a command, replacing any of the same name.
+
+        Args:
+            name: Command name, without the leading slash.
+            handler: Async callable taking the argument text and the message.
+        """
         self._commands[name] = handler
 
     def palette(self) -> list[str]:
-        """Every invocable name as ``/name`` — built-ins plus loadable skills.
+        """List every invocable name as ``/name``, built-ins plus loadable skills.
 
-        Feeds the web UI's completion menu; skills are live-scanned so newly
-        installed ones show up without a restart.
+        Skills are live-scanned, so newly installed ones show up without a
+        restart.
+
+        Returns:
+            The sorted names, for the web UI's completion menu.
         """
         names = set(self._commands)
         if self._skills is not None:
@@ -69,9 +89,13 @@ class CommandSet:
     async def run(self, message: Message) -> str | Message | None:
         """Handle a "/command args" message.
 
-        Returns a string to answer deterministically, a rewritten Message to
-        run as a turn (/skill-name invocation), or None when the text isn't
-        a command at all.
+        Args:
+            message: The inbound message.
+
+        Returns:
+            A string to answer deterministically, a rewritten Message to run as
+            a turn (/skill-name invocation), or None when the text isn't a
+            command at all.
         """
         if not message.text.startswith("/"):
             return None
@@ -95,9 +119,7 @@ class CommandSet:
         rows = await self._monitors.list_monitors()
         if not rows:
             return "no monitors"
-        return "\n".join(
-            f"#{r.id} [{r.watch_channel}] {r.description}" for r in rows
-        )
+        return "\n".join(f"#{r.id} [{r.watch_channel}] {r.description}" for r in rows)
 
     async def _list_schedules(self, args: str, message: Message) -> str:
         rows = await self._cron.list_enabled()
@@ -106,7 +128,7 @@ class CommandSet:
         return "\n".join(f"#{r.id} [{r.spec}] {r.description}" for r in rows)
 
     async def _tasks(self, args: str, message: Message) -> str:
-        """Every running subagent, across all parents."""
+        """Describe every running subagent, across all parents."""
         return self._pool.describe() if self._pool else "no subagents"
 
     async def _cancel(self, args: str, message: Message) -> str:
@@ -134,17 +156,14 @@ class CommandSet:
         return f"pruned {pruned} web buffer(s)"
 
     async def _compact(self, args: str, message: Message) -> str:
-        """Force-compact a thread now, bypassing the size threshold.
-
-        No argument compacts THIS thread; an argument names a target thread_key
-        (how the nightly ``chief compact <handle>`` job, arriving on a ``cli:``
-        socket thread, aims at the owner's self-chat)."""
+        """Force-compact a thread now, bypassing the size threshold."""
+        # An argument names the target thread_key: how the nightly ``chief compact
+        # <handle>`` job, arriving on a ``cli:`` socket thread, aims at the
+        # owner's self-chat. No argument compacts THIS thread.
         return await self._manager.compact(args or message.thread_key)
 
     async def _model(self, args: str, message: Message) -> str:
-        session = await self._manager.get_or_create(
-            message.thread_key, message.channel
-        )
+        session = await self._manager.get_or_create(message.thread_key, message.channel)
         if not args:
             return f"model: {session.model}"
         try:

@@ -42,6 +42,16 @@ class AnthropicProvider:
         max_retries: int = 2,
         retry_backoff: float = 0.5,
     ) -> None:
+        """Create a provider that calls the Anthropic Messages API.
+
+        Args:
+            api_key: Anthropic API key.
+            base_url: API root; a trailing slash is ignored.
+            max_tokens: Output token cap sent with every request.
+            client: HTTP client to use; one is created when omitted.
+            max_retries: Retries for transport failures before any data arrives.
+            retry_backoff: Seconds to wait between retries.
+        """
         self._client = client or httpx.AsyncClient(
             timeout=httpx.Timeout(300, connect=30)
         )
@@ -58,10 +68,14 @@ class AnthropicProvider:
         messages: list[dict[str, Any]],
         tools: list[ToolSpec],
     ) -> AsyncIterator[ProviderEvent]:
-        """Yield TextDeltas as tokens arrive; end with one priced Completion."""
-        body = to_anthropic_request(
-            model, messages, tools, max_tokens=self._max_tokens
-        )
+        """Yield TextDeltas as tokens arrive; end with one priced Completion.
+
+        Args:
+            model: Model id to request.
+            messages: Transcript in the OpenAI dict shape.
+            tools: Tools the model may call.
+        """
+        body = to_anthropic_request(model, messages, tools, max_tokens=self._max_tokens)
         async for event in stream_with_retry(
             lambda progressed: self._attempt(body, progressed),
             max_retries=self._max_retries,
@@ -118,7 +132,9 @@ class _Accumulator:
             block = event.get("content_block") or {}
             if block.get("type") == "tool_use":
                 self._calls[int(event["index"])] = {
-                    "id": str(block["id"]), "name": str(block["name"]), "json": ""
+                    "id": str(block["id"]),
+                    "name": str(block["name"]),
+                    "json": "",
                 }
         elif kind == "content_block_delta":
             return self._delta(int(event["index"]), event.get("delta") or {})
@@ -148,4 +164,3 @@ class _Accumulator:
             cost=cost_usd(self._model, self._input_tokens, self._output_tokens),
         )
         return Completion(text="".join(self._text), tool_calls=calls, usage=usage)
-

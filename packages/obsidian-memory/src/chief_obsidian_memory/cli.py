@@ -30,7 +30,14 @@ from chief_obsidian_memory.index import VaultIndex
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point for the ``chief-memory`` script; returns a process code."""
+    """Run the ``chief-memory`` command line.
+
+    Args:
+        argv: Command-line arguments; ``sys.argv[1:]`` when None.
+
+    Returns:
+        The process exit code.
+    """
     parser = _parser()
     args = parser.parse_args(argv)
     exit_code: int = args.run(args)
@@ -90,9 +97,7 @@ def _search(args: argparse.Namespace) -> int:
     if not hits:
         # Name the resolved paths so an empty answer is checkable, never
         # mistaken for a broken tool.
-        print(
-            f"no matches (vault={_vault(settings)}, index={_index_home(args)})"
-        )
+        print(f"no matches (vault={_vault(settings)}, index={_index_home(args)})")
         return 0
     vault = _vault(settings)
     for hit in hits:
@@ -130,9 +135,7 @@ def _links(args: argparse.Namespace) -> int:
 
 def _related(args: argparse.Namespace) -> int:
     vault = _vault(_settings(args))
-    for note_path in related(
-        _index(args), _graph(args), args.query, args.k, args.hops
-    ):
+    for note_path in related(_index(args), _graph(args), args.query, args.k, args.hops):
         print(vault / note_path)
     return 0
 
@@ -150,11 +153,10 @@ def _index(args: argparse.Namespace) -> VaultIndex:
 
 
 def _repo_root() -> Path | None:
-    """The nearest ancestor of the CWD that is the daemon repo root — holding
-    ``config.yaml`` beside the ``data/installed.yaml`` install registry (this
-    CLI only exists once a package install wrote it) — or None when there
-    isn't one. Requiring the registry stops a stray config.yaml higher up
-    from silently binding recall to the wrong vault and index."""
+    """Find the nearest ancestor of the CWD that is the daemon repo root."""
+    # Requiring the install registry beside config.yaml (this CLI only exists
+    # once a package install wrote it) stops a stray config.yaml higher up from
+    # silently binding recall to the wrong vault and index.
     for candidate in (Path.cwd(), *Path.cwd().parents):
         if (candidate / "config.yaml").is_file() and (
             candidate / "data" / "installed.yaml"
@@ -164,10 +166,10 @@ def _repo_root() -> Path | None:
 
 
 def _settings(args: argparse.Namespace) -> MemorySettings:
-    """Resolve settings from the daemon ``obsidian_memory`` config block (found
-    via :func:`_repo_root`), then let an explicit ``--vault``/
-    ``CHIEF_MEMORY_VAULT`` override its vault path. Fails loudly — naming what
-    was searched — when neither config nor flag supplies a vault."""
+    """Resolve settings from the config block; ``--vault`` overrides the vault.
+
+    Exits naming what was searched when no vault is configured.
+    """
     from chief.config import load_raw
 
     root = _repo_root()

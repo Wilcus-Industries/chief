@@ -1,11 +1,11 @@
-"""Stateless framing primitives for the host shell driver
-(:mod:`chief.tools.shell.host`).
+"""Stateless framing primitives for the host shell driver.
 
-The wire protocol between the daemon and a persistent shell: which shell to spawn
+The driver is :mod:`chief.tools.shell.host`. The wire protocol between the
+daemon and a persistent shell: which shell to spawn
 (:func:`resolve_shell`), the exit-code conventions, the output accumulator/cap
-(:class:`_Acc`), the drain-end signal (:class:`_DrainEnd`), and the ``-n`` pre-flight
-parse check (:func:`_shell_syntax_error`). No process state lives here — that is
-:class:`~chief.tools.shell.host._Shell`.
+(:class:`_Acc`), the drain-end signal (:class:`_DrainEnd`), and the ``-n``
+pre-flight parse check (:func:`_shell_syntax_error`). No process state lives
+here — that is :class:`~chief.tools.shell.host._Shell`.
 """
 
 import asyncio
@@ -36,10 +36,14 @@ _SYNTAX_CHECK_TIMEOUT_SECONDS = 5.0
 
 
 def resolve_shell() -> tuple[str, ...]:
-    """The shell argv to spawn: ``$SHELL`` if set, else ``bash``, else ``zsh``.
+    """Pick the shell to spawn: ``$SHELL`` if set, else ``bash``, else ``zsh``.
 
-    Covers Linux (bash) and macOS (zsh). The rc-suppressing flags keep it
-    non-interactive and deterministic. Raises ``RuntimeError`` if none is found.
+    Returns:
+        The argv; bash and zsh get rc-suppressing flags so the shell is
+        deterministic.
+
+    Raises:
+        RuntimeError: If no usable shell is found.
     """
     candidate = os.environ.get("SHELL", "").strip()
     path = candidate if candidate and Path(candidate).is_file() else None
@@ -65,6 +69,7 @@ class CommandResult:
     truncated: bool
 
     def as_dict(self) -> dict[str, Any]:
+        """Return the result as a plain dict with the four field names as keys."""
         return {
             "stdout": self.stdout,
             "stderr": self.stderr,
@@ -111,18 +116,12 @@ class _DrainEnd:
 
 
 async def _shell_syntax_error(argv: tuple[str, ...], command: str) -> str | None:
-    """Parse ``command`` with ``<shell> -n`` (no execution); return the error or None.
-
-    A command that leaves the shell mid-parse (unterminated quote, open here-doc) would
-    swallow the sentinel and hang until the timeout — a throwaway parser rejects it
-    instantly. ``bash -n`` warns on some incomplete constructs with exit 0, so a
-    non-empty diagnostic counts too. A trailing line continuation passes ``-n`` but
-    would splice onto the sentinel line, so it is rejected explicitly.
-
-    Bounded by :data:`_SYNTAX_CHECK_TIMEOUT_SECONDS`; a timeout is treated as "no error"
-    (this is a fast-fail heuristic, not a security boundary — the gate is). Its own
-    process group lets the timeout kill any grandchild the ``-c`` spawned.
-    """
+    """Parse a command with ``<shell> -n`` (no execution); return the error or None."""
+    # An unterminated quote or open here-doc would swallow the sentinel and hang
+    # until the timeout; a throwaway parser rejects it instantly.
+    # A timeout counts as "no error": this is a fast-fail heuristic, not a
+    # security boundary (the gate is). The own process group lets the timeout
+    # kill any grandchild the -c spawned.
     proc = await asyncio.create_subprocess_exec(
         *argv,
         "-n",
@@ -145,8 +144,11 @@ async def _shell_syntax_error(argv: tuple[str, ...], command: str) -> str | None
             await proc.wait()
         return None
     diagnostic = raw.decode(ENCODING, errors="replace").strip()
+    # bash -n warns on some incomplete constructs with exit 0, so a non-empty
+    # diagnostic counts too.
     if proc.returncode != 0 or diagnostic:
         return diagnostic or "syntax error"
+    # A trailing line continuation passes -n but would splice onto the sentinel line.
     if (len(command) - len(command.rstrip("\\"))) % 2 == 1:
         return "syntax error: command ends in a dangling line continuation (\\)"
     return None

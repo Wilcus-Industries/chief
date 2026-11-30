@@ -109,8 +109,8 @@ register anything else, and package install itself is document-driven through
 `shell` rather than a dedicated tool.
 
 Source edits run the done-check before they take effect:
-`uv run pytest && uv run ruff check . && uv run mypy .`. Files are capped at 200
-lines so the core stays small enough to read.
+`uv run pytest && uv run ruff format --check . && uv run ruff check . && uv run mypy .`.
+Files are capped at 300 lines so the core stays small enough to read.
 
 More detail is in [DESIGN.md](./DESIGN.md) and [docs/](./docs) (ARCHITECTURE,
 LIFECYCLE, SUBSYSTEMS, SECURITY, CONFIG, OPERATIONS, EXTENDING, TESTING).

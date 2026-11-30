@@ -8,9 +8,8 @@ from chief.classifiers import Classifier, ClassifierRegistry
 from chief.contacts import Roster
 from chief.monitors.service import MonitorService
 from chief.persistence.db import make_session_factory
-
-from .fakes import FakeProvider, typesafe_stub
-from .test_monitors import (
+from tests.fakes import FakeProvider, typesafe_stub
+from tests.monitors.test_monitors import (
     CODE_PREDICATE,
     REPO,
     STRANGER,
@@ -50,8 +49,11 @@ async def test_wake_carries_sender_name(engine: AsyncEngine, tmp_path: Path) -> 
         make_session_factory(engine), bus, wake, classifier, roster=Roster(path)
     )
     await service.create(
-        description="urgent watcher", watch_channel="cli", wake_channel="cli",
-        wake_thread="cli:home", predicate=CODE_PREDICATE,
+        description="urgent watcher",
+        watch_channel="cli",
+        wake_channel="cli",
+        wake_thread="cli:home",
+        predicate=CODE_PREDICATE,
     )
     await bus.publish(inbound("urgent hi"))
     text = wake.messages[0].text

@@ -36,7 +36,14 @@ NOTICE_TTL_SECONDS = 300.0
 
 @dataclass(frozen=True)
 class RestartNotice:
-    """Who asked for the restart, and how it turned out."""
+    """Who asked for the restart, and how it turned out.
+
+    Attributes:
+        channel: The channel the restart was asked on.
+        thread_key: The thread it was asked in.
+        rationale: The restart's commit message.
+        rolled_back: Whether the new code failed to boot and was rolled back.
+    """
 
     channel: str
     thread_key: str
@@ -44,7 +51,11 @@ class RestartNotice:
     rolled_back: bool = False
 
     def text(self) -> str:
-        """What the fresh daemon says on the requesting thread."""
+        """Phrase what the fresh daemon says on the requesting thread.
+
+        Returns:
+            The success or rollback message.
+        """
         if self.rolled_back:
             return (
                 "⚠️ restart failed — the new code did not boot, so it was "
@@ -55,7 +66,15 @@ class RestartNotice:
 
 
 def write_restart_notice(repo_root: Path, notice: RestartNotice) -> None:
-    """Record the requesting thread, stamped now. Call it at the exec."""
+    """Record the requesting thread, stamped now.
+
+    Call it at the exec, not when the restart is requested, so the window in
+    which an unrelated boot could claim it stays tiny.
+
+    Args:
+        repo_root: The chief checkout.
+        notice: The notice to write.
+    """
     path = repo_root / NOTICE_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
@@ -72,14 +91,20 @@ def write_restart_notice(repo_root: Path, notice: RestartNotice) -> None:
 
 
 def take_restart_notice(repo_root: Path) -> RestartNotice | None:
-    """Read and consume the notice (None when no restart is owed a report).
+    """Read and consume the restart notice.
 
-    Always removes the file: a notice this boot won't report is a notice no
-    later boot should report either.
+    Args:
+        repo_root: The chief checkout.
+
+    Returns:
+        The notice, or ``None`` when no restart is owed a report or it expired
+        or is unreadable. The file is always removed.
     """
     path = repo_root / NOTICE_PATH
     if not path.exists():
         return None
+    # Always removed below: a notice this boot won't report is one no later
+    # boot should report either.
     notice = None
     try:
         data = json.loads(path.read_text())
@@ -101,7 +126,11 @@ def take_restart_notice(repo_root: Path) -> RestartNotice | None:
 
 
 def mark_notice_rolled_back(repo_root: Path) -> None:
-    """A failed boot: the pending notice now reports the rollback instead."""
+    """Turn the pending notice into one that reports a rollback.
+
+    Args:
+        repo_root: The chief checkout.
+    """
     notice = take_restart_notice(repo_root)
     if notice is None:
         return

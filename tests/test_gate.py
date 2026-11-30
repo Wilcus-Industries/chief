@@ -22,8 +22,7 @@ from chief.hub import ObserverHub
 from chief.persistence.store import MessageStore
 from chief.provider.base import ToolCall, ToolSpec
 from chief.tools import Tool, ToolContext, ToolRegistry
-
-from .fakes import FakeProvider
+from tests.fakes import FakeProvider
 
 CONTEXT = ToolContext(thread_key="cli:t", channel="cli")
 
@@ -218,9 +217,7 @@ async def test_always_answer_runs_and_persists_tool(tmp_path: Path) -> None:
 async def test_unknown_tool_errors_without_card(tmp_path: Path) -> None:
     """A phantom tool name never raises a card and never persists (audit C2)."""
     promoted: list[str] = []
-    gated, questions = make_gated(
-        tmp_path, Approval.ALWAYS, on_always=promoted.append
-    )
+    gated, questions = make_gated(tmp_path, Approval.ALWAYS, on_always=promoted.append)
     result = await gated.dispatch(
         ToolCall(id="1", name="phantom", arguments={"query": "x"})
     )
@@ -231,8 +228,7 @@ async def test_unknown_tool_errors_without_card(tmp_path: Path) -> None:
     assert questions == []
     assert promoted == []
     entries = [
-        json.loads(line)
-        for line in (tmp_path / "audit.jsonl").read_text().splitlines()
+        json.loads(line) for line in (tmp_path / "audit.jsonl").read_text().splitlines()
     ]
     assert entries[-1]["tool"] == "phantom"
     assert entries[-1]["outcome"] == "unknown_tool"
@@ -245,8 +241,7 @@ async def test_audit_records_each_outcome(tmp_path: Path) -> None:
     await gated.dispatch(ToolCall(id="3", name="gray", arguments={}))
     await gated.dispatch(ToolCall(id="4", name="peek", arguments={}))
     entries = [
-        json.loads(line)
-        for line in (tmp_path / "audit.jsonl").read_text().splitlines()
+        json.loads(line) for line in (tmp_path / "audit.jsonl").read_text().splitlines()
     ]
     outcomes = {e["tool"]: e["outcome"] for e in entries}
     assert outcomes == {
@@ -293,9 +288,7 @@ async def test_unknown_tool_is_not_announced(tmp_path: Path) -> None:
 async def test_long_arguments_are_truncated(tmp_path: Path) -> None:
     announced: list[str] = []
     gated, _ = make_gated(tmp_path, Approval.DENY, announced=announced)
-    await gated.dispatch(
-        ToolCall(id="1", name="echo", arguments={"text": "x" * 500})
-    )
+    await gated.dispatch(ToolCall(id="1", name="echo", arguments={"text": "x" * 500}))
     assert len(announced[0]) < 200
     assert announced[0].endswith("…")
 
@@ -372,13 +365,16 @@ async def test_approval_asker_cards_a_tapped_thread(store: MessageStore) -> None
     task = asyncio.ensure_future(ask(CONTEXT, "approve tool call gray({})? yes"))
     await asyncio.sleep(0.01)
     assert queue.get_nowait() == {
-        "type": "approval", "thread": "cli:t",
+        "type": "approval",
+        "thread": "cli:t",
         "question": "approve tool call gray({})? yes",
     }
     assert approvals.resolve("cli:t", "yes") is True
     assert await task is Approval.ONCE
     assert queue.get_nowait() == {
-        "type": "approval_resolved", "thread": "cli:t", "verdict": "once",
+        "type": "approval_resolved",
+        "thread": "cli:t",
+        "verdict": "once",
     }
 
 
@@ -442,7 +438,8 @@ async def test_approval_asker_web_thread_skips_the_duplicate_final(
     task = asyncio.ensure_future(ask(web_context, "approve tool call gray({})? yes"))
     await asyncio.sleep(0.01)
     assert queue.get_nowait() == {
-        "type": "approval", "thread": "web:t",
+        "type": "approval",
+        "thread": "web:t",
         "question": "approve tool call gray({})? yes",
     }
     assert web_adapter.sent == []

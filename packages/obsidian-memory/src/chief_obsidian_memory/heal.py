@@ -19,23 +19,40 @@ from chief_obsidian_memory.config import MemorySettings
 
 
 def content_hash(text: str) -> str:
+    """Hash a note's text.
+
+    Args:
+        text: The note's contents.
+
+    Returns:
+        The SHA-256 hex digest.
+    """
     return hashlib.sha256(text.encode()).hexdigest()
 
 
 @dataclass(frozen=True)
 class IndexedNote:
-    """What the index remembers about a note: the mtime it was embedded at (the
-    cheap staleness signal) and the hash of its bytes (the authoritative one)."""
+    """What the index remembers about a note.
+
+    The mtime it was embedded at (the cheap staleness signal) and the hash of its
+    bytes (the authoritative one).
+    """
 
     mtime: float
     content_hash: str
 
 
 def indexed_meta(collection: Any) -> dict[str, IndexedNote]:
-    """note_path -> its indexed mtime + content hash, one entry per note.
+    """Read each note's indexed mtime and content hash from the collection.
 
-    A note has one metadata row per chunk, all carrying the same mtime and
-    hash; collapsing on note_path leaves one record each."""
+    Args:
+        collection: The chroma collection.
+
+    Returns:
+        One record per note path.
+    """
+    # A note has one metadata row per chunk, all carrying the same mtime and
+    # hash; collapsing on note_path leaves one record each.
     got = collection.get(include=["metadatas"])
     return {
         m["note_path"]: IndexedNote(mtime=m["mtime"], content_hash=m["content_hash"])
@@ -48,15 +65,22 @@ def sweep_plan(
 ) -> tuple[list[str], list[str]]:
     """Diff disk against the index, mtime-gated.
 
-    Returns ``(to_reindex, to_delete)``: notes that are new, or whose mtime
-    advanced past the index *and* whose bytes actually changed; and indexed
-    notes no longer present on disk or in scope. Unchanged notes cost one
-    ``stat`` and no read.
+    Unchanged notes cost one ``stat`` and no read. A note that vanishes mid-sweep
+    or won't decode is skipped, never raised, so one bad file can't abort the
+    sweep and, with it, the whole search.
 
-    Robust to a note that vanishes between the walk and the ``stat`` (an
-    external sync or an editor delete — the store lock only serializes chief's
-    own processes) or that won't decode: it is skipped, never raised, so one
-    bad file can't abort the sweep and, with it, the whole search."""
+    Args:
+        vault: The vault root.
+        settings: Supplies the include/exclude prefixes.
+        indexed: What the index already holds, by note path.
+
+    Returns:
+        ``(to_reindex, to_delete)``: notes that are new, or whose mtime advanced
+        past the index and whose bytes actually changed; and indexed notes no
+        longer present on disk or in scope.
+    """
+    # A note can vanish between the walk and the stat (an external sync or an
+    # editor delete; the store lock only serializes chief's own processes).
     on_disk: set[str] = set()
     to_reindex: list[str] = []
     for rel in iter_note_paths(vault, settings):

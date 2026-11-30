@@ -1,6 +1,7 @@
-"""The assembled daemon and its lifecycle (built by chief.app.build_app)."""
+"""The assembled daemon and its lifecycle (built by chief.boot.app.build_app)."""
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -14,14 +15,33 @@ from chief.dispatch import Dispatcher
 from chief.hub import ObserverHub
 from chief.mcpclient.manager import McpManager, ServerConfig
 from chief.monitors.service import MonitorService
-from chief.peers.wiring import Peers
+from chief.peers.router import PeerRouter
 from chief.persistence.store import MessageStore
 from chief.selfedit.inflight import InflightLog
+from chief.subagents.pool import SubagentPool
 from chief.tools.shell.service import ShellService
 from chief.web.adapter import WebAdapter
 from chief.web.server import WebServer
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class Peers:
+    """The messaging services ``build_app`` threads into tools and the App.
+
+    ``pre_restart`` records the live subagents so each parent hears, after the
+    reboot, that its subagent died (registered on the restart controller).
+    """
+
+    router: PeerRouter
+    pool: SubagentPool
+    pre_restart: Callable[[], None]
+
+    async def aclose(self) -> None:
+        """Silently cancel subagents, then in-flight deliveries, at shutdown."""
+        await self.pool.aclose()
+        await self.router.aclose()
 
 
 @dataclass
@@ -47,6 +67,10 @@ class App:
     inflight: InflightLog | None = None
 
     async def start(self) -> None:
+        """Start the adapters and services, then connect the MCP servers.
+
+        A server that fails to connect is logged and skipped.
+        """
         # Fail closed on monitors written before the scoping rule (#285).
         await self.monitor_service.disable_unscoped()
         await self.socket_adapter.start()
@@ -64,6 +88,7 @@ class App:
                 logger.exception("mcp server %s failed to connect", server.name)
 
     async def stop(self) -> None:
+        """Stop every service and adapter, then dispose the database engine."""
         await self.mcp_manager.stop()
         # End every web UI /events stream BEFORE stopping the web server: its
         # graceful shutdown waits for open connections, and those streams only

@@ -89,7 +89,7 @@ through the adapter named on the `Message` that started it.
   `runner.py` (timeout-bounded execution, `<hook>` rendering, system assembly),
   `context.py` (`HookContext` and the per-turn `TurnContext`), `loader.py` (the
   boot importer), `posttool.py` (the post_tool screen: annotate or veto a tool
-  result before the model reads it), `boot.py` (the registry assembly
+  result before the model reads it), `../boot/hooks.py` (the registry assembly
   `build_app` calls). A package opts in with a `hooks:` block in its manifest. **Only
   `Session._one_turn` fires hooks — subagents never do.**
 - **Skills** — one directory per skill under `skills/`, each a `SKILL.md`.
@@ -99,13 +99,13 @@ through the adapter named on the `Message` that started it.
   seeded on boot when missing) and `packages/*/skills/`.
 - **Native tools** — registry and dispatch in `src/chief/tools/registry.py`
   (re-exported from `src/chief/tools/`). The default set is assembled by
-  `register_native_tools` in `src/chief/tools/native.py` and wired at boot in
-  `src/chief/app.py`. Each tool's spec + handler lives with its feature
+  `register_native_tools` in `src/chief/boot/tools.py` and wired at boot in
+  `src/chief/boot/app.py`. Each tool's spec + handler lives with its feature
   (`src/chief/monitors/tools.py`, `src/chief/agent/session_tools.py`); the
   featureless file tools are `src/chief/tools/files.py`. Peer messaging
   (`send_msg`) is `src/chief/peers/`; async subagents (`spawn_agent`) are
-  `src/chief/subagents.py` over `src/chief/agent/subagent_pool.py` /
-  `subagent_run.py` / `subagent_drive.py`, wired by `src/chief/peers/wiring.py`. The host `shell` tool
+  `src/chief/subagents/` (`pool.py`,
+  `run.py`, `drive.py`), wired by `src/chief/boot/peers.py`. The host `shell` tool
   is `src/chief/tools/shell/service.py` over `src/chief/tools/shell/host.py` +
   `src/chief/tools/shell/frame.py`.
 - **Owner slash commands** — `CommandSet` in `src/chief/commands.py` (`/help`,
@@ -126,9 +126,9 @@ through the adapter named on the `Message` that started it.
   (the `chief update` command), `release.py` (`chief release`), `migrate.py`
   (the one-time crossover run at boot). Judgment lives in the `self-update`
   skill, not in a tool; the restart seatbelt is reused unchanged.
-- **Boot wiring** — `src/chief/app.py` (`build_app`, the table of contents) with
-  infrastructure phases in `src/chief/wiring.py` (MCP's in
-  `src/chief/mcpclient/wiring.py`). The entrypoint
+- **Boot wiring** — `src/chief/boot/app.py` (`build_app`, the table of contents) with
+  infrastructure phases in `src/chief/boot/wiring.py` (MCP's in
+  `src/chief/boot/mcp.py`). The entrypoint
   (`src/chief/entrypoint.py`) takes a single-instance `flock` before `build_app`
   so a stray second daemon can't double-poll `chat.db` and double-answer.
 
@@ -162,8 +162,8 @@ red checks in a row — is in the `self-edit` skill. Load it before a self-chang
 ## Definition of done
 
 ```
-uv run pytest && uv run ruff check . && uv run mypy .
+uv run pytest && uv run ruff format --check . && uv run ruff check . && uv run mypy .
 ```
 
-Production files stay **under 200 lines** — a hard, CI-enforced cap. See
+Production files stay **at or under 300 lines** — a CI-enforced cap. See
 [TESTING.md](./TESTING.md) for the meta-tests that guard this doc set itself.

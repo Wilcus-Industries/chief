@@ -45,27 +45,48 @@ SUMMARY_INSTRUCTION = (
 class WindowSource(Protocol):
     """Resolves a model name to its context window in tokens."""
 
-    async def resolve(self, model: str) -> int: ...
+    async def resolve(self, model: str) -> int:
+        """Return the context window of ``model`` in tokens.
+
+        Args:
+            model: Model name to look up.
+        """
+        ...
 
 
 def estimate_tokens(messages: list[dict[str, Any]]) -> int:
-    """Rough token count: serialized length over four, plus a flat
-    :data:`IMAGE_TOKENS` per stored photo."""
+    """Estimate tokens as serialized length over four plus a flat cost per photo.
+
+    Args:
+        messages: Transcript to measure.
+
+    Returns:
+        The rough token count, adding :data:`IMAGE_TOKENS` per stored photo.
+    """
     text = sum(len(json.dumps(m)) for m in for_model(messages)) // 4
     return text + IMAGE_TOKENS * image_count(messages)
 
 
 def message_tokens(messages: list[dict[str, Any]]) -> int:
-    """What the message budget counts: the transcript minus a leading summary
-    note (the system prompt is never in it)."""
-    if messages and is_note(messages[0]):
+    """Estimate the tokens the message budget counts.
+
+    Args:
+        messages: Transcript to measure; a leading summary note is not counted
+            (the system prompt is never in it).
+
+    Returns:
+        The rough token count.
+    """
+    if messages and _is_note(messages[0]):
         messages = messages[1:]
     return estimate_tokens(messages)
 
 
-def is_note(message: dict[str, Any]) -> bool:
+def _is_note(message: dict[str, Any]) -> bool:
+    """Report whether ``message`` is a compaction summary note."""
     return message.get("role") == "system" and str(
-        message.get("content", "")).startswith(NOTE_PREFIX)
+        message.get("content", "")
+    ).startswith(NOTE_PREFIX)
 
 
 class Compactor:
@@ -82,6 +103,19 @@ class Compactor:
         message_budget: int = 0,
         budgeted: Budgeted | None = None,
     ) -> None:
+        """Configure the compactor.
+
+        Args:
+            provider: Provider that streams the summary.
+            model: Summarizer model, also the default for window lookups.
+            resolver: Resolves a model name to its context window.
+            ratio: Fraction of the window at which compaction triggers.
+            keep_recent: Messages kept verbatim past the summary note.
+            message_budget: Token budget for messages alone on non-owner
+                threads; 0 disables it.
+            budgeted: Tells whether a ``(thread_key, channel)`` is under the
+                message budget.
+        """
         self._provider = provider
         self._model = model
         self._resolver = resolver
@@ -98,11 +132,17 @@ class Compactor:
         force: bool = False,
         thread: tuple[str, str] | None = None,
     ) -> list[dict[str, Any]] | None:
-        """The compacted transcript, or None when nothing needs compacting.
+        """Compact ``messages`` into a summary note plus the recent tail.
 
-        ``model`` is the thread's current model, used to look up the window;
-        it defaults to the summarizer model. ``force`` bypasses the threshold.
-        ``thread`` is ``(thread_key, channel)``, for the message budget.
+        Args:
+            messages: The thread's transcript.
+            model: The thread's current model, used to look up the window;
+                defaults to the summarizer model.
+            force: Bypass the threshold and compact any old history.
+            thread: ``(thread_key, channel)``, for the message budget.
+
+        Returns:
+            The compacted transcript, or None when nothing needs compacting.
         """
         if not force and not await self._due(messages, model, thread):
             return None
@@ -117,18 +157,20 @@ class Compactor:
             # for nothing — especially bad on the unattended nightly force path.
             logger.warning("compaction aborted: summarizer returned empty")
             return None
-        logger.info(
-            "compacted %d messages into a note, kept %d", len(old), len(recent)
-        )
+        logger.info("compacted %d messages into a note, kept %d", len(old), len(recent))
         return [{"role": "system", "content": NOTE_PREFIX + summary}, *recent]
 
     async def _due(
-        self, messages: list[dict[str, Any]], model: str | None,
+        self,
+        messages: list[dict[str, Any]],
+        model: str | None,
         thread: tuple[str, str] | None,
     ) -> bool:
         if (
-            self._message_budget > 0 and thread is not None
-            and self._budgeted is not None and self._budgeted(*thread)
+            self._message_budget > 0
+            and thread is not None
+            and self._budgeted is not None
+            and self._budgeted(*thread)
             and message_tokens(messages) >= self._message_budget
             # Only when there is real history to fold: a kept tail that alone
             # passes the budget would otherwise re-summarize every turn.
@@ -140,8 +182,9 @@ class Compactor:
         return estimate_tokens(messages) >= int(self._ratio * window)
 
     def _split_index(self, messages: list[dict[str, Any]]) -> int:
-        """First user message at or past the tail mark — a turn boundary, so
-        no assistant tool call is ever severed from its tool results."""
+        """Return the first user message at or past the tail mark."""
+        # A user message is a turn boundary, so no assistant tool call is ever
+        # severed from its tool results.
         candidate = max(0, len(messages) - self._keep_recent)
         for i in range(candidate, len(messages)):
             if messages[i].get("role") == "user":

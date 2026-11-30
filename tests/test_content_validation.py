@@ -105,9 +105,7 @@ def test_valid_classifier_passes(tmp_path: Path) -> None:
 
 
 def test_classifier_missing_labels_is_flagged(tmp_path: Path) -> None:
-    (tmp_path / "bare.md").write_text(
-        "---\nname: x\ndescription: y\n---\nbody\n"
-    )
+    (tmp_path / "bare.md").write_text("---\nname: x\ndescription: y\n---\nbody\n")
     problems = classifiers.validate(tmp_path)
     assert any("labels" in p for p in problems)
 

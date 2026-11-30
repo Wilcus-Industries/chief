@@ -1,10 +1,14 @@
-"""The adapter interface. Channels are dumb pipes: deliver inbound Messages,
-expose send. Nothing channel-specific lives outside the adapter itself."""
+"""The adapter interface.
+
+Channels are dumb pipes: deliver inbound Messages, expose send. Nothing
+channel-specific lives outside the adapter itself.
+"""
 
 import time
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
+from typing import Any
 
 from chief.agent.restart_gate import TurnTicket
 
@@ -19,7 +23,8 @@ class Message:
     for a row sent while chief was down). A replay carries the original; it is
     not part of a message's identity. ``attachments`` are stashed photo paths.
     ``store``/``rowid`` say which record row it came from (iMessage), so a
-    monitor reads its thread from that record and finds the event exactly."""
+    monitor reads its thread from that record and finds the event exactly.
+    """
 
     channel: str
     sender: str
@@ -31,6 +36,15 @@ class Message:
     rowid: int = field(default=0, compare=False)
 
 
+# The two senders that run a turn: the owner, and chief's own wakes (monitor,
+# cron, peer, resume), which are never re-published to the bus.
+OWNER = "owner"
+SYSTEM = "system"
+
+# Hands one message to chief to run: the dispatcher's ``handle``, or a wake.
+HandleMessage = Callable[[Message], Coroutine[Any, Any, None]]
+
+
 # ``Dispatcher.try_inject``: offer a message to its thread's running turn, with
 # the caller's own queue path to hand it back through if the turn ends first —
 # along with its in-flight record, which the queue path must keep alive.
@@ -39,8 +53,11 @@ Inject = Callable[[Message, Requeue], bool]
 
 
 class Adapter(ABC):
-    """A channel endpoint. Subclasses deliver inbound Messages to the
-    dispatcher callback they were constructed with."""
+    """A channel endpoint.
+
+    Subclasses deliver inbound Messages to the dispatcher callback they were
+    constructed with.
+    """
 
     name: str
 

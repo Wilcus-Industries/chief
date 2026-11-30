@@ -15,23 +15,25 @@ from typing import Any
 
 from sqlalchemy import select
 
+from chief.adapters.base import HandleMessage
 from chief.bus import EventBus
 from chief.classifiers import Classifier, ClassifierDef
 from chief.contacts import Roster
 from chief.monitors.gate import MonitorGate
 from chief.monitors.history import HistorySource, SeenCursors
 from chief.monitors.predicate import is_unscoped_classifier
-from chief.monitors.router import MonitorRouter, WakeAgent
+from chief.monitors.router import MonitorRouter
 from chief.monitors.transcript import Namer
 from chief.monitors.wake import WakeLog
 from chief.persistence.db import SessionFactory
 from chief.persistence.models import MonitorRow
 from chief.persistence.store import MessageStore
 from chief.screen import Screen
+from chief.wake_target import RetargetStatus, delete_row, repoint
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["MonitorService", "WakeAgent"]
+__all__ = ["MonitorService"]
 
 
 class MonitorService:
@@ -41,7 +43,7 @@ class MonitorService:
         self,
         factory: SessionFactory,
         bus: EventBus,
-        wake: WakeAgent,
+        wake: HandleMessage,
         classifier: Classifier,
         screen: Screen | None = None,
         owner_handles: tuple[str, ...] = (),
@@ -49,6 +51,19 @@ class MonitorService:
         histories: Mapping[str, HistorySource] | None = None,
         cursors: SeenCursors | None = None,
     ) -> None:
+        """Wire the service and subscribe its router to the bus.
+
+        Args:
+            factory: Database session factory.
+            bus: Event bus the router subscribes to.
+            wake: Runs the woken session's turn.
+            classifier: Runs classifier monitors' judges.
+            screen: The injection screen, or None for none.
+            owner_handles: The owner's handles, for labelling speakers.
+            roster: Names speakers by handle.
+            histories: Each channel's thread record, by channel name.
+            cursors: Per-monitor wake cursors; in-memory ones when omitted.
+        """
         self._factory = factory
         self.store = MessageStore(factory)  # the tool resolves wake targets here
         self._classifier = classifier
@@ -68,6 +83,18 @@ class MonitorService:
         wake_thread: str,
         predicate: dict[str, Any],
     ) -> int:
+        """Persist a new monitor.
+
+        Args:
+            description: What the monitor is for.
+            watch_channel: Channel whose events it matches.
+            wake_channel: Channel of the session it wakes.
+            wake_thread: Thread of the session it wakes.
+            predicate: The match predicate.
+
+        Returns:
+            The new monitor's id.
+        """
         async with self._factory() as db:
             row = MonitorRow(
                 description=description,
@@ -81,6 +108,14 @@ class MonitorService:
             return row.id
 
     async def list_monitors(self, include_disabled: bool = False) -> list[MonitorRow]:
+        """List monitors in id order.
+
+        Args:
+            include_disabled: Also return monitors the boot sweep disabled.
+
+        Returns:
+            The monitor rows.
+        """
         query = select(MonitorRow).order_by(MonitorRow.id)
         if not include_disabled:
             query = query.where(MonitorRow.enabled)
@@ -88,11 +123,14 @@ class MonitorService:
             return list(await db.scalars(query))
 
     async def disable_unscoped(self) -> list[tuple[int, str]]:
-        """Disable unscoped classifier monitors at boot, naming each (#285).
+        """Disable unscoped classifier monitors, logging a warning for each.
 
-        Fail closed: these fed every stranger's message to a model. The warning
-        names them so the owner rescopes deliberately, not by noticing silence.
+        Returns:
+            The id and description of every monitor disabled.
         """
+        # Fail closed: these fed every stranger's message to a model. The
+        # warning names them so the owner rescopes deliberately, not by
+        # noticing silence.
         disabled = []
         async with self._factory() as db:
             for row in await db.scalars(select(MonitorRow).where(MonitorRow.enabled)):
@@ -103,48 +141,70 @@ class MonitorService:
                 logger.warning(
                     "monitor %s DISABLED, unscoped classifier (#285): %s — "
                     "recreate it with scope_sender or scope_thread",
-                    row.id, row.description,
+                    row.id,
+                    row.description,
                 )
             await db.commit()
         return disabled
 
     async def retarget(
-        self, monitor_id: int, target: str | None,
-        default_channel: str, default_thread: str,
-    ) -> tuple[str, str]:
+        self,
+        monitor_id: int,
+        target: str | None,
+        default_channel: str,
+        default_thread: str,
+    ) -> tuple[RetargetStatus, str]:
         """Re-point which session a monitor wakes.
 
-        Returns ``(status, wake_thread)``: status is ``"ok"``, ``"missing"``,
-        or ``"unknown-target"``. The target is resolved only after the row is
-        found, so a rejected retarget writes nothing.
+        Args:
+            monitor_id: The monitor to re-point.
+            target: Thread key of the session to wake; None for the default.
+            default_channel: Channel used when ``target`` is None.
+            default_thread: Thread used when ``target`` is None.
+
+        Returns:
+            The status and the new wake thread (empty unless ``"ok"``).
         """
         async with self._factory() as db:
             row = await db.get(MonitorRow, monitor_id)
-            if row is None:
-                return "missing", ""
-            resolved = await self.store.resolve_wake_target(
-                target, default_channel, default_thread
+            result = await repoint(
+                db, self.store, row, target, default_channel, default_thread
             )
-            if resolved is None:
-                return "unknown-target", ""
-            row.wake_channel, row.wake_thread = resolved
-            await db.commit()
-        self._cursors.forget_monitor(monitor_id)  # the new session has no context
-        return "ok", resolved[1]
+        if result[0] == "ok":
+            self._cursors.forget_monitor(monitor_id)  # the new session has no context
+        return result
 
     async def delete(self, monitor_id: int) -> bool:
-        async with self._factory() as db:
-            row = await db.get(MonitorRow, monitor_id)
-            if row is None:
-                return False
-            await db.delete(row)
-            await db.commit()
+        """Delete a monitor and forget its cursors.
+
+        Args:
+            monitor_id: The monitor to delete.
+
+        Returns:
+            True if it existed.
+        """
+        if not await delete_row(self._factory, MonitorRow, monitor_id):
+            return False
         self._cursors.forget_monitor(monitor_id)  # sqlite may reuse the id
         return True
 
     def forget_wake(self, wake_thread: str) -> None:
-        """That session was wiped: its monitors' next wakes bring context again."""
+        """Forget the cursors of monitors that wake a wiped session.
+
+        Their next wakes bring context again.
+
+        Args:
+            wake_thread: The wiped session.
+        """
         self._cursors.forget_wake(wake_thread)
 
     def classifier_def(self, name: str) -> ClassifierDef | None:
+        """Look up a classifier definition.
+
+        Args:
+            name: The classifier's name.
+
+        Returns:
+            Its definition, or None if there is none.
+        """
         return self._classifier.definition(name)

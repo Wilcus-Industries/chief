@@ -1,12 +1,10 @@
-"""Dashboard routes for a thread's stream policy (#265): the focused buffer
-reads its resolved policy plus provenance (override vs channel default), and
-flips it — the write lands on the session row, so the very next turn's
-``dispatch._run_turn`` (which re-resolves fresh every turn) streams under it,
-no restart needed. Split out of ``app.py`` to keep that file under the length
-cap (#261 precedent).
-"""
+"""Dashboard routes for a thread's stream policy (#265).
 
-from collections.abc import Callable
+The focused buffer reads its resolved policy plus provenance (override vs
+channel default), and flips it — the write lands on the session row, so the
+very next turn's ``dispatch._run_turn`` (which re-resolves fresh every turn)
+streams under it, no restart needed.
+"""
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
@@ -15,18 +13,22 @@ from starlette.routing import Route
 from chief.persistence.store import MessageStore
 from chief.policy import COARSE, StreamPolicy, resolve
 
-Unauthorized = Callable[[], Response]
-
 
 def build_policy_routes(
     store: MessageStore,
     channel_defaults: dict[str, StreamPolicy],
-    is_authed: Callable[[Request], bool],
-    unauthorized: Unauthorized,
 ) -> list[Route]:
+    """Build the routes that read and set a thread's stream policy.
+
+    Args:
+        store: Holds each thread's channel and policy override.
+        channel_defaults: Per-channel default stream policies.
+
+    Returns:
+        The ``GET`` and ``POST`` ``/policy`` routes.
+    """
+
     async def get_policy(request: Request) -> Response:
-        if not is_authed(request):
-            return unauthorized()
         thread = request.query_params.get("thread", "")
         if not thread:
             return JSONResponse({"error": "thread required"}, status_code=400)
@@ -43,8 +45,6 @@ def build_policy_routes(
         )
 
     async def set_policy(request: Request) -> Response:
-        if not is_authed(request):
-            return unauthorized()
         body = await request.json()
         thread = str(body.get("thread") or "")
         if not thread:

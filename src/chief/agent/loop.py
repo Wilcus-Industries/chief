@@ -9,12 +9,13 @@ reads it.
 
 import json
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from typing import Any
 
 from chief.agent.inbox import Injections, OnInterim
 from chief.agent.model_call import OnDelta, assistant_message, stream_once
 from chief.agent.timestamps import tool_message
+from chief.hooks.context import TurnResult
+from chief.hooks.posttool import PostTool
 from chief.provider.base import Provider, ToolCall, Usage
 from chief.tools import ToolDispatcher
 
@@ -27,10 +28,6 @@ OnTool = Callable[[ToolCall], Awaitable[None]]
 # result body live (inline mode). Distinct from on_tool, which fires before the
 # call runs and so has no result yet.
 OnToolResult = Callable[[ToolCall, str], Awaitable[None]]
-
-# Screens one tool result before it is appended for the model. Supplied by
-# the session from the post_tool hooks; see chief.hooks.posttool.
-PostTool = Callable[[ToolCall, str], Awaitable[str]]
 
 # Fires right after a message (assistant turn or tool result) is appended to
 # ``messages``, so a caller can persist it immediately instead of waiting for
@@ -51,19 +48,6 @@ MAX_ITERATIONS = 25
 # burn spend (prod once repeated an identical mkdir/git-commit pair ~30 times
 # in two minutes). The call is refused with a course-correcting error instead.
 REPEAT_LIMIT = 3
-
-
-@dataclass(frozen=True)
-class TurnResult:
-    """Outcome of one full turn: final assistant text plus summed usage.
-
-    ``notice`` carries an out-of-band owner message (e.g. a budget warning)
-    the adapter should deliver after the reply.
-    """
-
-    text: str
-    usage: Usage = Usage()
-    notice: str | None = None
 
 
 async def run_turn(
@@ -91,12 +75,31 @@ async def run_turn(
     before that answer reached them: the answer goes out via ``on_interim`` and
     the turn continues on the new text, keeping the conversation in order.
 
-    Reasoning streams to ``on_reasoning`` and is stored on its assistant
-    message for display, but is stripped from everything sent to the model.
+    Reasoning is stored on its assistant message for display, but is stripped
+    from everything sent to the model.
 
-    ``stop`` returning True after a tool batch ends the turn there with the
-    last assistant text — a subagent that called ``finish`` costs no further
-    model call. ``on_usage`` sees each model call's usage as it lands."""
+    Args:
+        provider: Model provider to stream from.
+        model: Model name for every call in the turn.
+        messages: Transcript, extended in place.
+        tools: Dispatcher that runs the model's tool calls.
+        on_delta: Receives streamed answer text.
+        post_tool: Screens each tool result before the model sees it.
+        on_commit: Fires after each message is appended, to persist it.
+        on_tool: Fires as each tool call starts.
+        on_tool_result: Fires after each tool result lands.
+        injections: Inbox of owner messages offered mid-turn.
+        on_interim: Receives an answer superseded by a waiting injection.
+        on_reasoning: Receives streamed reasoning text.
+        stop: Returning True after a tool batch ends the turn there with the
+            last assistant text (a subagent that called ``finish`` costs no
+            further model call).
+        on_usage: Sees each model call's usage as it lands.
+        max_iterations: Cap on model calls in the turn.
+
+    Returns:
+        The final text and summed usage; an error text on hitting the cap.
+    """
     usage = Usage()
     seen_calls: dict[tuple[str, str], int] = {}
     last_text = ""
@@ -122,8 +125,14 @@ async def run_turn(
                 await on_interim(completion.text)
         else:
             await _dispatch_calls(
-                completion.tool_calls, tools, messages, seen_calls,
-                post_tool, on_commit, on_tool, on_tool_result,
+                completion.tool_calls,
+                tools,
+                messages,
+                seen_calls,
+                post_tool,
+                on_commit,
+                on_tool,
+                on_tool_result,
             )
         for user_message in await inbox.take() if inbox is not None else []:
             messages.append(user_message)
@@ -173,4 +182,3 @@ async def _dispatch_calls(
             await on_commit(message)
         if on_tool_result is not None:
             await on_tool_result(call, result)
-

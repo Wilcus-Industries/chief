@@ -12,7 +12,6 @@ token endpoint is), which the SDK itself never restores.
 import json
 import logging
 import os
-import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -27,9 +26,10 @@ from mcp.shared.auth import (
 )
 from mcp.shared.auth_utils import calculate_token_expiry
 
+from chief.mcpclient.headers import SAFE_NAME
+
 logger = logging.getLogger(__name__)
 
-_SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 
 #: How long before the server's own expiry a token stops being trusted (never
 #: more than half its lifetime, so a short-lived token is not born spent).
@@ -47,7 +47,8 @@ class FileTokenStorage:
 
     ``writable`` is asked before every write. Logout deletes the file while the
     connection it ends can still refresh on its way out; answering False from
-    then on keeps that refresh from writing the login back."""
+    then on keeps that refresh from writing the login back.
+    """
 
     def __init__(
         self,
@@ -57,7 +58,19 @@ class FileTokenStorage:
         redirect_uri: str,
         writable: Callable[[], bool] = lambda: True,
     ) -> None:
-        if not _SAFE_NAME.fullmatch(server):
+        """Bind the store to one server's token file.
+
+        Args:
+            directory: Directory holding the token files.
+            server: Server name; becomes the file name, so it must be safe.
+            url: The server's url; stored tokens read as absent if it changes.
+            redirect_uri: Registered redirect URI; same rule as ``url``.
+            writable: Asked before every write; False drops the write.
+
+        Raises:
+            ValueError: If ``server`` is not safe to use as a file name.
+        """
+        if not SAFE_NAME.fullmatch(server):
             raise ValueError(f"unsafe mcp server name {server!r} for a token file")
         self._path = directory / f"{server}.json"
         self._binding = {"url": url, "redirect_uri": redirect_uri}
@@ -65,17 +78,21 @@ class FileTokenStorage:
         self._context: OAuthContext | None = None
 
     def attach(self, context: OAuthContext) -> None:
-        """Let loaded tokens carry what the SDK would otherwise lose onto its context.
+        """Attach the SDK context that ``get_tokens`` restores into.
 
-        The SDK restores stored tokens without an expiry (it then treats them as
-        valid forever, and a 401 starts a full login rather than a refresh) and
-        without what discovery found, so the first refresh after a restart posts
-        to a guessed ``<mcp origin>/token`` — the refresh token and client id sent
-        to a host the server never named. ``get_tokens`` puts both back, and
-        ``set_tokens`` reads this context for the discovery to store."""
+        Args:
+            context: The provider's OAuth context.
+        """
+        # The SDK restores stored tokens without an expiry (it then treats them as
+        # valid forever, and a 401 starts a full login rather than a refresh) and
+        # without what discovery found, so the first refresh after a restart posts
+        # to a guessed ``<mcp origin>/token``: the refresh token and client id sent
+        # to a host the server never named. ``get_tokens`` puts both back, and
+        # ``set_tokens`` reads this context for the discovery to store.
         self._context = context
 
     async def get_tokens(self) -> OAuthToken | None:
+        """Return the stored tokens, restoring expiry and discovery to the context."""
         record = self._load()
         if self._context is not None:
             self._restore(self._context, record)
@@ -83,6 +100,11 @@ class FileTokenStorage:
         return OAuthToken.model_validate(tokens) if tokens else None
 
     async def set_tokens(self, tokens: OAuthToken) -> None:
+        """Store ``tokens`` with an early expiry and what discovery found.
+
+        Args:
+            tokens: The tokens the SDK just received.
+        """
         record = self._load()
         previous = (record.get("tokens") or {}).get("refresh_token")
         if tokens.refresh_token is None and previous:
@@ -96,21 +118,30 @@ class FileTokenStorage:
         )
 
     async def get_client_info(self) -> OAuthClientInformationFull | None:
+        """Return the stored client registration, or None."""
         info = self._load().get("client_info")
         return OAuthClientInformationFull.model_validate(info) if info else None
 
     async def set_client_info(self, client_info: OAuthClientInformationFull) -> None:
+        """Store the client registration.
+
+        Args:
+            client_info: The registration the server issued.
+        """
         self._save(client_info=client_info.model_dump(mode="json", exclude_none=True))
 
     def revocation_endpoint(self) -> str | None:
-        """The authorization server's revocation endpoint, when it advertised one."""
+        """Return the authorization server's revocation endpoint, if it has one."""
         metadata = self._load().get("oauth_metadata") or {}
         return metadata.get("revocation_endpoint") or None
 
     def force_refresh(self) -> bool:
-        """Have the next provider refresh the stored access token instead of
-        sending it. False when no refresh token is stored to do that with, or
-        the file cannot be written (the caller is mid-failure, so no raising)."""
+        """Make the next provider refresh the stored access token, not send it.
+
+        Returns:
+            False when no refresh token is stored, or the file cannot be written
+            (the caller is mid-failure, so this never raises).
+        """
         if not (self._load().get("tokens") or {}).get("refresh_token"):
             return False
         try:
@@ -126,12 +157,12 @@ class FileTokenStorage:
         self._path.unlink(missing_ok=True)
 
     def _expire_early(self, tokens: OAuthToken) -> float | None:
-        """When ``tokens`` stop being trusted: a margin before the server's expiry.
-
-        The SDK works the expiry out once the response has arrived, and a request
-        it sends in the last moments can already be refused — and a refused request
-        never refreshes, it starts a new login. So the expiry is lowered here, on
-        the SDK's context and in what is stored, which a restart brings back."""
+        """Return when ``tokens`` stop being trusted: a margin before the expiry."""
+        # The SDK works the expiry out once the response has arrived, and a
+        # request it sends in the last moments can already be refused, and a
+        # refused request never refreshes, it starts a new login. So the expiry
+        # is lowered here, on the SDK's context and in what is stored, which a
+        # restart brings back.
         lifetime = tokens.expires_in
         expires_at = calculate_token_expiry(lifetime)
         if expires_at is not None and lifetime is not None:
@@ -153,8 +184,7 @@ class FileTokenStorage:
         context.auth_server_url = context.auth_server_url or stored_server
 
     def _discovered(self) -> dict[str, Any]:
-        """What discovery has found so far, as fields to store (none while this
-        storage is not attached, or before any 401 sent the SDK discovering)."""
+        """Return what discovery has found so far, as fields to store."""
         context = self._context
         if context is None:
             return {}

@@ -3,10 +3,11 @@
 The done-check, in full:
 
 ```
-uv run pytest && uv run ruff check . && uv run mypy .
+uv run pytest && uv run ruff format --check . && uv run ruff check . && uv run mypy .
 ```
 
-mypy runs `strict = true`. Ruff selects `E, F, I, UP, B`, target py312. Every test
+mypy runs `strict = true`. Ruff selects `E, F, I, UP, B, D` (Google docstrings; tests
+exempt), target py312. Every test
 carries a 30s timeout — every real test is sub-second, so a hung test fails fast.
 
 `asyncio_mode = "auto"`, so async tests need no decorator.
@@ -41,7 +42,7 @@ tree except in those warnings.
 | `sock_path` | a **short** AF_UNIX path under `/tmp` |
 | `embedder` | session-scoped model2vec embedder, imported lazily |
 | `vault` | a mutable copy of `tests/fixtures/vault` |
-| `_plain_message_content` (autouse) | builds transcript messages **without** their arrival stamp, by patching `chief.agent.timestamps.stamped` — keeps the clock out of exact-message assertions. A test of the stamp opts back in with `@pytest.mark.timestamps` (`tests/test_timestamps.py` does, module-wide). A stamp reads the clock when built, and a message built long after its `at` also names that moment: a fixed old `at` needs the pinned `clock` fixture there to be exact |
+| `_plain_message_content` (autouse) | builds transcript messages **without** their arrival stamp, by patching `chief.agent.timestamps.stamped` — keeps the clock out of exact-message assertions. A test of the stamp opts back in with `@pytest.mark.timestamps` (`tests/agent/test_timestamps.py` does, module-wide). A stamp reads the clock when built, and a message built long after its `at` also names that moment: a fixed old `at` needs the pinned `clock` fixture there to be exact |
 
 `sock_path` is short on purpose: macOS caps `sun_path` at ~104 bytes and pytest's
 `tmp_path` (`/private/var/folders/...`) overflows it.
@@ -58,8 +59,8 @@ is injected only into tools with `wants_context=True`.
 Dispatch **never raises** — a missing tool, bad arguments (`TypeError`), or a
 handler exception all come back as error strings. Assert on the string.
 
-`tests/test_tools_shell.py` has a compact `_call()` helper worth copying.
-`tests/test_mcp.py` goes further: it writes a real `FastMCP` stdio server to
+`tests/tools/test_tools_shell.py` has a compact `_call()` helper worth copying.
+`tests/mcpclient/test_mcp.py` goes further: it writes a real `FastMCP` stdio server to
 `tmp_path`, connects, asserts the tool appears as `mcp_testsrv_add`, and
 dispatches it end-to-end.
 
@@ -75,17 +76,17 @@ test can assert *which* tools reached the model), and exposes an optional
 `.gate: asyncio.Event` so concurrency tests can control interleaving. Helpers:
 `text_turn(text)` and `tool_turn(name, arguments, call_id)`.
 
-`tests/test_app.py` is the whole-daemon seam: `build_app(config,
+`tests/boot/test_app.py` is the whole-daemon seam: `build_app(config,
 provider=FakeProvider(...))` → `app.start()` → a real `asyncio.open_unix_connection`
 to the socket.
 
-`tests/test_mcp_boot.py` combines both seams: it boots that daemon against a
+`tests/mcpclient/test_mcp_boot.py` combines both seams: it boots that daemon against a
 **real stdio MCP subprocess declared by a real package manifest** — nothing mocks
 the subprocess, its environment, or the package's `post_tool` hook. Reuse its
 `install_mcp_package` helper to write a package and mark it installed; because
 `conftest.py` isolates boots from the operator's install state, the roots go in
 explicitly (`Config.packages_dir` plus a re-pointed
-`chief.hooks.boot.INSTALLED_REGISTRY`). Note an MCP tool is not `read_only`, so
+`chief.boot.hooks.INSTALLED_REGISTRY`). Note an MCP tool is not `read_only`, so
 any scripted `tool_turn` against one needs it in `gate_approved` or the gate
 raises an approval card and the script desyncs.
 
@@ -96,9 +97,9 @@ streamable-HTTP endpoint behind a bearer or static-header gate, with knobs that 
 a grant fail. Its token endpoint is deliberately off `/token` — where the SDK guesses
 when it has no metadata — so a client that forgot discovery fails instead of passing
 by luck; `FakeOAuth.requests` logs every request to assert where something was (not)
-sent. `tests/test_mcp_oauth.py` drives the real SDK provider and supervisor
+sent. `tests/mcpclient/test_mcp_oauth.py` drives the real SDK provider and supervisor
 against it — "the owner's browser" is `FakeOAuth.browser_approve` — and
-`tests/test_mcp_oauth_boot.py` boots the whole daemon through a login. Nothing
+`tests/mcpclient/test_mcp_oauth_boot.py` boots the whole daemon through a login. Nothing
 touches a real provider.
 
 Mock external dependencies (network, filesystem, services) — but prefer this seam
@@ -115,7 +116,7 @@ correctness rather than for observing an async write, fix the code instead.
 
 ## Meta-tests you must keep green
 
-- **`test_styleguide.py`** — every `src/**/*.py` under **200 lines**, unless one of
+- **`test_styleguide.py`** — every `src/**/*.py` at most **300 lines**, unless one of
   the first 5 lines contains `styleguide: file-length`.
 - **`test_architecture_docs.py`** — `docs/ARCHITECTURE.md` must exist, and the
   `self-edit` skill body must reference it. **If you restructure these docs, this

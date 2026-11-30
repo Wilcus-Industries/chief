@@ -19,16 +19,28 @@ class VaultGraph:
     """The vault's wikilink neighbourhoods, in vault-relative note paths."""
 
     def __init__(self, vault: Path, settings: MemorySettings) -> None:
+        """Create a graph over a vault; it is parsed on first use.
+
+        Args:
+            vault: The vault root.
+            settings: Supplies the include/exclude prefixes.
+        """
         self._vault = Path(vault)
         self._settings = settings
         self._graph: Any | None = None
         self._stem_to_path: dict[str, str] = {}
 
     def neighbors(self, note: str, hops: int = 1) -> list[str]:
-        """Note paths within ``hops`` wikilinks of ``note`` (itself excluded).
+        """List the notes within some wikilink hops of a note.
 
-        ``note`` may be given as a note path (``roof.md``) or a bare stem
-        (``roof``). Returns ``[]`` for an unknown or link-less note."""
+        Args:
+            note: A note path (``roof.md``) or a bare stem (``roof``).
+            hops: Maximum link distance.
+
+        Returns:
+            The sorted neighbour paths, the note itself excluded; empty for an
+            unknown or link-less note.
+        """
         import networkx as nx
 
         graph = self._get()
@@ -72,11 +84,21 @@ class VaultGraph:
 def related(
     index: VaultIndex, graph: VaultGraph, query: str, k: int, hops: int = 1
 ) -> list[str]:
-    """Semantic hits for ``query`` widened by their wikilink neighbours.
+    """Widen a semantic search with the hits' wikilink neighbours.
 
-    Order is semantic hits first (closest first), then each hit's graph
-    neighbours within ``hops``, de-duplicated — so a linked note that no vector
-    query would rank still surfaces."""
+    A linked note that no vector query would rank still surfaces.
+
+    Args:
+        index: The vector index to search.
+        graph: The wikilink graph to expand over.
+        query: The search query.
+        k: Number of semantic hits to fetch.
+        hops: Maximum link distance for the neighbours.
+
+    Returns:
+        De-duplicated note paths: semantic hits first (closest first), then each
+        hit's neighbours.
+    """
     ordered: list[str] = []
     seen: set[str] = set()
 

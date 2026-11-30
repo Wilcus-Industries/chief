@@ -1,10 +1,11 @@
 """Messages ``chat.db`` read layer: poll query + executor, cursor, decoding.
 
-Split out of ``imessage.py`` to keep that file under the length cap. The
-concerns living here:
+The concerns living here:
 
 * the SQL that selects candidate rows past the cursor, and the read-only
-  sqlite executors that run it (:func:`fetch_rows`, :func:`head_rowid`);
+  sqlite executors that run it (:func:`open_ro`, :func:`fetch_rows`,
+  :func:`head_rowid`);
+* collapsing self-DM twin rows to one delivery (:class:`RecentDedup`);
 * where chief is in each store — :mod:`.imessage_cursor`;
 * reading a row's ``date`` as when it was sent (:func:`sent_at`);
 * extracting a row's text — which on modern macOS is NOT always in
@@ -16,6 +17,7 @@ concerns living here:
 
 import sqlite3
 import time
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -86,18 +88,30 @@ class RecentDedup:
     """
 
     def __init__(self, window: float = DEDUP_WINDOW_SECONDS) -> None:
+        """Start with nothing seen.
+
+        Args:
+            window: Seconds within which a repeated key is a twin.
+        """
         self._window = window
         self._seen: dict[tuple[str, ...], float] = {}
 
     def is_duplicate(self, key: tuple[str, ...], at: float) -> bool:
-        """True when ``key`` was last seen within the window of ``at`` (epoch
-        seconds), before or after it; either way ``at`` becomes its last sighting.
+        """Report whether a key was seen within the window, and record this sighting.
 
-        Rows come in rowid order, not date order: a twin can carry an earlier date
-        than the one polled before it, and a sync backfill can land a repeat from
-        hours ago after one from now. So the match is on the size of the gap, not
-        its sign. The prune is one-sided on purpose: an entry ahead of ``at``
-        stays, because a later row may still be its twin."""
+        Args:
+            key: Identity of the message, e.g. thread, sender, text.
+            at: When the row was sent, in epoch seconds.
+
+        Returns:
+            True when ``key`` was last seen within the window of ``at``, before
+            or after it.
+        """
+        # Rows come in rowid order, not date order: a twin can carry an earlier
+        # date than the one polled before it, and a sync backfill can land a
+        # repeat from hours ago after one from now. So the match is on the size
+        # of the gap, not its sign. The prune is one-sided on purpose: an entry
+        # ahead of ``at`` stays, because a later row may still be its twin.
         self._seen = {k: t for k, t in self._seen.items() if at - t <= self._window}
         prev = self._seen.get(key)
         self._seen[key] = at
@@ -105,13 +119,20 @@ class RecentDedup:
 
 
 def sent_at(date: int) -> float:
-    """When a polled row was sent, as epoch seconds, from its ``message.date``.
+    """Convert a row's ``message.date`` to the epoch seconds it was sent.
 
     The unit is whichever makes the date a real moment: nanoseconds on a store
     written since macOS 10.13, seconds in the older rows an upgraded store kept
     (the two ranges never overlap). A date that is neither — unset (0),
     negative, from before iMessage, or in the future — gives the time now:
-    chief cannot say when it was sent, only that it has it."""
+    chief cannot say when it was sent, only that it has it.
+
+    Args:
+        date: The raw ``message.date``.
+
+    Returns:
+        When the row was sent, in epoch seconds.
+    """
     now = time.time()
     for per_second in (1e9, 1.0):
         sent = APPLE_EPOCH + date / per_second
@@ -127,6 +148,12 @@ def decode_attributed_body(data: bytes) -> str:
     marker: a ``+`` (0x2b) token, then the length as a single byte, or 0x81
     followed by a little-endian uint16, or 0x82 followed by a uint32. Anything
     unrecognised decodes to "" — callers treat an empty body as no message.
+
+    Args:
+        data: The raw ``attributedBody`` blob.
+
+    Returns:
+        The decoded text, or "" if none was found.
     """
     marker = data.find(_NSSTRING)
     if marker < 0:
@@ -147,12 +174,32 @@ def decode_attributed_body(data: bytes) -> str:
 
 
 def text_of(text: object, body: object) -> str:
-    """Row text: ``message.text`` when set, else the decoded attributedBody."""
+    """Pick a row's text: ``message.text`` when set, else the decoded body.
+
+    Args:
+        text: The row's ``message.text`` column.
+        body: The row's ``attributedBody`` column.
+
+    Returns:
+        The text, or "" when neither holds any.
+    """
     if text:
         return str(text)
     if isinstance(body, (bytes, bytearray)):
         return decode_attributed_body(bytes(body))
     return ""
+
+
+def open_ro(db_path: Path) -> closing[sqlite3.Connection]:
+    """Open a ``chat.db`` read-only, closed when the ``with`` block exits.
+
+    Args:
+        db_path: The ``chat.db`` to read.
+
+    Returns:
+        A context manager yielding the connection.
+    """
+    return closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True))
 
 
 #: One polled row: (rowid, sender, text, from_me, group_chat, in_self, date);
@@ -163,33 +210,47 @@ PolledRow = tuple[int, str, str, int, str | None, int, int]
 def fetch_rows(
     db_path: Path, scope_handles: frozenset[str], after: int
 ) -> list[PolledRow]:
-    """Run :data:`POLL_QUERY` read-only and coerce the rows (sync; callers
-    thread it off the loop).
+    """Run :data:`POLL_QUERY` read-only and coerce the rows.
 
-    ``scope_handles`` are the self-chat identifiers; empty (dedicated mode)
-    turns that scope off, leaving only real inbound rows."""
+    Synchronous; callers thread it off the loop.
+
+    Args:
+        db_path: The ``chat.db`` to read.
+        scope_handles: The self-chat identifiers; empty (dedicated mode) turns
+            that scope off, leaving only real inbound rows.
+        after: Only rows with a greater rowid are returned.
+
+    Returns:
+        Up to a batch of rows, oldest first.
+    """
     handles = tuple(scope_handles)
     scope = ",".join("?" for _ in handles) if handles else "NULL"
     query = POLL_QUERY.format(scope=scope)
     params: tuple[object, ...] = (*handles, after, POLL_BATCH_LIMIT)
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    try:
+    with open_ro(db_path) as conn:
         cur = conn.execute(query, params)
         return [
             (
-                int(r[0]), str(r[1]), text_of(r[2], r[6]), int(r[3]),
-                None if r[4] is None else str(r[4]), int(r[5]), int(r[7] or 0),
+                int(r[0]),
+                str(r[1]),
+                text_of(r[2], r[6]),
+                int(r[3]),
+                None if r[4] is None else str(r[4]),
+                int(r[5]),
+                int(r[7] or 0),
             )
             for r in cur.fetchall()
         ]
-    finally:
-        conn.close()
 
 
 def head_rowid(db_path: Path) -> int:
-    """The store's current max rowid — where a first boot starts (no replay)."""
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    try:
+    """Return the store's current max rowid, where a first boot starts.
+
+    Args:
+        db_path: The ``chat.db`` to read.
+
+    Returns:
+        The highest rowid, or 0 for an empty store.
+    """
+    with open_ro(db_path) as conn:
         return int(conn.execute(HEAD_QUERY).fetchone()[0])
-    finally:
-        conn.close()

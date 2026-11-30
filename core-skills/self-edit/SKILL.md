@@ -23,8 +23,10 @@ guarded `restart`:
   tree cannot hurt the running daemon.
 - `restart`: with a dirty tree, the first call returns the changed-file list —
   check every file belongs to your rationale, then call again with
-  `confirm=true`. It then runs the full done-check (`pytest`, `ruff`, `mypy`)
-  against your working tree. **On green** it commits your edits and reboots
+  `confirm=true`. It then runs the full done-check (`pytest`, `ruff format
+  --check`, `ruff check`, `mypy`) against your working tree — run
+  `uv run ruff format .` first, and give every public function a Google-style
+  docstring (STYLEGUIDE.md), or the check comes back red. **On green** it commits your edits and reboots
   into the new code (a failed boot auto-rolls-back to the last good commit).
   **On red** it *keeps your edits in place* and returns the failure so you fix
   forward and restart again. A restart with no repo changes is fine (config

@@ -15,10 +15,10 @@ from typing import Any
 
 from chief.agent.compaction import Compactor
 from chief.agent.inbox import Inbox, Injected, OnInterim
-from chief.agent.loop import OnTool, OnToolResult, TurnResult, run_turn
+from chief.agent.loop import OnTool, OnToolResult, run_turn
 from chief.agent.model_call import OnDelta
 from chief.agent.prompt import read_soul
-from chief.agent.restart_gate import RestartGate, TurnTicket, _NullGate
+from chief.agent.restart_gate import NullGate, RestartGate, TurnTicket
 from chief.agent.timestamps import user_message
 from chief.agent.turn_budget import refuse_over_budget, settle_budget
 from chief.budget import Budget, BudgetState
@@ -29,6 +29,7 @@ from chief.hooks import (
     run_post_turn,
     tool_screener,
 )
+from chief.hooks.context import TurnResult
 from chief.persistence.store import MessageStore
 from chief.provider.base import Provider, for_model
 from chief.tools import ToolDispatcher
@@ -37,7 +38,7 @@ logger = logging.getLogger(__name__)
 
 
 class Session:
-    """One conversation thread. Turns run strictly one at a time."""
+    """One conversation thread, whose turns run strictly one at a time."""
 
     def __init__(
         self,
@@ -59,6 +60,27 @@ class Session:
         hooks: HookRegistry | None = None,
         hooks_timeout_seconds: float = 10.0,
     ) -> None:
+        """Build a session over an already-loaded history.
+
+        Args:
+            thread_key: Key of the thread this session serves.
+            provider: Model provider.
+            tools: Dispatcher that runs tool calls.
+            store: Persisted transcripts.
+            model: Model the thread runs on; settable later via ``model``.
+            system_prompt: Base system prompt, injected at call time.
+            history: Loaded transcript; extended in place.
+            turn_semaphore: Shared cap on turns running at once.
+            budget: Spend budget, checked before each turn and recorded after.
+            downgrade_model: Model used once the budget is exhausted; without
+                it an exhausted budget refuses the turn.
+            compactor: Compacts long transcripts, if any.
+            restart_gate: Brackets turns for self-edit restarts.
+            origin_channel: Channel the thread came from, noted in the prompt.
+            soul_reader: Returns the soul text, read fresh each turn.
+            hooks: Hook registry run around turns, if any.
+            hooks_timeout_seconds: Time limit for each hook.
+        """
         self.thread_key = thread_key
         self.model = model
         self._provider = provider
@@ -71,7 +93,7 @@ class Session:
         self._budget = budget
         self._downgrade_model = downgrade_model
         self._compactor = compactor
-        self._gate: RestartGate = restart_gate or _NullGate()
+        self._gate: RestartGate = restart_gate or NullGate()
         self._origin_channel = origin_channel
         self._read_soul = soul_reader or read_soul
         self._hooks = hooks
@@ -81,8 +103,7 @@ class Session:
 
     @property
     def busy(self) -> bool:
-        """True while a turn is in flight (the per-thread lock is held for the
-        whole of ``run_turn``)."""
+        """Whether a turn is in flight (the lock is held for all of ``run_turn``)."""
         return self._lock.locked()
 
     @property
@@ -91,8 +112,17 @@ class Session:
         return self._lock
 
     def inject(self, item: Injected) -> bool:
-        """Offer an owner message to the in-flight turn (seen at its next tool
-        boundary, or handed back via ``item.on_leftover``); False when idle."""
+        """Offer an owner message to the in-flight turn.
+
+        It is seen at the turn's next tool boundary, or handed back via
+        ``item.on_leftover``.
+
+        Args:
+            item: The message to offer.
+
+        Returns:
+            False when no turn is running, else True.
+        """
         return self._inbox.offer(item)
 
     async def run_turn(
@@ -109,27 +139,35 @@ class Session:
         at: float | None = None,
         images: tuple[str, ...] = (),
     ) -> TurnResult:
-        """Queue one user turn; returns once the model finishes its reply.
+        """Queue one user turn and run it once it holds the thread.
 
-        ``on_begin`` fires once the turn holds the thread — the moment its user
-        text becomes the conversation's next message, not when it was queued.
-        ``at`` is when that text arrived (epoch seconds; now by default): the
-        message is stamped with it, however long the turn waited for the thread,
-        and with when it was read too if that wait passed ``BACKLOG_SECONDS``.
-        ``on_interim`` delivers an answer an injected message overtook (see
-        :func:`chief.agent.loop.run_turn`); ``on_reasoning`` streams the
-        model's thinking, display only.
+        Args:
+            user_text: The user's message.
+            on_delta: Receives streamed answer text.
+            sender: Who is speaking (``"owner"``, ``"system"``, or a stranger
+                id), carried to the context hooks so private-data hooks can
+                gate on it.
+            on_tool: Fires as each tool call starts.
+            on_tool_result: Fires after each tool result lands.
+            on_begin: Fires once the turn holds the thread: the moment its user
+                text becomes the conversation's next message, not when it was
+                queued.
+            on_interim: Delivers an answer an injected message overtook (see
+                :func:`chief.agent.loop.run_turn`).
+            on_reasoning: Streams the model's thinking, display only.
+            ticket: The message's in-flight record; the caller owns and ends
+                it, the session only marks it started once the text is stored.
+            at: When the text arrived (epoch seconds; now by default). The
+                message is stamped with it, however long the turn waited, and
+                with when it was read too if the wait passed
+                ``BACKLOG_SECONDS``.
+            images: Photo paths the turn carries (``provider.images``).
 
-        ``sender`` (``"owner"``, ``"system"``, or a stranger id) is carried to
-        the context hooks so private-data hooks can gate on who is speaking;
-        it defaults to the owner. The per-thread lock is taken before the
-        global semaphore so queued turns on one busy thread can't starve every
-        concurrency slot.
-
-        ``ticket`` is the message's in-flight record; the caller owns it (and
-        ends it), the session only marks it started once the text is stored.
-        ``images`` are photo paths the turn carries (``provider.images``).
+        Returns:
+            The turn's result, once the model finishes its reply.
         """
+        # The per-thread lock is taken before the global semaphore so queued
+        # turns on one busy thread can't starve every concurrency slot.
         async with self._lock:
             async with self._semaphore:
                 # Held new turns wait here while a restart drains; active ones
@@ -143,8 +181,16 @@ class Session:
                     if on_begin is not None:
                         await on_begin()
                     return await self._one_turn(
-                        user_text, on_delta, sender, on_tool, on_tool_result,
-                        on_interim, on_reasoning, ticket, at, images,
+                        user_text,
+                        on_delta,
+                        sender,
+                        on_tool,
+                        on_tool_result,
+                        on_interim,
+                        on_reasoning,
+                        ticket,
+                        at,
+                        images,
                     )
                 finally:
                     try:
@@ -218,24 +264,21 @@ class Session:
         self._messages.extend(new_messages)
         if self._hooks is not None:
             await run_post_turn(
-                self._hooks.post_turn(), result, for_model(new_messages),
-                self._hooks_timeout_seconds, logger,
+                self._hooks.post_turn(),
+                result,
+                for_model(new_messages),
+                self._hooks_timeout_seconds,
+                logger,
             )
         return await settle_budget(self._budget, self.thread_key, result, status)
 
     async def _assemble_system(self, user_text: str, sender: str) -> str:
-        """The full system prompt, composed fresh each turn (never persisted):
-        the soul on top, then the base prompt + origin note, then each installed
-        package's context contribution as a name-sorted <hook> block. session_
-        start blocks are added only on a thread's first turn of the process.
-
-        The per-turn :class:`TurnContext` handed to the context hooks carries
-        the transcript *before* this user turn is appended, in the form a model
-        is sent it (``for_model(self._messages)``: each message's stamp folded
-        into its content, not the stored text) — so a hook judges relevance
-        against the conversation so far, as the model sees it."""
+        """Compose the system prompt fresh each turn, never persisting it."""
         first_turn = not self._session_started
         self._session_started = True
+        # The context hooks see the transcript before this user turn, in the
+        # form a model is sent it (each stamp folded into its content), so a
+        # hook judges relevance against the conversation as the model sees it.
         turn = TurnContext(
             user_text=user_text,
             messages=for_model(self._messages),
@@ -254,9 +297,7 @@ class Session:
         )
 
     def _base_system(self) -> str:
-        """The base prompt plus a note of the thread's origin channel so the
-        agent knows which device it's speaking through. Soul and package hooks
-        layer on top in :meth:`_assemble_system`."""
+        """Add the thread's origin channel to the base prompt."""
         prompt = self._system_prompt
         if self._origin_channel:
             prompt = (
@@ -266,8 +307,7 @@ class Session:
         return prompt
 
     async def _maybe_compact(self) -> None:
-        """Fold old history into a note when the transcript outgrows the
-        window; the persisted transcript is truncated to match."""
+        """Fold old history into a note once the transcript outgrows the window."""
         if self._compactor is None:
             return
         thread = (self.thread_key, self._origin_channel or "")
@@ -279,9 +319,15 @@ class Session:
             await self._store.replace(self.thread_key, compacted)
 
     async def compact(self) -> str:
-        """Force a compaction now, bypassing the threshold (the ``/compact``
-        command and nightly autocompact). Refuses mid-turn rather than block on
-        the turn lock, so a caller never hangs behind a long reply."""
+        """Force a compaction now, bypassing the threshold.
+
+        Serves the ``/compact`` command and nightly autocompact. Refuses
+        mid-turn rather than block on the turn lock, so a caller never hangs
+        behind a long reply.
+
+        Returns:
+            A message saying what happened or why nothing did.
+        """
         if self._compactor is None:
             return "compaction is not configured"
         if self._lock.locked():
@@ -302,8 +348,8 @@ class Session:
         await self._store.append(self.thread_key, new_messages)
 
     async def _live_append(self, message: dict[str, Any]) -> None:
-        """Persist one turn message (assistant call or tool result) the
-        instant the loop produces it. ``self._messages`` is extended once, in
-        ``_one_turn``, after the whole turn finishes — this only writes the
-        store early, so a concurrent reader sees real progress mid-turn."""
+        """Persist one turn message the instant the loop produces it."""
+        # ``self._messages`` is extended once, in ``_one_turn``, after the whole
+        # turn finishes; this only writes the store early, so a concurrent
+        # reader sees real progress mid-turn.
         await self._store.append(self.thread_key, [message])

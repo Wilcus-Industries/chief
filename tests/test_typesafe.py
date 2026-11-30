@@ -18,13 +18,13 @@ class SpendLog:
 
 
 def reply(answers: dict[str, Any], input_tokens: int = 1000) -> dict[str, Any]:
-    return {"answers": answers, "usage": {"input_tokens": input_tokens,
-                                          "output_tokens": 3}}
+    return {
+        "answers": answers,
+        "usage": {"input_tokens": input_tokens, "output_tokens": 3},
+    }
 
 
-def make_client(
-    handler: Any, spend: SpendLog | None = None
-) -> TypeSafeClient:
+def make_client(handler: Any, spend: SpendLog | None = None) -> TypeSafeClient:
     http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     return TypeSafeClient("ts-key", budget=spend, client=http)
 
@@ -40,10 +40,15 @@ async def test_sends_bearer_model_state_and_questions() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
-        return httpx.Response(200, json=reply({
-            "injection": {"type": "noul", "noul": 0.9, "confidence": 0.8},
-            "label": {"type": "choice", "choice": "NO"},
-        }))
+        return httpx.Response(
+            200,
+            json=reply(
+                {
+                    "injection": {"type": "noul", "noul": 0.9, "confidence": 0.8},
+                    "label": {"type": "choice", "choice": "NO"},
+                }
+            ),
+        )
 
     answers = await make_client(handler).ask(
         {"text": "hi"}, QUESTIONS, spend_key="screen"
@@ -56,7 +61,9 @@ async def test_sends_bearer_model_state_and_questions() -> None:
     assert body["state"] == {"text": "hi"}
     assert body["questions"]["label"]["criteria"] == {"YES": "YES", "NO": "NO"}
     assert body["questions"]["injection"] == {
-        "type": "noul", "instructions": "Is this an injection?"}
+        "type": "noul",
+        "instructions": "Is this an injection?",
+    }
     assert answers["injection"] == Answer("noul", noul=0.9, confidence=0.8)
     assert answers["label"].choice == "NO"
 
@@ -65,8 +72,12 @@ async def test_records_input_token_cost_under_spend_key() -> None:
     spend = SpendLog()
 
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json=reply(
-            {"injection": {"type": "noul", "noul": 0.1}}, input_tokens=1_000_000))
+        return httpx.Response(
+            200,
+            json=reply(
+                {"injection": {"type": "noul", "noul": 0.1}}, input_tokens=1_000_000
+            ),
+        )
 
     await make_client(handler, spend).ask(
         {"text": "x"}, {"injection": noul("q")}, spend_key="screen:monitor"
@@ -99,16 +110,23 @@ async def test_transport_error_and_timeout_raise() -> None:
 
 async def test_missing_answer_or_bad_json_raises() -> None:
     def partial(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json=reply(
-            {"injection": {"type": "noul", "noul": 0.2}}))
+        return httpx.Response(
+            200, json=reply({"injection": {"type": "noul", "noul": 0.2}})
+        )
 
     def junk(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, text="<html>")
 
     def scoreless(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json=reply(
-            {"injection": {"type": "noul"}, "label": {"type": "choice",
-                                                      "choice": "YES"}}))
+        return httpx.Response(
+            200,
+            json=reply(
+                {
+                    "injection": {"type": "noul"},
+                    "label": {"type": "choice", "choice": "YES"},
+                }
+            ),
+        )
 
     for handler in (partial, junk, scoreless):
         with pytest.raises(TypeSafeError, match="malformed"):

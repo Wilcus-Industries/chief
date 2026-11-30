@@ -13,8 +13,7 @@ from starlette.responses import (
 )
 from starlette.routing import Route
 
-from chief.adapters.base import Inject
-from chief.adapters.socket import HandleMessage
+from chief.adapters.base import HandleMessage, Inject
 from chief.agent.manager import SessionManager
 from chief.approvals import ApprovalBroker
 from chief.hub import ObserverHub
@@ -23,15 +22,13 @@ from chief.monitors.service import MonitorService
 from chief.persistence.store import MessageStore
 from chief.policy import StreamPolicy, guard_audience
 from chief.web.adapter import WebAdapter
+from chief.web.assets import CHAT_PAGE, LOGIN_PAGE, SCRIPT, STYLES
 from chief.web.auth import COOKIE_NAME, Auth
 from chief.web.live import build_live_routes
 from chief.web.oauth_routes import build_oauth_routes
-from chief.web.pages import CHAT_PAGE, LOGIN_PAGE
 from chief.web.policy_routes import build_policy_routes
-from chief.web.script import SCRIPT
 from chief.web.send_route import build_send_route
 from chief.web.status_routes import build_status_routes
-from chief.web.styles import STYLES
 from chief.web.view import render_transcript, tool_call_response
 
 
@@ -52,21 +49,29 @@ def build_web_app(
 ) -> Starlette:
     """Assemble the routes around the shared core services.
 
-    ``inject`` offers an interrupt-send to the thread's running turn
-    (``Dispatcher.try_inject``); ``palette`` yields the current ``/command``
-    names for input completion;
-    ``store`` backs the session list and per-thread transcript history;
-    ``manager`` deletes buffers (row + live session) for the sidebar × control;
-    ``approvals`` is the same broker the gate's cards run on — ``/approve``
-    resolves it directly, so a dashboard answer and an origin-channel answer
-    race for the identical pending future (#267); ``channel_defaults`` is the
-    same map ``Dispatcher`` resolves against, so ``/policy`` reports the exact
-    provenance (override vs channel default) a turn will stream under (#265);
-    ``oauth`` mounts the password-free ``/oauth/callback`` an MCP login ends on.
-    """
+    Args:
+        auth: Owner-password check and session cookie.
+        adapter: The web channel adapter; names the default channel.
+        hub: Fans frames out to watching browsers.
+        handle: Runs a queued message as a turn.
+        inject: Offers an interrupt-send to a thread's running turn
+            (``Dispatcher.try_inject``).
+        monitors: Source of the statusbar monitor list.
+        store: Backs the session list and per-thread transcript history.
+        palette: Yields the current ``/command`` names for input completion.
+        manager: Deletes buffers (row and live session) for the sidebar.
+        approvals: The broker the gate's cards run on; ``/approve`` resolves
+            it directly, so a dashboard and an origin-channel answer race for
+            the same pending future (#267).
+        channel_defaults: The map ``Dispatcher`` resolves against, so
+            ``/policy`` reports the provenance a turn will stream under (#265).
+        owner_handles: The owner's handles, for the send-guard audience.
+        oauth: Mounts the password-free ``/oauth/callback`` an MCP login ends
+            on; omitted when there is no broker.
 
-    def unauthorized() -> Response:
-        return PlainTextResponse("unauthorized", status_code=401)
+    Returns:
+        The ASGI app.
+    """
 
     async def index(request: Request) -> Response:
         if not auth.is_authed(request):
@@ -89,32 +94,28 @@ def build_web_app(
         return response
 
     async def sessions(request: Request) -> Response:
-        if not auth.is_authed(request):
-            return unauthorized()
         rows = await store.list_sessions()
         for row in rows:
             # ponytail: one stream_policy query per row; fine at LAN single-owner
             # scale (a handful of threads). Fold into list_sessions if it grows.
             override = await manager.stream_policy(str(row["thread"]))
             row["send_guard"] = guard_audience(
-                str(row["channel"]), str(row["thread"]),
-                override, channel_defaults, owner_handles,
+                str(row["channel"]),
+                str(row["thread"]),
+                override,
+                channel_defaults,
+                owner_handles,
             )
         return JSONResponse(rows)
 
     async def history(request: Request) -> Response:
-        if not auth.is_authed(request):
-            return unauthorized()
         thread = request.query_params.get("thread", "")
         if not thread:
             return JSONResponse([])
         return JSONResponse(render_transcript(await store.load(thread)))
 
     async def history_tool(request: Request) -> Response:
-        """One tool call's args + result, fetched lazily off a row's click —
-        never in the ``history`` payload above."""
-        if not auth.is_authed(request):
-            return unauthorized()
+        """Return one tool call's args and result, fetched on a row click."""
         thread = request.query_params.get("thread", "")
         call_id = request.query_params.get("call_id", "")
         if not thread or not call_id:
@@ -125,8 +126,6 @@ def build_web_app(
         return JSONResponse(tool_call_response(messages, call_id, busy))
 
     async def delete(request: Request) -> Response:
-        if not auth.is_authed(request):
-            return unauthorized()
         thread = str((await request.json()).get("thread", ""))
         # Only disposable web scratch buffers; never the primary or a real channel.
         if not thread.startswith("web:") or thread == "web:main":
@@ -136,8 +135,6 @@ def build_web_app(
         return PlainTextResponse("", status_code=200)
 
     async def commands(request: Request) -> Response:
-        if not auth.is_authed(request):
-            return unauthorized()
         return JSONResponse(palette())
 
     async def app_css(request: Request) -> Response:
@@ -150,20 +147,19 @@ def build_web_app(
         routes=[
             Route("/", index),
             Route("/login", login, methods=["POST"]),
-            build_send_route(
-                store, adapter.name, handle, inject, approvals,
-                auth.is_authed, unauthorized,
+            *auth.guard(
+                [
+                    build_send_route(store, adapter.name, handle, inject, approvals),
+                    Route("/sessions", sessions),
+                    Route("/delete", delete, methods=["POST"]),
+                    Route("/history", history),
+                    Route("/history/tool", history_tool),
+                    Route("/commands", commands),
+                    *build_live_routes(hub, approvals),
+                    *build_policy_routes(store, channel_defaults),
+                    *build_status_routes(monitors),
+                ]
             ),
-            Route("/sessions", sessions),
-            Route("/delete", delete, methods=["POST"]),
-            Route("/history", history),
-            Route("/history/tool", history_tool),
-            Route("/commands", commands),
-            *build_live_routes(hub, approvals, auth.is_authed, unauthorized),
-            *build_policy_routes(
-                store, channel_defaults, auth.is_authed, unauthorized
-            ),
-            *build_status_routes(monitors, auth.is_authed, unauthorized),
             *(build_oauth_routes(oauth) if oauth is not None else []),
             Route("/app.css", app_css),
             Route("/app.js", app_js),

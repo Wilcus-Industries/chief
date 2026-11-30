@@ -28,7 +28,13 @@ DEFAULT_USD_PER_MTOK = 0.042
 class SpendSink(Protocol):
     """Where request cost lands — :class:`chief.budget.Budget` in production."""
 
-    async def record(self, thread_key: str, cost: float) -> None: ...
+    async def record(self, thread_key: str, cost: float) -> None:
+        """Persist one request's dollar cost.
+
+        Args:
+            thread_key: Spend key the cost is booked under.
+            cost: Dollars the request cost.
+        """
 
 
 class TypeSafeError(RuntimeError):
@@ -37,8 +43,11 @@ class TypeSafeError(RuntimeError):
 
 @dataclass(frozen=True)
 class Answer:
-    """One typed answer. ``noul`` is set for Noul questions, ``choice`` for
-    Choice questions; ``confidence`` when the API reports one."""
+    """One typed answer to a question.
+
+    ``noul`` is set for Noul questions, ``choice`` for Choice questions;
+    ``confidence`` when the API reports one.
+    """
 
     type: str
     noul: float | None = None
@@ -47,12 +56,27 @@ class Answer:
 
 
 def noul(instructions: str) -> dict[str, Any]:
-    """A yes/no question answered as a 0-1 score."""
+    """Build a yes/no question answered as a 0-1 score.
+
+    Args:
+        instructions: What to judge about the state.
+
+    Returns:
+        The question definition for ``ask``.
+    """
     return {"type": "noul", "instructions": instructions}
 
 
 def choice(instructions: str, labels: tuple[str, ...]) -> dict[str, Any]:
-    """A pick-one question; each label is its own option."""
+    """Build a pick-one question; each label is its own option.
+
+    Args:
+        instructions: What to decide about the state.
+        labels: The options to pick from.
+
+    Returns:
+        The question definition for ``ask``.
+    """
     return {
         "type": "choice",
         "instructions": instructions,
@@ -61,8 +85,10 @@ def choice(instructions: str, labels: tuple[str, ...]) -> dict[str, Any]:
 
 
 class Asker(Protocol):
-    """Anything that answers typed questions — :class:`TypeSafeClient`, or a
-    test double."""
+    """Anything that answers typed questions.
+
+    :class:`TypeSafeClient` in production, or a test double.
+    """
 
     async def ask(
         self,
@@ -70,7 +96,17 @@ class Asker(Protocol):
         questions: dict[str, dict[str, Any]],
         *,
         spend_key: str,
-    ) -> dict[str, "Answer"]: ...
+    ) -> dict[str, "Answer"]:
+        """Ask typed questions about one piece of state.
+
+        Args:
+            state: The content under judgment.
+            questions: Question definitions by name.
+            spend_key: Key the request's cost is booked under.
+
+        Returns:
+            One answer per question, by name.
+        """
 
 
 class TypeSafeClient:
@@ -87,6 +123,17 @@ class TypeSafeClient:
         timeout_s: float = 10.0,
         client: httpx.AsyncClient | None = None,
     ) -> None:
+        """Create a client for the TypeSafe System One API.
+
+        Args:
+            api_key: Bearer key for the API.
+            budget: Where request cost is recorded; None records nothing.
+            base_url: API root, without the ``/systemone`` path.
+            model: TypeSafe model to ask.
+            usd_per_mtok: Dollars per million input tokens.
+            timeout_s: Per-request timeout in seconds.
+            client: HTTP client to use; one is created when None.
+        """
         self._key = api_key
         self._budget = budget
         self._url = base_url.rstrip("/") + "/systemone"
@@ -102,6 +149,20 @@ class TypeSafeClient:
         *,
         spend_key: str,
     ) -> dict[str, Answer]:
+        """Ask typed questions about one piece of state.
+
+        Args:
+            state: The content under judgment.
+            questions: Question definitions by name.
+            spend_key: Key the request's cost is booked under.
+
+        Returns:
+            One answer per question, by name.
+
+        Raises:
+            TypeSafeError: On a transport error, timeout, non-200 reply, or
+                malformed body.
+        """
         body = {"model": self._model, "state": state, "questions": questions}
         try:
             response = await self._client.post(
@@ -118,18 +179,14 @@ class TypeSafeClient:
             )
         try:
             payload = response.json()
-            answers = {
-                name: _answer(payload["answers"][name]) for name in questions
-            }
+            answers = {name: _answer(payload["answers"][name]) for name in questions}
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             raise TypeSafeError(f"TypeSafe malformed reply: {exc!r}") from exc
         # Bookkeeping must never discard a valid verdict.
         try:
             tokens = int((payload.get("usage") or {}).get("input_tokens") or 0)
             if self._budget is not None:
-                await self._budget.record(
-                    spend_key, tokens * self._usd_per_mtok / 1e6
-                )
+                await self._budget.record(spend_key, tokens * self._usd_per_mtok / 1e6)
         except Exception:
             logger.warning("TypeSafe: could not record spend", exc_info=True)
         return answers

@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 STANDING_REMINDER = (
     "You keep an Obsidian memory vault. To recall, call the `shell` tool with "
-    "`uv run chief-memory search \"<query>\"` — it is a shell command, NOT a "
+    '`uv run chief-memory search "<query>"` — it is a shell command, NOT a '
     "native tool; there is no `obsidian-memory`/`memory_search` tool to call. "
     "See the obsidian-memory skill. Save durable facts the owner shares as vault "
     "notes when your writable paths allow it."
@@ -35,7 +35,12 @@ STANDING_REMINDER = (
 
 
 def register(context: HookContext, hooks: PackageHookRegistrar) -> None:
-    """Wire the ambient recall pre_turn hook and the session-start reminder."""
+    """Wire the ambient recall pre_turn hook and the session-start reminder.
+
+    Args:
+        context: Boot context carrying the config, data dir and classifier.
+        hooks: Registrar the hooks are attached to.
+    """
     settings = MemorySettings.from_config(context.config.get("obsidian_memory"))
     index_home = index_home_for(context.data_dir)
     counters: dict[str, int] = {}
@@ -56,9 +61,7 @@ def register(context: HookContext, hooks: PackageHookRegistrar) -> None:
         vault = _vault(settings)
         if vault is None:
             return None
-        return await _recall(
-            context, settings, index_home, vault, turn, build_lock
-        )
+        return await _recall(context, settings, index_home, vault, turn, build_lock)
 
     @hooks.session_start
     async def reminder(_turn: TurnContext) -> str | None:
@@ -88,8 +91,11 @@ async def _recall(
     )
     transcript = format_transcript(turn.messages, turn.user_text, settings.window)
     return await run_judge(
-        context.classifier, transcript, candidates,
-        settings.injection_cap_tokens, vault,
+        context.classifier,
+        transcript,
+        candidates,
+        settings.injection_cap_tokens,
+        vault,
     )
 
 

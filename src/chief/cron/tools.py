@@ -10,6 +10,12 @@ from chief.gate import AskApproval
 from chief.persistence.models import ScheduleRow
 from chief.provider.base import ToolSpec
 from chief.tools import Tool, ToolContext, ToolRegistry
+from chief.wake_target import (
+    COMMAND_TARGET_ERROR,
+    delete_reply,
+    retarget_reply,
+    unknown_session,
+)
 
 _SPEC = ToolSpec(
     name="schedule",
@@ -61,111 +67,91 @@ _SPEC = ToolSpec(
 )
 
 
-_COMMAND_TARGET_ERROR = (
-    "error: a command schedule wakes no session, so target_session does not apply"
-)
-
-
 def _row_line(row: ScheduleRow) -> str:
     target = f"runs `{row.command}`" if row.command else f"wakes {row.wake_thread}"
     return f"#{row.id} [{row.spec}] {row.description} -> {target}"
 
 
+async def _approve_command(
+    ask: AskApproval | None, context: ToolContext, spec: str, command: str
+) -> bool:
+    """Ask the owner to approve a command schedule."""
+    # A command runs with nobody present, so creation is the only control
+    # point; no asker wired means refuse, rather than let a missing control
+    # read as permission.
+    if ask is None:
+        return False
+    # json.dumps escapes newlines, so neither field can draw its own
+    # "yes / no" line and bury the real payload above or below it. This card
+    # is the only control point for unattended shell execution — it must not
+    # be forgeable by anything it is asking about.
+    question = (
+        f"approve a scheduled command on {json.dumps(spec)}? it will run "
+        "unattended, with no approval when it fires:\n"
+        f"{json.dumps(command)}\nyes / no"
+    )
+    # ALWAYS has nothing to persist here — treat it as this one yes.
+    return await ask(context, question) is not Approval.DENY
+
+
+async def _create(
+    service: CronService,
+    ask: AskApproval | None,
+    context: ToolContext | None,
+    description: str | None,
+    spec: str | None,
+    prompt: str | None,
+    command: str | None,
+    target_session: str | None,
+) -> str:
+    """Validate, approve when needed, and persist one schedule."""
+    if context is None:
+        return "error: create needs a session context"
+    if not (description and spec) or bool(prompt) == bool(command):
+        return (
+            "error: create needs description, spec, and exactly one of "
+            "prompt or command"
+        )
+    if command and target_session:
+        return COMMAND_TARGET_ERROR
+    try:
+        validate_spec(spec)
+    except ValueError as exc:
+        # Reject before the card: an unparsable spec would otherwise both
+        # forge the card and wedge the schedule loop once persisted.
+        return f"error: {exc}"
+    if command and not await _approve_command(ask, context, spec, command):
+        # Not "the owner declined" — DENY also covers an unanswered card
+        # and an unparseable answer (see gate_text.card_denied).
+        return "schedule not created: the command was not approved"
+    resolved = await service.store.resolve_wake_target(
+        target_session, context.channel, context.thread_key
+    )
+    if resolved is None:
+        return unknown_session(target_session)
+    wake_channel, wake_thread = resolved
+    schedule_id = await service.create(
+        description=description,
+        spec=spec,
+        wake_channel=wake_channel,
+        wake_thread=wake_thread,
+        prompt=prompt or "",
+        command=command,
+    )
+    return f"schedule #{schedule_id} created"
+
+
 def register_cron_tools(
     registry: ToolRegistry, service: CronService, ask: AskApproval | None = None
 ) -> None:
-    """Expose the schedule tool (create/list/delete) backed by the service.
+    """Register the schedule tool (create/list/delete/retarget).
 
-    ``ask`` is the approval-card path; without it, command schedules cannot be
-    created at all.
+    Args:
+        registry: The tool registry to add it to.
+        service: The cron service the tool acts through.
+        ask: The approval-card path; without it, command schedules cannot be
+            created at all.
     """
-
-    async def _approve_command(context: ToolContext, spec: str, command: str) -> bool:
-        """Ask the owner before a command schedule exists — a command runs with
-        nobody present, so creation is the only control point; no asker wired
-        means refuse, rather than let a missing control read as permission."""
-        if ask is None:
-            return False
-        # json.dumps escapes newlines, so neither field can draw its own
-        # "yes / no" line and bury the real payload above or below it. This card
-        # is the only control point for unattended shell execution — it must not
-        # be forgeable by anything it is asking about.
-        question = (
-            f"approve a scheduled command on {json.dumps(spec)}? it will run "
-            "unattended, with no approval when it fires:\n"
-            f"{json.dumps(command)}\nyes / no"
-        )
-        # ALWAYS has nothing to persist here — treat it as this one yes.
-        return await ask(context, question) is not Approval.DENY
-
-    async def _create(
-        context: ToolContext | None,
-        description: str | None,
-        spec: str | None,
-        prompt: str | None,
-        command: str | None,
-        target_session: str | None,
-    ) -> str:
-        if context is None:
-            return "error: create needs a session context"
-        if not (description and spec) or bool(prompt) == bool(command):
-            return (
-                "error: create needs description, spec, and exactly one of "
-                "prompt or command"
-            )
-        if command and target_session:
-            return _COMMAND_TARGET_ERROR
-        try:
-            validate_spec(spec)
-        except ValueError as exc:
-            # Reject before the card: an unparsable spec would otherwise both
-            # forge the card and wedge the schedule loop once persisted.
-            return f"error: {exc}"
-        if command and not await _approve_command(context, spec, command):
-            # Not "the owner declined" — DENY also covers an unanswered card
-            # and an unparseable answer (see gate_text.card_denied).
-            return "schedule not created: the command was not approved"
-        resolved = await service.store.resolve_wake_target(
-            target_session, context.channel, context.thread_key
-        )
-        if resolved is None:
-            return f"error: no such session '{target_session}'"
-        wake_channel, wake_thread = resolved
-        schedule_id = await service.create(
-            description=description,
-            spec=spec,
-            wake_channel=wake_channel,
-            wake_thread=wake_thread,
-            prompt=prompt or "",
-            command=command,
-        )
-        return f"schedule #{schedule_id} created"
-
-    async def _retarget(
-        context: ToolContext | None,
-        schedule_id: Any,
-        target_session: str | None,
-    ) -> str:
-        if context is None:
-            return "error: retarget needs a session context"
-        if not isinstance(schedule_id, int):
-            return "error: retarget needs schedule_id"
-        status, wake_thread = await service.retarget(
-            schedule_id, target_session, context.channel, context.thread_key
-        )
-        if status == "missing":
-            return "error: no such schedule"
-        if status == "command":
-            return _COMMAND_TARGET_ERROR
-        if status == "unknown-target":
-            return f"error: no such session '{target_session}'"
-        return f"schedule #{schedule_id} now wakes {wake_thread}"
-
-    async def _list() -> str:
-        rows = await service.list_enabled()
-        if not rows:
-            return "no schedules"
-        return "\n".join(_row_line(r) for r in rows)
 
     async def schedule(
         action: str,
@@ -178,22 +164,17 @@ def register_cron_tools(
         target_session: str | None = None,
     ) -> str:
         if action == "create":
-            return await _create(
-                context, description, spec, prompt, command, target_session
-            )
+            create_args = (description, spec, prompt, command, target_session)
+            return await _create(service, ask, context, *create_args)
         if action == "retarget":
-            return await _retarget(context, schedule_id, target_session)
-        if action == "list":
-            return await _list()
-        if action == "delete":
-            if not isinstance(schedule_id, int):
-                return "error: delete needs schedule_id"
-            deleted = await service.delete(schedule_id)
-            return (
-                f"schedule #{schedule_id} deleted"
-                if deleted
-                else "error: no such schedule"
+            return await retarget_reply(
+                "schedule", context, schedule_id, target_session, service.retarget
             )
+        if action == "list":
+            rows = await service.list_enabled()
+            return "\n".join(_row_line(r) for r in rows) if rows else "no schedules"
+        if action == "delete":
+            return await delete_reply("schedule", schedule_id, service.delete)
         return f"error: unknown action '{action}'"
 
     registry.register(Tool(_SPEC, schedule, wants_context=True))

@@ -1,6 +1,8 @@
-"""One model call inside the tool loop: stream it, then shape its transcript
-message. Split out of ``loop.py`` (length cap); the loop owns iteration,
-tool dispatch, and injections."""
+"""One model call inside the tool loop.
+
+Stream it, then shape its transcript message. Split out of ``loop.py`` (length
+cap); the loop owns iteration, tool dispatch, and injections.
+"""
 
 import json
 import logging
@@ -32,31 +34,56 @@ async def stream_once(
     on_delta: OnDelta,
     on_reasoning: OnDelta | None,
 ) -> Completion:
-    """Stream one call: text to ``on_delta``, reasoning to ``on_reasoning``.
-    The model is sent ``messages`` minus display-only keys (stored reasoning),
-    photos loaded. A backend that refuses before streaming anything (a
-    text-only model, an oversized request) gets one retry with the photos as
-    ``[photo]`` stubs, so one picture can never brick a thread."""
+    """Stream one model call, sending ``messages`` minus display-only keys.
+
+    Stored reasoning is stripped and photos are loaded. A backend that refuses
+    before streaming anything (a text-only model, an oversized request) gets one
+    retry with the photos as ``[photo]`` stubs, so one picture can never brick a
+    thread.
+
+    Args:
+        provider: Model provider to stream from.
+        model: Model name.
+        messages: Transcript to send.
+        tools: Dispatcher whose specs are offered to the model.
+        on_delta: Receives streamed answer text.
+        on_reasoning: Receives streamed reasoning text, if wanted.
+
+    Returns:
+        The final completion.
+
+    Raises:
+        ProviderError: The backend refused and a retry would not help.
+        RuntimeError: The stream ended without a completion.
+    """
     started: list[bool] = []
     try:
-        return await _stream(provider, model, messages, tools, on_delta,
-                             on_reasoning, True, started)
+        return await _stream(
+            provider, model, messages, tools, on_delta, on_reasoning, True, started
+        )
     except ProviderError:
         if started or not image_count(messages):
             raise
         logger.warning("model %s refused the photos; retrying without them", model)
-        return await _stream(provider, model, messages, tools, on_delta,
-                             on_reasoning, False, started)
+        return await _stream(
+            provider, model, messages, tools, on_delta, on_reasoning, False, started
+        )
 
 
 async def _stream(
-    provider: Provider, model: str, messages: list[dict[str, Any]],
-    tools: ToolDispatcher, on_delta: OnDelta, on_reasoning: OnDelta | None,
-    images: bool, started: list[bool],
+    provider: Provider,
+    model: str,
+    messages: list[dict[str, Any]],
+    tools: ToolDispatcher,
+    on_delta: OnDelta,
+    on_reasoning: OnDelta | None,
+    images: bool,
+    started: list[bool],
 ) -> Completion:
     completion: Completion | None = None
     stream = provider.stream(
-        model=model, messages=for_model(messages, images=images),
+        model=model,
+        messages=for_model(messages, images=images),
         tools=tools.specs(),
     )
     async for event in stream:
@@ -74,8 +101,15 @@ async def _stream(
 
 
 def assistant_message(completion: Completion) -> dict[str, Any]:
-    """The transcript message for a completion; non-blank reasoning rides along
-    under ``reasoning`` for display."""
+    """Build the transcript message for a completion.
+
+    Args:
+        completion: The finished model call.
+
+    Returns:
+        An assistant message; non-blank reasoning rides along under
+        ``reasoning`` for display.
+    """
     message: dict[str, Any] = {
         "role": "assistant",
         "content": completion.text or None,

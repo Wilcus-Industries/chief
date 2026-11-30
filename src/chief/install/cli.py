@@ -11,6 +11,11 @@ from chief.install.lifecycle import DEFAULT_LAUNCHER
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the argparse parser for every install and lifecycle command.
+
+    Returns:
+        The parser, with one required subcommand.
+    """
     parser = argparse.ArgumentParser(
         prog="python -m chief.install",
         description="chief install + lifecycle commands",

@@ -25,17 +25,36 @@ class MonitorGate:
     """Which monitors fire on an event, and the screen's verdict on it."""
 
     def __init__(self, classifier: Classifier, screen: Screen | None) -> None:
+        """Bind the gate to its judge and screen.
+
+        Args:
+            classifier: Runs a classifier monitor's judge when the screen did not.
+            screen: Screens the thread, or None for no injection screen.
+        """
         self._classifier = classifier
         self._screen = screen
 
     async def evaluate(
-        self, monitors: list[MonitorRow], payload: dict[str, Any], text: str,
-        *, untrusted: bool = True,
+        self,
+        monitors: list[MonitorRow],
+        payload: dict[str, Any],
+        text: str,
+        *,
+        untrusted: bool = True,
     ) -> tuple[list[MonitorRow], Verdict | None]:
-        """``(fired monitors, verdict)`` for the event ``payload``, judged and
-        screened as ``text`` (its chat log). ``untrusted=False`` — every line
-        is the owner's or chief's own — skips the screen. The verdict is
-        ``None`` then, without a screen, or when nothing could fire."""
+        """Decide which monitors fire on an event, screening it once.
+
+        Args:
+            monitors: The monitors in scope for the event.
+            payload: The event payload, matched by regex monitors.
+            text: The event in context as a chat log, judged and screened.
+            untrusted: False when every line is the owner's or chief's own,
+                which skips the screen.
+
+        Returns:
+            The fired monitors and the screen's verdict; the verdict is None
+            when the screen was skipped or absent, or when nothing could fire.
+        """
         fired = [m for m in monitors if _code_match(m, payload)]
         judged = [m for m in monitors if m.predicate.get("kind") == "classifier"]
         if not fired and not judged:
@@ -43,9 +62,7 @@ class MonitorGate:
         verdict: Verdict | None = None
         answers: dict[str, Answer] = {}
         if self._screen is not None and untrusted:
-            extra = {
-                f"judge_{m.id}": q for m in judged if (q := self._question(m))
-            }
+            extra = {f"judge_{m.id}": q for m in judged if (q := self._question(m))}
             verdict = await self._screen.check(
                 text, spend_key="screen:monitor", extra=extra
             )
@@ -62,13 +79,31 @@ class MonitorGate:
         return fired, verdict
 
     def could_fire(self, monitors: list[MonitorRow], payload: dict[str, Any]) -> bool:
-        """A regex hit or a judge in scope: only then is the thread worth reading."""
+        """Report whether a regex hit or a judge is in scope for an event.
+
+        Only then is the thread worth reading.
+
+        Args:
+            monitors: The monitors in scope for the event.
+            payload: The event payload, matched by regex monitors.
+
+        Returns:
+            True if any monitor could fire.
+        """
         return any(
             m.predicate.get("kind") == "classifier" or _code_match(m, payload)
-            for m in monitors)
+            for m in monitors
+        )
 
     async def screen(self, text: str) -> Verdict | None:
-        """Screen a wake's lines the judge did not see; ``None`` without a screen."""
+        """Screen a wake's lines the judge did not see.
+
+        Args:
+            text: The lines to screen.
+
+        Returns:
+            The verdict, or None without a screen.
+        """
         if self._screen is None:
             return None
         return await self._screen.check(text, spend_key="screen:monitor")
@@ -88,7 +123,10 @@ class MonitorGate:
         return choice(instructions, definition.labels)
 
     async def _label(
-        self, monitor: MonitorRow, text: str, answers: dict[str, Answer],
+        self,
+        monitor: MonitorRow,
+        text: str,
+        answers: dict[str, Answer],
         verdict: Verdict | None,
     ) -> str | None:
         name = str(monitor.predicate["classifier"])

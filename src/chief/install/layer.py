@@ -18,17 +18,13 @@ strategy flag is the bug this replaces: ``-X theirs`` discarded self-edits
 silently.
 """
 
-import os
 import subprocess
 from pathlib import Path
 
+from chief.gitrun import run_git
+
 #: Exit code for "applied, but some files collided and need resolving".
 CONFLICTS_EXIT = 2
-
-#: Never let a git call block on an interactive credential prompt — an
-#: auth-required fetch must fail fast, not hang until the timeout. Mirrors the
-#: hardening in :mod:`.updatecheck`.
-_NO_PROMPT_ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
 
 #: Local git work is fast; a fetch is not, so it carries its own bound.
 GIT_TIMEOUT_SECONDS = 60.0
@@ -40,7 +36,19 @@ class GitError(RuntimeError):
 
 
 def git(repo_dir: Path, *args: str, timeout: float = GIT_TIMEOUT_SECONDS) -> str:
-    """Run git in ``repo_dir``; raise :class:`GitError` on failure."""
+    """Run git in a checkout.
+
+    Args:
+        repo_dir: The git checkout.
+        *args: Arguments to ``git``.
+        timeout: Seconds before the call is abandoned.
+
+    Returns:
+        Git's stdout.
+
+    Raises:
+        GitError: Git exited non-zero or timed out.
+    """
     code, out, err = _run(repo_dir, args, timeout)
     if code != 0:
         raise GitError(f"git {' '.join(args)} failed: {(err or out).strip()}")
@@ -48,20 +56,46 @@ def git(repo_dir: Path, *args: str, timeout: float = GIT_TIMEOUT_SECONDS) -> str
 
 
 def head(repo_dir: Path) -> str:
+    """Resolve HEAD to a commit hash.
+
+    Args:
+        repo_dir: The git checkout.
+
+    Returns:
+        The commit hash.
+
+    Raises:
+        GitError: Git failed.
+    """
     return git(repo_dir, "rev-parse", "HEAD").strip()
 
 
 def dirty_tracked(repo_dir: Path) -> str:
-    """Modified tracked files, if any. Untracked instance data never counts."""
+    """List modified tracked files; untracked instance data never counts.
+
+    Args:
+        repo_dir: The git checkout.
+
+    Returns:
+        Porcelain status lines, empty when the tracked tree is clean.
+
+    Raises:
+        GitError: Git failed.
+    """
     return git(repo_dir, "status", "--porcelain", "--untracked-files=no").strip()
 
 
 def fetch(repo_dir: Path) -> str | None:
-    """Fetch branches and tags. Returns an error message, or ``None`` on success.
+    """Fetch branches and tags from origin.
 
-    ``--force`` because upstream may have moved a tag; ``--prune-tags`` would
-    delete the box's own record of a release it still runs, so it is not used.
+    Args:
+        repo_dir: The git checkout.
+
+    Returns:
+        An error message, or ``None`` on success.
     """
+    # ``--force`` because upstream may have moved a tag; no ``--prune-tags``,
+    # which would delete the box's record of a release it still runs.
     code, out, err = _run(
         repo_dir,
         ("fetch", "--force", "--tags", "origin"),
@@ -73,11 +107,20 @@ def fetch(repo_dir: Path) -> str | None:
 def merge_layer(
     repo_dir: Path, *, base: str, ours: str, theirs: str
 ) -> tuple[str, list[str]]:
-    """Three-way merge ``ours`` and ``theirs`` over the explicit base ``base``.
+    """Three-way merge two sides over an explicit base.
 
-    Returns the merged tree's object id and the conflicted paths. ``ours`` and
-    ``theirs`` double as the conflict-marker labels, so pass readable names
-    (``HEAD`` and the release tag) rather than raw object ids.
+    Args:
+        repo_dir: The git checkout.
+        base: The merge base, supplied rather than computed.
+        ours: The local side. It doubles as a conflict-marker label, so pass a
+            readable name such as ``HEAD`` rather than a raw object id.
+        theirs: The incoming side; likewise, pass the release tag.
+
+    Returns:
+        The merged tree's object id and the conflicted paths.
+
+    Raises:
+        GitError: The merge failed outright or wrote no tree.
     """
     code, out, err = _run(
         repo_dir,
@@ -101,25 +144,29 @@ def merge_layer(
 
 
 def checkout_tree(repo_dir: Path, tree: str) -> None:
-    """Put ``tree`` into the index and working tree, leaving HEAD where it is.
+    """Put a tree into the index and working tree, leaving HEAD where it is.
 
-    That is what stages the update as ordinary uncommitted changes on the
-    pre-update commit. Paths no release tracks — installed skills, config,
-    secrets, ``data/`` — are untouched, because they are in no tree at all. The
-    one exception is a release that starts tracking a path an install already
-    holds as an untracked file: ``--reset`` would overwrite it. That cannot hit
-    the gitignored instance dirs (a release will not track into them), but a
-    new top-level tracked file colliding with local scratch would be clobbered.
+    That stages the update as ordinary uncommitted changes on the pre-update
+    commit. Paths no release tracks (skills, config, secrets, ``data/``) are
+    untouched.
+
+    Args:
+        repo_dir: The git checkout.
+        tree: Tree-ish to check out.
+
+    Raises:
+        GitError: Git failed.
     """
+    # ``--reset`` overwrites a path the release starts tracking that the install
+    # holds untracked. The gitignored instance dirs are safe, but a new top-level
+    # tracked file colliding with local scratch would be clobbered.
     git(repo_dir, "read-tree", "-u", "--reset", tree)
 
 
 def _conflicted_paths(records: list[str]) -> list[str]:
-    """Paths from merge-tree's conflicted-file records (``mode obj stage\\tpath``).
-
-    The records run until an empty one, after which merge-tree emits its
-    informational messages; each conflicted path appears once per stage.
-    """
+    """Extract the distinct conflicted paths from merge-tree's records."""
+    # Records run until an empty one, after which merge-tree emits informational
+    # messages; each conflicted path appears once per stage.
     paths: list[str] = []
     for record in records:
         if not record:
@@ -130,19 +177,12 @@ def _conflicted_paths(records: list[str]) -> list[str]:
     return paths
 
 
-def _run(
-    repo_dir: Path, args: tuple[str, ...], timeout: float
-) -> tuple[int, str, str]:
-    """(exit code, stdout, stderr). Kept apart: merge-tree's stdout is parsed
-    record-by-record, so a warning on stderr must never land inside it."""
+def _run(repo_dir: Path, args: tuple[str, ...], timeout: float) -> tuple[int, str, str]:
+    """Run git and return its exit code, stdout and stderr."""
+    # stderr stays separate: merge-tree's stdout is parsed record-by-record, so
+    # a warning must never land inside it.
     try:
-        result = subprocess.run(
-            ["git", "-C", str(repo_dir), *args],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            env=_NO_PROMPT_ENV,
-        )
+        result = run_git(repo_dir, *args, timeout=timeout)
     except subprocess.TimeoutExpired:
         return 1, "", f"git {args[0]} timed out after {timeout:.0f}s"
     return result.returncode, result.stdout, result.stderr

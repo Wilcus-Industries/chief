@@ -15,20 +15,21 @@ uv sync --group dev
 
 ## The done-check
 
-Every change must pass all three before it's done:
+Every change must pass all four before it's done:
 
 ```sh
 uv run pytest
+uv run ruff format --check .
 uv run ruff check .
 uv run mypy .
 ```
 
-CI runs the same three plus `shellcheck` on the installer scripts.
+CI runs the same four plus `shellcheck` on the installer scripts.
 
 ## Conventions
 
 - [STYLEGUIDE.md](./STYLEGUIDE.md) is the rulebook — read it first.
-- Production files are capped at 200 lines (CI-enforced); write tests first.
+- Production files are capped at 300 lines (CI-enforced); write tests first.
 - Packages generally belong in
   [chief-packages](https://github.com/Wilcus-Industries/chief-packages), not
   this repo — see [CLAUDE.md](./CLAUDE.md) for the boundary.

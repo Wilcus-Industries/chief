@@ -41,12 +41,16 @@ __all__ = ["REFUSED", "Setup", "existing_home", "setup_account"]
 
 
 def existing_home(user: str) -> Path | None:
-    """An already-existing account's real home — read, never guessed.
+    """Look up an existing account's real home directory.
 
-    ``account_plan`` falls back to ``/Users/<user>``, which is where the
-    launchd plist would then be written for an account whose home is anywhere
-    else: no error, and the agent never loads.
+    Args:
+        user: The account name.
+
+    Returns:
+        The home from the password database, or ``None`` if there is no such user.
     """
+    # Read, never guessed: ``account_plan`` falls back to ``/Users/<user>``, so a
+    # guess would write the launchd plist somewhere the agent never loads from.
     try:
         return Path(pwd.getpwnam(user).pw_dir)
     except KeyError:
@@ -54,6 +58,14 @@ def existing_home(user: str) -> Path | None:
 
 
 def default_step_runner(step: Step) -> "subprocess.CompletedProcess[str]":
+    """Run one step for real, leaving sudo free to prompt on the terminal.
+
+    Args:
+        step: The step to run.
+
+    Returns:
+        The finished process.
+    """
     return subprocess.run(
         list(step.command()), input=step.stdin, text=True, check=False
     )
@@ -61,7 +73,15 @@ def default_step_runner(step: Step) -> "subprocess.CompletedProcess[str]":
 
 @dataclass(frozen=True)
 class Setup:
-    """What the install ended up with, and what is left for the human."""
+    """What the install ended up with, and what is left for the human.
+
+    Attributes:
+        mode: Which path was taken: create, existing, declined or refused.
+        user: The account chief runs as.
+        session: How chief gets a graphical login session.
+        manual: Steps the human must still do by hand.
+        home: The account's home directory, when known.
+    """
 
     mode: str
     user: str
@@ -72,10 +92,15 @@ class Setup:
 
     @property
     def dedicated(self) -> bool:
+        """Report whether chief runs as its own account."""
         return self.mode in (CREATE, EXISTING)
 
     def report(self) -> str:
-        """The facts install.sh needs, as ``key=value`` lines."""
+        """Render the facts install.sh needs.
+
+        Returns:
+            ``key=value`` lines.
+        """
         return (
             f"mode={self.mode}\nuser={self.user}\n"
             f"home={self.home or ''}\nsession={self.session}\n"
@@ -107,9 +132,24 @@ def setup_account(
 ) -> Setup:
     """Offer the dedicated account and, if taken, build it.
 
-    ``encrypted`` overrides the disk-encryption probe (tests, and a caller
-    that already asked). Raises ``RuntimeError`` on the first failed step —
-    a half-built account is worse when it is also silent.
+    Args:
+        platform: ``sys.platform`` value.
+        owner: The installing owner's account name.
+        home: The owner's home directory.
+        io: The wizard's terminal surface.
+        interactive: Whether a human is at the terminal; if not, nothing is made.
+        tree: The chief checkout the account is granted access to.
+        config_path: The config file that gets ``imessage.mode`` set.
+        report: Where to write the ``key=value`` facts for install.sh, if anywhere.
+        encrypted: Overrides the disk-encryption probe (tests, and a caller
+            that already asked).
+        execute: Runs each step; replaceable in tests.
+
+    Returns:
+        What the install ended up with.
+
+    Raises:
+        RuntimeError: A step failed; a half-built account is worse when silent.
     """
     if not interactive:
         io.say(
@@ -140,9 +180,7 @@ def setup_account(
     )
     steps = (
         *plan.steps,
-        *grant_steps(
-            group=plan.group, read=answers.read, write=answers.write
-        ),
+        *grant_steps(group=plan.group, read=answers.read, write=answers.write),
         *session.steps,
     )
     io.say(f"About to run {len(steps)} steps as root — sudo will prompt:")
@@ -183,6 +221,5 @@ def _manual(answers: Answers, session: SessionPlan) -> tuple[str, ...]:
         f"make sure `uv` is on {answers.user}'s PATH — the service runs the "
         f"launcher, which runs uv",
         *session.manual,
-        "the daemon is not started: its service loads at "
-        f"{answers.user}'s next login",
+        f"the daemon is not started: its service loads at {answers.user}'s next login",
     )

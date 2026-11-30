@@ -24,22 +24,37 @@ logger = logging.getLogger(__name__)
 Pointer = Callable[[str], Awaitable[None]]
 
 
-def pointer_text(thread_key: str) -> str:
-    """The one-line pointer for a card raised in a non-owner thread."""
+def _pointer_text(thread_key: str) -> str:
+    """Build the one-line pointer for a card raised in a non-owner thread.
+
+    Args:
+        thread_key: Thread the card is waiting in.
+
+    Returns:
+        The pointer text.
+    """
     return f"approval pending in thread {thread_key} — answer in the web cockpit"
 
 
 def card_pointer(dispatcher: Dispatcher, target: tuple[str, str]) -> Pointer:
-    """Send :func:`pointer_text` on ``target`` (the owner's primary surface).
+    """Build a sender of :func:`_pointer_text` to the owner's primary surface.
 
-    Best effort: a dead primary channel must not turn the card into a failed
-    tool call — the card still waits in the cockpit — so a send failure is
-    logged, not raised."""
+    Best effort: a send failure is logged, not raised.
+
+    Args:
+        dispatcher: Resolves the target channel's adapter.
+        target: The ``(channel, thread)`` of the owner's primary surface.
+
+    Returns:
+        An async callable taking the non-owner thread key.
+    """
     channel, thread = target
 
     async def point(thread_key: str) -> None:
+        # A dead primary channel must not turn the card into a failed tool call;
+        # the card still waits in the cockpit.
         try:
-            await dispatcher.adapter(channel).send(thread, pointer_text(thread_key))
+            await dispatcher.adapter(channel).send(thread, _pointer_text(thread_key))
         except Exception:
             logger.exception("failed to send the card pointer for %s", thread_key)
 
@@ -52,13 +67,24 @@ def approval_asker(
     audience: Audience | None = None,
     pointer: Pointer | None = None,
 ) -> AskApproval:
-    """The card path: mirror the card to any dashboard client tapped into the
-    calling thread (#267), and send it on the thread's own surface only when
-    that surface is the owner's; a non-owner thread gets ``pointer`` instead.
+    """Build the card path that approval cards take to the owner.
 
-    Shared by the gate's own gray-zone cards and by tools that raise their own
-    card (``schedule``'s command creation), so both reach the owner the same way.
-    ``audience=None`` treats every thread as the owner's (unit-test wiring).
+    The card is mirrored to any dashboard client tapped into the calling thread
+    (#267), and sent on the thread's own surface only when that surface is the
+    owner's; a non-owner thread gets ``pointer`` instead. Shared by the gate's
+    gray-zone cards and by tools that raise their own card (``schedule``'s
+    command creation), so both reach the owner the same way.
+
+    Args:
+        dispatcher: Taps web clients and resolves channel adapters.
+        approvals: Broker that waits for the owner's answer.
+        audience: Tells whether a thread's surface is the owner's; None treats
+            every thread as the owner's (unit-test wiring).
+        pointer: Notifies the owner of a card raised in a non-owner thread.
+
+    Returns:
+        An async callable taking the tool context and question, returning the
+        owner's verdict.
     """
 
     async def ask(ctx: ToolContext, question: str) -> Approval:
@@ -83,10 +109,18 @@ def approval_asker(
 
 
 def channel_announcer(dispatcher: Dispatcher, audience: Audience) -> Announce:
-    """Announce a starting tool call on the thread's own surface — never on a
-    non-owner one, where it would leak the agent's work to a stranger."""
+    """Build an announcer for starting tool calls on the thread's own surface.
+
+    Args:
+        dispatcher: Resolves channel adapters.
+        audience: Tells whether a thread's surface is the owner's.
+
+    Returns:
+        An async callable that sends the text on owner surfaces only.
+    """
 
     async def announce(ctx: ToolContext, text: str) -> None:
+        # Never on a non-owner surface: it would leak the agent's work to a stranger.
         if audience(ctx.channel, ctx.thread_key):
             await dispatcher.adapter(ctx.channel).send(ctx.thread_key, text)
 

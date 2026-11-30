@@ -27,12 +27,16 @@ __all__ = ["Posture", "chief_account", "read_posture"]
 
 
 def chief_account(report: Path = ACCOUNT_REPORT) -> tuple[str, int] | None:
-    """chief's own user and uid, or ``None`` if it runs as the owner.
+    """Look up chief's own account from the installer's report.
 
-    ``chief status`` is typed by the *owner*, so the caller's identity is
-    never the one to probe on a dedicated box — it would report the owner's
-    session as chief's. The installer's report is what remembers whose it is.
+    Args:
+        report: The ``key=value`` report the account installer wrote.
+
+    Returns:
+        Chief's user name and uid, or ``None`` if it runs as the owner.
     """
+    # ``chief status`` is typed by the *owner*, so the caller's identity is the
+    # wrong one to probe on a dedicated box; the report remembers whose it is.
     try:
         fields = dict(
             line.split("=", 1)
@@ -49,7 +53,14 @@ def chief_account(report: Path = ACCOUNT_REPORT) -> tuple[str, int] | None:
 
 @dataclass(frozen=True)
 class Posture:
-    """Disk encryption, automatic login and session presence, as read."""
+    """Disk encryption, automatic login and session presence, as read.
+
+    Attributes:
+        user: The account the posture is for.
+        encryption: ``on``, ``off``, ``unknown`` or ``n/a``.
+        auto_login: The auto-login user, ``off``, or ``n/a``.
+        session: ``present``, ``absent`` or ``n/a``.
+    """
 
     user: str
     encryption: str
@@ -57,12 +68,15 @@ class Posture:
     session: str
 
     def problems(self) -> tuple[str, ...]:
-        """Everything about this posture that will cost chief its session."""
+        """List everything about this posture that will cost chief its session.
+
+        Returns:
+            One message per problem; empty when the posture is healthy.
+        """
         found = []
         if self.session == ABSENT:
             found.append(
-                f"no graphical session for {self.user} — "
-                "Messages will not deliver"
+                f"no graphical session for {self.user} — Messages will not deliver"
             )
         if self.encryption == OFF and self.auto_login != self.user:
             found.append(
@@ -79,13 +93,28 @@ class Posture:
         return tuple(found)
 
     def summary(self) -> str:
+        """Join the problems into one line.
+
+        Returns:
+            The problems separated by semicolons, or ``"ok"``.
+        """
         return "; ".join(self.problems()) or "ok"
 
 
 def read_posture(
     *, platform: str, user: str, uid: int, runner: Runner = default_runner
 ) -> Posture:
-    """Probe the machine. Linux has no graphical session to lose — all n/a."""
+    """Probe the machine's login posture; Linux has none to lose, so all n/a.
+
+    Args:
+        platform: ``sys.platform`` value.
+        user: The account to probe.
+        uid: That account's uid, for its launchd GUI domain.
+        runner: Runs the probe commands; replaceable in tests.
+
+    Returns:
+        The posture as read.
+    """
     if platform != "darwin":
         return Posture(user, NOT_APPLICABLE, NOT_APPLICABLE, NOT_APPLICABLE)
     encrypted = disk_encrypted(platform, runner)

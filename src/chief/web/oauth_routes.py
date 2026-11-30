@@ -20,6 +20,15 @@ _PAGE = "<!doctype html><title>chief</title><body><p>{}</p></body>"
 
 
 def build_oauth_routes(broker: OAuthBroker) -> list[Route]:
+    """Build the OAuth redirect route.
+
+    Args:
+        broker: Completes the login the redirect belongs to.
+
+    Returns:
+        The single ``GET`` callback route.
+    """
+
     async def callback(request: Request) -> Response:
         if request.method != "GET":
             # Starlette adds HEAD to any GET route; a link scanner's prefetch

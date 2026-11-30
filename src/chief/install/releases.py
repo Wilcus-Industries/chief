@@ -13,6 +13,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from chief.gitrun import run_git
+
 #: Bounded like every other git call chief makes — a stalled repo must degrade
 #: to "no answer", never to a hung dispatcher.
 GIT_TIMEOUT_SECONDS = 30.0
@@ -30,15 +32,26 @@ class Version:
     patch: int
 
     def __str__(self) -> str:
+        """Render as the release tag, ``vX.Y.Z``."""
         return f"v{self.number}"
 
     @property
     def number(self) -> str:
-        """The bare ``X.Y.Z`` as it appears in ``pyproject.toml``."""
+        """Return the bare ``X.Y.Z`` as it appears in ``pyproject.toml``."""
         return f"{self.major}.{self.minor}.{self.patch}"
 
     def bump(self, part: str) -> "Version":
-        """The next version for ``major`` | ``minor`` | ``patch``."""
+        """Return the next version.
+
+        Args:
+            part: Which part to bump: ``major``, ``minor`` or ``patch``.
+
+        Returns:
+            The bumped version, with lower parts reset to zero.
+
+        Raises:
+            ValueError: ``part`` is not one of the three.
+        """
         if part == "major":
             return Version(self.major + 1, 0, 0)
         if part == "minor":
@@ -57,11 +70,19 @@ class Release:
 
     @property
     def tag(self) -> str:
+        """Return the release's tag name, ``vX.Y.Z``."""
         return str(self.version)
 
 
 def parse_version(tag: str) -> Version | None:
-    """``v1.2.3`` -> a Version; anything else -> ``None``."""
+    """Parse a release tag.
+
+    Args:
+        tag: Candidate tag name.
+
+    Returns:
+        The version for an exact ``vX.Y.Z`` tag, otherwise ``None``.
+    """
     match = _TAG_PATTERN.match(tag.strip())
     if match is None:
         return None
@@ -69,7 +90,14 @@ def parse_version(tag: str) -> Version | None:
 
 
 def all_releases(repo_dir: Path) -> list[Release]:
-    """Every ``vX.Y.Z`` tag in the repo, oldest first."""
+    """List every ``vX.Y.Z`` tag in the repo.
+
+    Args:
+        repo_dir: The git checkout.
+
+    Returns:
+        The releases, oldest first; empty if git gives no answer.
+    """
     listed = _git(repo_dir, "tag", "--list", "v*")
     if listed is None:
         return []
@@ -86,16 +114,33 @@ def all_releases(repo_dir: Path) -> list[Release]:
 
 
 def newest_release(repo_dir: Path) -> Release | None:
-    """The highest-versioned release tag, or ``None`` if there are none."""
+    """Find the highest-versioned release.
+
+    Args:
+        repo_dir: The git checkout.
+
+    Returns:
+        The newest release, or ``None`` if there are none.
+    """
     found = all_releases(repo_dir)
     return found[-1] if found else None
 
 
 def read_project_version(pyproject: Path) -> Version:
-    """The version declared in ``pyproject.toml``."""
+    """Read the version declared in ``pyproject.toml``.
+
+    Args:
+        pyproject: Path to the ``pyproject.toml``.
+
+    Returns:
+        The declared version.
+
+    Raises:
+        ValueError: There is no ``version = "X.Y.Z"`` line.
+    """
     match = _PYPROJECT_VERSION.search(pyproject.read_text())
     if match is None:
-        raise ValueError(f"no version = \"X.Y.Z\" line in {pyproject}")
+        raise ValueError(f'no version = "X.Y.Z" line in {pyproject}')
     version = parse_version("v" + match.group(0).split('"')[1])
     if version is None:  # pragma: no cover — the pattern already pinned the shape
         raise ValueError(f"unparsable version in {pyproject}")
@@ -103,24 +148,27 @@ def read_project_version(pyproject: Path) -> Version:
 
 
 def write_project_version(pyproject: Path, version: Version) -> None:
-    """Rewrite the declared version in place, leaving the rest untouched."""
+    """Rewrite the declared version in place, leaving the rest untouched.
+
+    Args:
+        pyproject: Path to the ``pyproject.toml``.
+        version: The version to write.
+
+    Raises:
+        ValueError: There is no ``version = "X.Y.Z"`` line.
+    """
     text = pyproject.read_text()
     replaced, count = _PYPROJECT_VERSION.subn(
         f'version = "{version.number}"', text, count=1
     )
     if count != 1:
-        raise ValueError(f"no version = \"X.Y.Z\" line in {pyproject}")
+        raise ValueError(f'no version = "X.Y.Z" line in {pyproject}')
     pyproject.write_text(replaced)
 
 
 def _git(repo_dir: Path, *args: str) -> str | None:
     try:
-        result = subprocess.run(
-            ["git", "-C", str(repo_dir), *args],
-            capture_output=True,
-            text=True,
-            timeout=GIT_TIMEOUT_SECONDS,
-        )
+        result = run_git(repo_dir, *args, timeout=GIT_TIMEOUT_SECONDS, no_prompt=False)
     except subprocess.TimeoutExpired:
         return None
     return result.stdout if result.returncode == 0 else None

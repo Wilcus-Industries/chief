@@ -22,7 +22,8 @@ class ToolContext:
     """Where a tool call came from; injected into tools that want it.
 
     ``subagent`` is the run id when a subagent made the call: ``thread_key`` and
-    ``channel`` are then its parent's, so cards and wakes land on the parent."""
+    ``channel`` are then its parent's, so cards and wakes land on the parent.
+    """
 
     thread_key: str
     channel: str
@@ -45,34 +46,53 @@ class Tool:
 class ToolDispatcher(Protocol):
     """What the tool loop needs: specs for the model, dispatch for its calls."""
 
-    def specs(self) -> list[ToolSpec]: ...
+    def specs(self) -> list[ToolSpec]:
+        """Return the tool specs to show the model."""
+        ...
 
-    async def dispatch(
-        self, call: ToolCall, context: ToolContext | None = None
-    ) -> str: ...
+    async def dispatch(self, call: ToolCall, context: ToolContext | None = None) -> str:
+        """Run one tool call and return its result string."""
+        ...
 
 
 class ToolRegistry:
     """Holds the tools exposed to the model and dispatches its calls."""
 
     def __init__(self) -> None:
+        """Start with no tools registered."""
         self._tools: dict[str, Tool] = {}
 
     def register(self, tool: Tool, *, replace: bool = False) -> None:
-        """Add a tool; a duplicate name is a wiring bug unless ``replace``
-        (MCP reconnects re-register their tools)."""
+        """Add a tool to the registry.
+
+        Args:
+            tool: The tool to add.
+            replace: Allow overwriting a tool of the same name (MCP reconnects
+                re-register their tools).
+
+        Raises:
+            ValueError: If the name is already registered and ``replace`` is
+                false.
+        """
         if not replace and tool.spec.name in self._tools:
             raise ValueError(f"duplicate tool name: {tool.spec.name}")
         self._tools[tool.spec.name] = tool
 
     def specs(self) -> list[ToolSpec]:
-        """All registered tool specs, for the provider call."""
+        """Return every registered tool spec, for the provider call."""
         return [tool.spec for tool in self._tools.values()]
 
-    async def dispatch(
-        self, call: ToolCall, context: ToolContext | None = None
-    ) -> str:
-        """Run one tool call; any failure returns an error string result."""
+    async def dispatch(self, call: ToolCall, context: ToolContext | None = None) -> str:
+        """Run one tool call; any failure comes back as an error string.
+
+        Args:
+            call: The model's tool call.
+            context: Where the call came from; passed only to tools that want it.
+
+        Returns:
+            The tool's result, or an ``error: …`` string for an unknown tool,
+            bad arguments, or a failed handler.
+        """
         tool = self._tools.get(call.name)
         if tool is None:
             names = ", ".join(sorted(self._tools)) or "(none)"

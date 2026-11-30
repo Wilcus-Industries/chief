@@ -37,7 +37,13 @@ def register_switch_model_tool(
     manager: SessionManager,
     model_aliases: frozenset[str] = frozenset(),
 ) -> None:
-    """Expose the approval-gated ``switch_model`` tool backed by the manager."""
+    """Register the approval-gated ``switch_model`` tool.
+
+    Args:
+        registry: Registry to add the tool to.
+        manager: Session manager that records the model override.
+        model_aliases: Configured model aliases the tool accepts.
+    """
 
     async def switch_model(model: str, context: ToolContext | None = None) -> str:
         if context is None:

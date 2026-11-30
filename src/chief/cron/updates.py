@@ -33,14 +33,19 @@ _PROMPT = (
 )
 
 
-async def ensure_update_schedule(
-    cron: CronService, config: Config
-) -> int | None:
+async def ensure_update_schedule(cron: CronService, config: Config) -> int | None:
     """Create the update schedule if config asks for one and none exists.
 
-    Returns the new schedule id, or ``None`` when there was nothing to do.
-    Never raises: a bad spec is the owner's typo, and it must not stop a boot.
+    Args:
+        cron: The cron service to create the schedule in.
+        config: The loaded config; ``update.schedule`` and ``update.autonomy``
+            decide whether there is one.
+
+    Returns:
+        The new schedule id, or None when there was nothing to do.
     """
+    # Never raises on a bad spec: it is the owner's typo, and it must not stop
+    # a boot.
     if not config.update_schedule or config.update_autonomy == "off":
         return None
     try:

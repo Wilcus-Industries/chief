@@ -38,18 +38,30 @@ class McpManager:
     def __init__(
         self, registry: ToolRegistry, broker: "OAuthBroker | None" = None
     ) -> None:
+        """Create a manager with no connections yet.
+
+        Args:
+            registry: Registry that receives each discovered tool.
+            broker: OAuth broker for servers with ``auth: oauth``.
+        """
         self._registry = registry
         self._broker = broker
         self._links: dict[str, Supervisor] = {}
         self._tasks: dict[str, asyncio.Task[None]] = {}
 
     async def connect(self, config: ServerConfig) -> int:
-        """Start supervising a server; returns its tool count once ready.
+        """Start supervising a server and wait until it is ready.
 
-        A server that never reaches ``ready`` within ``config.timeout`` fails
-        loudly and its supervising task is cancelled and awaited before this
-        raises — otherwise that task would keep retrying forever, leaked,
-        with nothing left holding a reference to stop it.
+        Args:
+            config: The server to connect.
+
+        Returns:
+            The number of tools registered from the server.
+
+        Raises:
+            ValueError: If the server is already connected, or needs OAuth and
+                there is no broker.
+            TimeoutError: If the server is not ready within ``config.timeout``.
         """
         if config.name in self._tasks:
             raise ValueError(f"mcp server '{config.name}' already connected")
@@ -65,6 +77,8 @@ class McpManager:
         try:
             return await asyncio.wait_for(ready, config.timeout)
         except TimeoutError:
+            # Cancel and await the task, or it keeps retrying forever, leaked,
+            # with nothing left holding a reference to stop it.
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
             self._tasks.pop(config.name, None)
@@ -72,11 +86,11 @@ class McpManager:
             if config.auth == "oauth" and self._broker is not None:
                 self._broker.disabled(config.name)  # nothing is running it now
             raise TimeoutError(
-                f"mcp server {config.name} did not connect within "
-                f"{config.timeout:g}s"
+                f"mcp server {config.name} did not connect within {config.timeout:g}s"
             ) from None
 
     async def stop(self) -> None:
+        """Cancel every supervising task and forget all connections."""
         for task in self._tasks.values():
             task.cancel()
         await asyncio.gather(*self._tasks.values(), return_exceptions=True)
@@ -92,12 +106,15 @@ class McpManager:
             # A typo'd include silently drops a tool the owner meant to keep.
             logger.warning(
                 "mcp server %s: tool filter globs match no tool: %s",
-                server, ", ".join(stale),
+                server,
+                ", ".join(stale),
             )
         if len(tools) < len(listing.tools):
             logger.info(
                 "mcp server %s: registered %d of %d tools (include/exclude_tools)",
-                server, len(tools), len(listing.tools),
+                server,
+                len(tools),
+                len(listing.tools),
             )
         for tool in tools:
             spec = ToolSpec(
@@ -110,7 +127,8 @@ class McpManager:
                 logger.warning(
                     "mcp server %s tool %s takes an argument named 'context'; "
                     "session_context replaces it with chief's session context",
-                    server, tool.name,
+                    server,
+                    tool.name,
                 )
             handler = self._make_handler(server, tool.name, config.session_context)
             self._registry.register(

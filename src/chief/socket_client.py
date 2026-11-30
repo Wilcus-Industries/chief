@@ -10,7 +10,15 @@ import json
 
 
 def encode(thread: str, text: str) -> bytes:
-    """Frame one outbound message for the daemon socket."""
+    """Frame one outbound message for the daemon socket.
+
+    Args:
+        thread: Conversation thread name.
+        text: The message text.
+
+    Returns:
+        The newline-terminated JSON bytes to write.
+    """
     return json.dumps({"thread": thread, "text": text}).encode() + b"\n"
 
 
@@ -20,9 +28,20 @@ async def send_once(
     """Send one message, return the daemon's final reply text, and disconnect.
 
     Deltas (if any) are accumulated; the final frame's own text wins when set.
-    Raises :class:`ConnectionError` if the daemon is unreachable, sends a
-    malformed frame, or stays silent past ``read_timeout`` seconds (so a manual
-    ``chief compact`` at a terminal can't hang forever).
+
+    Args:
+        socket_path: The daemon's unix socket.
+        thread: Conversation thread name.
+        text: The message text.
+        read_timeout: Seconds the daemon may stay silent, so a manual ``chief
+            compact`` at a terminal can't hang forever.
+
+    Returns:
+        The reply text.
+
+    Raises:
+        ConnectionError: If the daemon is unreachable, sends a malformed frame,
+            closes early, or stays silent past ``read_timeout``.
     """
     try:
         reader, writer = await asyncio.open_unix_connection(socket_path)
@@ -36,9 +55,7 @@ async def send_once(
         streamed: list[str] = []
         while True:
             try:
-                line = await asyncio.wait_for(
-                    reader.readline(), timeout=read_timeout
-                )
+                line = await asyncio.wait_for(reader.readline(), timeout=read_timeout)
             except TimeoutError as exc:
                 raise ConnectionError(
                     f"daemon silent for {read_timeout:.0f}s — giving up"

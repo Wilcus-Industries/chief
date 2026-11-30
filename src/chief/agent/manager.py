@@ -39,6 +39,24 @@ class SessionManager:
         hooks: HookRegistry | None = None,
         hooks_timeout_seconds: float = 10.0,
     ) -> None:
+        """Wire the shared dependencies every session is built from.
+
+        Args:
+            provider: Model provider shared by all sessions.
+            tools_factory: Builds a session's tool dispatcher from
+                ``(thread_key, channel)``.
+            store: Persisted transcripts.
+            default_model: Model for threads with no override.
+            system_prompt: System prompt for every session.
+            max_concurrent: Cap on turns running at once across threads.
+            budget: Spend budget, if any.
+            downgrade_model: Cheaper model used when the budget runs low.
+            compactor: Compacts long transcripts, if any.
+            restart_gate: Gates self-edit restarts, if any.
+            soul_reader: Returns the soul text for the prompt, if any.
+            hooks: Hook registry run around turns, if any.
+            hooks_timeout_seconds: Time limit for each hook.
+        """
         self._provider = provider
         self._tools_factory = tools_factory
         self._store = store
@@ -91,21 +109,28 @@ class SessionManager:
             return session
 
     def peek(self, thread_key: str) -> Session | None:
-        """The cached live session for a thread, or ``None`` — never creates
-        one. Lets a read-only caller (the web history-tool route) check ``.busy``
-        without paying to spin up a session it isn't otherwise touching."""
+        """Return the cached live session for a thread, never creating one.
+
+        Lets a read-only caller (the web history-tool route) check ``.busy``
+        without spinning up a session it isn't otherwise touching.
+
+        Args:
+            thread_key: Thread to look up.
+
+        Returns:
+            The session, or None when none is cached.
+        """
         return self._sessions.get(thread_key)
 
     async def _repair_interrupted(
         self, thread_key: str, history: list[dict[str, Any]]
     ) -> list[dict[str, Any]]:
-        """Close out tool calls a crash left dangling mid-dispatch — the last
-        assistant tool_calls message (found by role, not tail position: a
-        parallel call can crash after only some results land, tailing on a
-        tool-role message) gets an error result filled in for every call id
-        still missing one. Only runs at session creation, so it can't mistake
-        a live in-flight call for one `Session._live_append` left orphaned.
-        """
+        """Fill an error result in for each tool call a crash left unanswered."""
+        # Only runs at session creation, so it can't mistake a live in-flight
+        # call for one `Session._live_append` left orphaned.
+        # Find the last assistant tool_calls message by role, not tail position:
+        # a parallel call can crash after only some results land, tailing on a
+        # tool-role message.
         last_call = None
         for m in history:
             if m.get("role") == "assistant" and m.get("tool_calls"):
@@ -120,8 +145,7 @@ class SessionManager:
         repairs = [
             tool_message(
                 call.get("id"),
-                "error: interrupted before this tool call finished "
-                "(process restarted)",
+                "error: interrupted before this tool call finished (process restarted)",
             )
             for call in missing
         ]
@@ -134,19 +158,28 @@ class SessionManager:
         channel: str,
         stream_policy: dict[str, Any] | None = None,
     ) -> bool:
-        """Register a thread without a live session (a monitor/schedule can wake
-        it); ``stream_policy`` seeds the override at creation, or updates an
-        existing thread's. ``True`` only when a new row was made."""
+        """Register a thread without a live session (a monitor can wake it).
+
+        Args:
+            thread_key: Thread to register.
+            channel: Channel the thread belongs to.
+            stream_policy: Seeds the override at creation, or updates an
+                existing thread's.
+
+        Returns:
+            True only when a new row was made.
+        """
         created = await self._store.ensure_session(thread_key, channel, stream_policy)
         if not created and stream_policy is not None:
             await self._store.set_stream_policy(thread_key, stream_policy)
         return created
 
     async def stream_policy(self, thread_key: str) -> dict[str, Any] | None:
+        """Return a thread's stored stream policy override, or None."""
         return await self._store.stream_policy(thread_key)
 
     async def list_sessions(self) -> list[dict[str, Any]]:
-        """Every known thread — the agent's own `session` list tool."""
+        """List every known thread (the agent's own `session` list tool)."""
         return await self._store.list_sessions()
 
     @property
@@ -155,15 +188,28 @@ class SessionManager:
         return self._default_model
 
     async def set_model(self, thread_key: str, channel: str, model: str) -> None:
-        """Owner per-thread model override: live session + persisted row."""
+        """Override a thread's model on the live session and the persisted row.
+
+        Args:
+            thread_key: Thread to override.
+            channel: Channel the thread belongs to.
+            model: Model name to use from now on.
+        """
         session = await self.get_or_create(thread_key, channel)
         session.model = model
         await self._store.set_model_override(thread_key, model)
 
     async def compact(self, thread_key: str) -> str:
-        """Force-compact one thread now (``/compact`` + nightly autocompact) on
-        the live session so in-memory history folds too (a store-only compaction
-        is clobbered by the session's next commit). Refuses an unknown thread."""
+        """Force-compact one thread now (``/compact`` and nightly autocompact).
+
+        Args:
+            thread_key: Thread to compact.
+
+        Returns:
+            The outcome message, or an error text for an unknown thread.
+        """
+        # Compact the live session so in-memory history folds too; a store-only
+        # compaction is clobbered by the session's next commit.
         channel = await self._store.channel(thread_key)
         if channel is None:
             return f"no such thread: {thread_key}"
@@ -171,19 +217,37 @@ class SessionManager:
         return await session.compact()
 
     def set_on_wipe(self, callback: Callable[[str], None]) -> None:
-        """Add a callback run with the thread key after each successful
-        clear/delete (the subagent pool cancels that thread's orphaned
-        subagents; monitors forget their cursors into it). Late-bound: both
-        are built after the manager."""
+        """Add a callback run after each successful clear or delete.
+
+        Late-bound because its users (the subagent pool, monitors) are built
+        after the manager.
+
+        Args:
+            callback: Called with the wiped thread key.
+        """
         self._on_wipe.append(callback)
 
     async def clear(self, thread_key: str) -> bool:
-        """Wipe a thread's transcript (keep the row); mid-turn refuses — see
-        :func:`chief.agent.wipe.wipe_thread`."""
+        """Wipe a thread's transcript, keeping its row.
+
+        Args:
+            thread_key: Thread to clear.
+
+        Returns:
+            False when refused mid-turn (see
+            :func:`chief.agent.wipe.wipe_thread`), else True.
+        """
         return await self._wipe(thread_key, self._store.clear)
 
     async def delete(self, thread_key: str) -> bool:
-        """Delete a thread entirely; mid-turn refuses (see ``wipe_thread``)."""
+        """Delete a thread entirely.
+
+        Args:
+            thread_key: Thread to delete.
+
+        Returns:
+            False when refused mid-turn (see ``wipe_thread``), else True.
+        """
         return await self._wipe(thread_key, self._store.delete_session)
 
     async def _wipe(self, thread_key: str, op: StoreWipe) -> bool:

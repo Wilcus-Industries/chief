@@ -13,8 +13,7 @@ import re
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
-from chief.agent.loop import TurnResult
-from chief.hooks.context import TurnContext
+from chief.hooks.context import TurnContext, TurnResult
 
 if TYPE_CHECKING:
     from chief.hooks.registry import HookRegistry
@@ -29,11 +28,19 @@ async def run_context_hooks(
     timeout: float,
     logger: logging.Logger,
 ) -> list[tuple[str, str]]:
-    """Run each context hook under ``timeout``; collect non-empty (name, text).
+    """Run each context hook under a timeout, collecting non-empty text.
 
-    Each hook is handed the per-turn :class:`TurnContext`. A hook that raises
-    or exceeds the timeout is logged and dropped; the other contributions are
-    unaffected. Used for both pre_turn and session_start.
+    A hook that raises or exceeds the timeout is logged and dropped; the other
+    contributions are unaffected. Used for both pre_turn and session_start.
+
+    Args:
+        entries: The ``(package, hook)`` pairs to run.
+        turn: The per-turn context handed to every hook.
+        timeout: Seconds each hook may take.
+        logger: Where failed hooks are logged.
+
+    Returns:
+        ``(package, text)`` for each hook that returned text.
     """
     contributions: list[tuple[str, str]] = []
     for name, fn in entries:
@@ -54,7 +61,15 @@ async def run_post_turn(
     timeout: float,
     logger: logging.Logger,
 ) -> None:
-    """Run each post_turn observer under ``timeout``; log and drop failures."""
+    """Run each post_turn observer under a timeout, logging and dropping failures.
+
+    Args:
+        entries: The ``(package, hook)`` pairs to run.
+        result: The finished turn.
+        messages: The thread's transcript after the turn.
+        timeout: Seconds each observer may take.
+        logger: Where failed observers are logged.
+    """
     for name, fn in entries:
         try:
             await asyncio.wait_for(fn(result, messages), timeout)
@@ -72,35 +87,64 @@ _UNSAFE_NAME_CHAR = re.compile(r"[^a-zA-Z0-9._-]")
 
 
 def neutralize_hook_tags(text: str) -> str:
-    """Entity-escape only ``<hook``/``</hook`` sequences so untrusted text can't
-    break out of or forge a delimiter. All other text passes through verbatim."""
+    """Entity-escape ``<hook`` and ``</hook`` sequences in untrusted text.
+
+    Args:
+        text: Text that may be attacker-influenced.
+
+    Returns:
+        ``text`` with only those sequences escaped, so it cannot forge or
+        close a delimiter; everything else is verbatim.
+    """
     return _HOOK_TAG.sub(r"&lt;\1", text)
 
 
-def sanitize_package_name(name: str) -> str:
-    """Reduce a package name to the delimiter- and path-safe slug charset
-    ``[a-zA-Z0-9._-]``, dropping anything else — so a crafted name can neither
-    break the ``source="..."`` attribute nor carry a path separator."""
+def _sanitize_package_name(name: str) -> str:
+    """Reduce a package name to the slug charset ``[a-zA-Z0-9._-]``.
+
+    A crafted name can then neither break the ``source="..."`` attribute nor
+    carry a path separator.
+
+    Args:
+        name: The package name.
+
+    Returns:
+        ``name`` with every other character dropped.
+    """
     return _UNSAFE_NAME_CHAR.sub("", name)
 
 
 def is_safe_package_name(name: str) -> bool:
-    """True only if ``name`` is already a clean slug and not a traversal
-    component — the loader skips packages that fail this before any mkdir."""
+    """Check that a package name is already a clean, non-traversal slug.
+
+    The loader skips packages that fail this before any mkdir.
+
+    Args:
+        name: The package name.
+
+    Returns:
+        True when ``name`` is non-empty, unchanged by sanitizing, and not
+        ``.`` or ``..``.
+    """
     return (
-        bool(name)
-        and name == sanitize_package_name(name)
-        and name not in (".", "..")
+        bool(name) and name == _sanitize_package_name(name) and name not in (".", "..")
     )
 
 
 def render_block(package: str, text: str) -> str:
-    """The delimited, name-attributed block a context contribution renders to.
+    """Render a context contribution as a delimited, name-attributed block.
 
-    The block format is fixed structure; the contributed ``package`` and
-    ``text`` are sanitized so neither can forge attribution or a delimiter.
+    The block format is fixed structure; ``package`` and ``text`` are
+    sanitized so neither can forge attribution or a delimiter.
+
+    Args:
+        package: The contributing package's name.
+        text: The contributed text.
+
+    Returns:
+        The ``<hook source="...">`` block, with leading blank lines.
     """
-    source = sanitize_package_name(package)
+    source = _sanitize_package_name(package)
     body = neutralize_hook_tags(text)
     return f'\n\n<hook source="{source}">\n{body}\n</hook>'
 
@@ -117,11 +161,23 @@ async def assemble_system(
 ) -> str:
     """Compose the per-turn system message.
 
-    Soul on top (reserved: its legacy ``{soul}\\n\\n{base}`` placement, never a
-    <hook> block, but run through the same resilient runner), then base + origin
-    note, then each package contribution as a name-sorted <hook> block. ``turn``
-    is forwarded to every context hook.
+    Soul on top, then base + origin note, then each package contribution as a
+    name-sorted <hook> block.
+
+    Args:
+        base: The base system prompt.
+        soul_reader: Returns the soul text.
+        hooks: Registry of context hooks, or None for just soul + base.
+        turn: Forwarded to every context hook.
+        first_turn: Whether to also run the session_start hooks.
+        timeout: Seconds each hook may take.
+        logger: Where failed hooks are logged.
+
+    Returns:
+        The assembled system message.
     """
+    # Soul keeps its legacy "{soul}\n\n{base}" placement, never a <hook> block,
+    # but still runs through the same resilient runner.
     soul = await run_context_hooks(
         [("soul", _sync(soul_reader))], turn, timeout, logger
     )
@@ -130,9 +186,7 @@ async def assemble_system(
         return system
     blocks = await run_context_hooks(hooks.pre_turn(), turn, timeout, logger)
     if first_turn:
-        blocks += await run_context_hooks(
-            hooks.session_start(), turn, timeout, logger
-        )
+        blocks += await run_context_hooks(hooks.session_start(), turn, timeout, logger)
     for package, text in sorted(blocks, key=lambda block: block[0]):
         system += render_block(package, text)
     return system
@@ -141,10 +195,7 @@ async def assemble_system(
 def _sync(
     reader: Callable[[], str],
 ) -> Callable[[TurnContext], Awaitable[str | None]]:
-    """Adapt the sync soul reader onto the async context-hook seam.
-
-    The soul ignores the turn, but must match the one-arg hook signature.
-    """
+    """Adapt the sync soul reader to the async one-arg context-hook seam."""
 
     async def read(_turn: TurnContext) -> str | None:
         return reader()

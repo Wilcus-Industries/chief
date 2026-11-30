@@ -66,6 +66,7 @@ class Usage:
     cost: float = 0.0
 
     def __add__(self, other: "Usage") -> "Usage":
+        """Return the field-wise sum of two usages."""
         return Usage(
             prompt_tokens=self.prompt_tokens + other.prompt_tokens,
             completion_tokens=self.completion_tokens + other.completion_tokens,
@@ -98,14 +99,22 @@ STAMP_KEY = "stamp"
 def for_model(
     messages: list[dict[str, Any]], *, images: bool = False
 ) -> list[dict[str, Any]]:
-    """``messages`` as a model may see them: display-only keys dropped, and each
-    stored stamp moved in front of its content. The stored dicts are untouched.
+    """Return ``messages`` as a model may see them; the stored dicts are untouched.
 
-    The stamp was formatted once, when its message arrived, and is only
-    prefixed here — so a message reaches the model byte-identical on every
-    call, which is what keeps provider prompt caches hitting. ``images`` loads
-    stored photo paths as content parts (only the real model call does);
-    without it they read as ``[photo]`` stubs (see ``provider.images``)."""
+    Display-only keys are dropped and each stored stamp is moved in front of its
+    content.
+
+    Args:
+        messages: Stored transcript.
+        images: Load stored photo paths as content parts (only the real model
+            call does); otherwise they read as ``[photo]`` stubs.
+
+    Returns:
+        The transcript to send or measure.
+    """
+    # The stamp was formatted once, when its message arrived, and is only
+    # prefixed here, so a message reaches the model byte-identical on every call,
+    # which is what keeps provider prompt caches hitting.
     load = loadable(messages) if images else {}
     return [_for_model(m, load.get(i, 0)) for i, m in enumerate(messages)]
 
@@ -118,13 +127,22 @@ def _for_model(message: dict[str, Any], images: int) -> dict[str, Any]:
     if STAMP_KEY in message:
         shaped["content"] = f"{message[STAMP_KEY]} {message['content']}"
     if paths := message.get(IMAGES_KEY):
-        shaped["content"] = with_images(str(shaped.get("content") or ""),
-                                        list(paths), images)
+        shaped["content"] = with_images(
+            str(shaped.get("content") or ""), list(paths), images
+        )
     return shaped
 
 
 def parse_arguments(raw: str) -> dict[str, Any]:
-    """Parse streamed tool-argument JSON; surface malformed output to the tool layer."""
+    """Parse streamed tool-argument JSON; surface malformed output to the tool layer.
+
+    Args:
+        raw: The assembled argument text; empty means no arguments.
+
+    Returns:
+        The arguments, or ``{"_unparsed_arguments": raw}`` when ``raw`` is not a
+        JSON object.
+    """
     try:
         parsed = json.loads(raw or "{}")
     except json.JSONDecodeError:
@@ -144,5 +162,11 @@ class Provider(Protocol):
         messages: list[dict[str, Any]],
         tools: list[ToolSpec],
     ) -> AsyncIterator[ProviderEvent]:
-        """Stream one model turn; yield TextDeltas, end with one Completion."""
+        """Stream one model turn; yield TextDeltas, end with one Completion.
+
+        Args:
+            model: Model id to request.
+            messages: Transcript in the OpenAI dict shape.
+            tools: Tools the model may call.
+        """
         ...

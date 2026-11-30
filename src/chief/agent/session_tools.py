@@ -63,11 +63,15 @@ def register_session_tools(
     owner_handles: tuple[str, ...] = (),
     primary: tuple[str, str] | None = None,
 ) -> None:
-    """Expose the session tool (list/create/delete/clear) backed by the manager.
+    """Register the session tool (list/create/delete/clear) backed by the manager.
 
-    ``owner_handles`` tags owner-audience threads in ``list``; ``primary`` (the
-    ``(channel, thread)`` from ``owner.primary_target``) is tagged
-    ``(owner, primary)`` — the one thread a forward to the owner goes to."""
+    Args:
+        registry: Registry to add the tool to.
+        manager: Session manager the tool acts on.
+        owner_handles: Handles whose threads are tagged ``(owner)`` in ``list``.
+        primary: The ``(channel, thread)`` from ``owner.primary_target``, tagged
+            ``(owner, primary)``: the one thread a forward to the owner goes to.
+    """
 
     def _tag(channel: str, thread: str) -> str:
         if (channel, thread) == primary:

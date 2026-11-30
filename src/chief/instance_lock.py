@@ -18,11 +18,17 @@ class AlreadyRunning(RuntimeError):
 
 
 def acquire_instance_lock(lock_path: Path) -> TextIO:
-    """Take the single-instance flock, returning the held file handle.
+    """Take the single-instance flock.
 
-    Keep the returned handle alive for the process's whole life — closing it
-    (or the process exiting) releases the lock. Raises :class:`AlreadyRunning`
-    if another process already holds it.
+    Args:
+        lock_path: Lock file; its directory is created if missing.
+
+    Returns:
+        The held file handle. Keep it alive for the process's whole life:
+        closing it (or the process exiting) releases the lock.
+
+    Raises:
+        AlreadyRunning: If another process already holds the lock.
     """
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     handle = lock_path.open("w")

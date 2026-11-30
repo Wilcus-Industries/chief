@@ -7,6 +7,7 @@ from chief.monitors.service import MonitorService
 from chief.persistence.models import MonitorRow
 from chief.provider.base import ToolSpec
 from chief.tools import Tool, ToolContext, ToolRegistry
+from chief.wake_target import delete_reply, retarget_reply, unknown_session
 
 _SPEC = ToolSpec(
     name="monitor",
@@ -28,7 +29,7 @@ _SPEC = ToolSpec(
         "`target_session` (an existing session's thread_key; which session the "
         "wake runs in, default this thread). "
         "A wake is the thread's chat log since the last wake (`you` = you); "
-        "names come from data/contacts.yaml (`\"<handle>\": <name>` per line, "
+        'names come from data/contacts.yaml (`"<handle>": <name>` per line, '
         "live) — labels only, so scope and match on `sender`. "
         "action=list takes nothing. action=delete needs `monitor_id`. "
         "action=retarget needs `monitor_id` and re-points the wake to "
@@ -86,7 +87,12 @@ _SPEC = ToolSpec(
 
 
 def register_monitor_tools(registry: ToolRegistry, service: MonitorService) -> None:
-    """Expose the monitor tool (create/list/delete) backed by the service."""
+    """Register the monitor tool (create/list/delete/retarget).
+
+    Args:
+        registry: The tool registry to add it to.
+        service: The monitor service the tool acts through.
+    """
 
     async def _create(
         context: ToolContext | None,
@@ -106,8 +112,14 @@ def register_monitor_tools(registry: ToolRegistry, service: MonitorService) -> N
         if not description:
             return "error: create needs a description"
         predicate = build_predicate(
-            pattern, instruction, classifier, fire_label, field,
-            service.classifier_def, scope_sender, scope_thread,
+            pattern,
+            instruction,
+            classifier,
+            fire_label,
+            field,
+            service.classifier_def,
+            scope_sender,
+            scope_thread,
         )
         if isinstance(predicate, str):
             return predicate  # a validation error
@@ -115,7 +127,7 @@ def register_monitor_tools(registry: ToolRegistry, service: MonitorService) -> N
             target_session, context.channel, context.thread_key
         )
         if resolved is None:
-            return f"error: no such session '{target_session}'"
+            return unknown_session(target_session)
         wake_channel, wake_thread = resolved
         monitor_id = await service.create(
             description=description,
@@ -125,24 +137,6 @@ def register_monitor_tools(registry: ToolRegistry, service: MonitorService) -> N
             predicate=predicate,
         )
         return f"monitor #{monitor_id} created"
-
-    async def _retarget(
-        context: ToolContext | None,
-        monitor_id: Any,
-        target_session: str | None,
-    ) -> str:
-        if context is None:
-            return "error: retarget needs a session context"
-        if not isinstance(monitor_id, int):
-            return "error: retarget needs monitor_id"
-        status, wake_thread = await service.retarget(
-            monitor_id, target_session, context.channel, context.thread_key
-        )
-        if status == "missing":
-            return "error: no such monitor"
-        if status == "unknown-target":
-            return f"error: no such session '{target_session}'"
-        return f"monitor #{monitor_id} now wakes {wake_thread}"
 
     def _describe(row: MonitorRow) -> str:
         # Scope and disabled state both show: a boot sweep can disable a row
@@ -177,23 +171,26 @@ def register_monitor_tools(registry: ToolRegistry, service: MonitorService) -> N
     ) -> str:
         if action == "create":
             return await _create(
-                context, description, pattern, instruction, classifier,
-                fire_label, watch_channel, field, target_session,
-                scope_sender, scope_thread,
+                context,
+                description,
+                pattern,
+                instruction,
+                classifier,
+                fire_label,
+                watch_channel,
+                field,
+                target_session,
+                scope_sender,
+                scope_thread,
             )
         if action == "retarget":
-            return await _retarget(context, monitor_id, target_session)
+            return await retarget_reply(
+                "monitor", context, monitor_id, target_session, service.retarget
+            )
         if action == "list":
             return await _list()
         if action == "delete":
-            if not isinstance(monitor_id, int):
-                return "error: delete needs monitor_id"
-            deleted = await service.delete(monitor_id)
-            return (
-                f"monitor #{monitor_id} deleted"
-                if deleted
-                else "error: no such monitor"
-            )
+            return await delete_reply("monitor", monitor_id, service.delete)
         return f"error: unknown action '{action}'"
 
     registry.register(Tool(_SPEC, monitor, wants_context=True))

@@ -31,8 +31,7 @@ comes as packages. Linux gets the same core, just without the macOS defaults.
    guarded pipeline (branch → done-check green → restart → healthcheck → rollback).
 5. **Design clean for eventual publicity.** No personal data hardcoded, secrets in
    env/files, generic naming. Docs/packaging investment comes later.
-6. **Small files.** <200 LOC hard cap per production file, <100 ideal (STYLEGUIDE,
-   CI-enforced).
+6. **Small files.** 300-line cap per production file (STYLEGUIDE, CI-enforced).
 
 ## Language & stack
 

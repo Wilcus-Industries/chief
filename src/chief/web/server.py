@@ -14,6 +14,13 @@ class WebServer:
     graceful_shutdown_seconds = 5
 
     def __init__(self, app: Starlette, host: str, port: int) -> None:
+        """Wrap ``app`` in a uvicorn server without starting it.
+
+        Args:
+            app: The ASGI app to serve.
+            host: Interface to bind.
+            port: Port to bind.
+        """
         # Kept so an integration test can drive the production-wired ASGI app
         # in-process (httpx ASGITransport) without a real socket (#277).
         self.app = app
@@ -29,9 +36,11 @@ class WebServer:
         self._task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
+        """Begin serving in a background task."""
         self._task = asyncio.create_task(self._server.serve())
 
     async def stop(self) -> None:
+        """Ask uvicorn to exit and wait for it to finish."""
         if self._task is not None:
             self._server.should_exit = True
             await self._task

@@ -1,23 +1,20 @@
 """The dashboard's ``/send`` route: queue a turn, or interrupt a running one.
 
-Split out of ``app.py`` to keep that file under the length cap. The reply body
-names what became of the message, so the client knows when its pending bubble
-resolves: ``queued`` and ``injected`` both stream an ``inbound`` frame once the
-agent actually takes the text; ``answered`` (it resolved an approval card) and
-``command`` (a slash command, answered without the text joining a turn
-verbatim) never do, so the client settles those itself.
+The reply body names what became of the message, so the client knows when its
+pending bubble resolves: ``queued`` and ``injected`` both stream an ``inbound``
+frame once the agent actually takes the text; ``answered`` (it resolved an
+approval card) and ``command`` (a slash command, answered without the text
+joining a turn verbatim) never do, so the client settles those itself.
 """
 
 import asyncio
 import re
-from collections.abc import Callable
 
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
 from starlette.routing import Route
 
-from chief.adapters.base import Inject, Message
-from chief.adapters.socket import HandleMessage
+from chief.adapters.base import OWNER, HandleMessage, Inject, Message
 from chief.agent.restart_gate import TurnTicket
 from chief.approvals import ApprovalBroker
 from chief.persistence.store import MessageStore
@@ -33,16 +30,25 @@ def build_send_route(
     handle: HandleMessage,
     inject: Inject,
     approvals: ApprovalBroker,
-    is_authed: Callable[[Request], bool],
-    unauthorized: Callable[[], Response],
 ) -> Route:
-    """``interrupt: true`` hands the text to the thread's in-flight turn (seen
-    at its next tool boundary); without a running turn — or without the flag —
-    it queues as an ordinary turn behind whatever is running."""
+    """Build the ``POST /send`` route.
+
+    ``interrupt: true`` hands the text to the thread's in-flight turn (seen at
+    its next tool boundary); without a running turn, or without the flag, it
+    queues as an ordinary turn behind whatever is running.
+
+    Args:
+        store: Resolves a thread's owning channel.
+        default_channel: Channel for a thread the store does not know.
+        handle: Runs a queued message as a turn.
+        inject: Offers text to a thread's running turn.
+        approvals: Broker whose pending card a reply may answer.
+
+    Returns:
+        The ``/send`` route.
+    """
 
     async def send(request: Request) -> Response:
-        if not is_authed(request):
-            return unauthorized()
         body = await request.json()
         # The client sends the thread's real key; the channel is resolved from
         # the store (the device that owns the thread), never trusted from the
@@ -59,7 +65,7 @@ def build_send_route(
         if approvals.resolve(thread_key, text):
             return PlainTextResponse("answered", status_code=202)
         message = Message(
-            channel=channel, sender="owner", thread_key=thread_key, text=text
+            channel=channel, sender=OWNER, thread_key=thread_key, text=text
         )
         loop = asyncio.get_running_loop()
 

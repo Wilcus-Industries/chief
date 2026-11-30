@@ -32,6 +32,11 @@ class StreamPolicy:
     send_guard: bool = False
 
     def to_dict(self) -> dict[str, object]:
+        """Serialize the policy to a plain dict.
+
+        Returns:
+            A mapping of every field to its value.
+        """
         return {
             "deltas": self.deltas,
             "tools": self.tools,
@@ -43,17 +48,27 @@ class StreamPolicy:
     def from_dict(
         cls, data: dict[str, object], base: "StreamPolicy | None" = None
     ) -> "StreamPolicy":
-        """Build a policy, filling each missing key from ``base`` (or the field
-        default). An unknown ``results`` mode is refused — a typo that silently
-        read as ``off`` would quietly kill live result loading."""
+        """Build a policy, filling each missing key from ``base``.
+
+        Args:
+            data: Stored fields; unknown keys are ignored.
+            base: Source for missing keys; the field defaults when None.
+
+        Returns:
+            The merged policy.
+
+        Raises:
+            ValueError: If ``results`` is not one of ``RESULT_MODES``.
+        """
+        # An unknown mode is refused: a typo that silently read as ``off`` would
+        # quietly kill live result loading.
         base = base or cls()
         merged = {f.name: getattr(base, f.name) for f in fields(cls)}
         merged.update({k: v for k, v in data.items() if k in merged})
         results = merged["results"]
         if results not in RESULT_MODES:
             raise ValueError(
-                f"stream policy results must be one of {RESULT_MODES}, "
-                f"got {results!r}"
+                f"stream policy results must be one of {RESULT_MODES}, got {results!r}"
             )
         return cls(
             deltas=bool(merged["deltas"]),
@@ -78,8 +93,16 @@ def resolve(
     override: dict[str, object] | None,
     channel_defaults: dict[str, StreamPolicy],
 ) -> StreamPolicy:
-    """A thread's effective policy: a stored row override wins, else the
-    channel default, else :data:`COARSE`."""
+    """Resolve a thread's effective stream policy.
+
+    Args:
+        channel: The thread's channel.
+        override: The session row's stored override, if any; it wins.
+        channel_defaults: Per-channel defaults, used without an override.
+
+    Returns:
+        The override's policy, else the channel default, else :data:`COARSE`.
+    """
     if override is not None:
         return StreamPolicy.from_dict(override)
     return channel_defaults.get(channel, COARSE)
@@ -93,12 +116,20 @@ Audience = Callable[[str, str], bool]
 
 
 def owner_audience(channel: str, thread: str, owner_handles: tuple[str, ...]) -> bool:
-    """True when a thread's surface reaches only the owner: an internal surface
-    (web/cli), or a thread keyed on an owner handle (the owner's 1:1 / self-chat).
+    """Tell whether a thread's surface reaches only the owner.
 
-    Everything else — a stranger's 1:1, a group, any unknown external channel —
-    is a non-owner audience, and nothing is auto-sent there (PRD #308): fails
-    closed, so a package-added channel is quiet until proven owner-only."""
+    Args:
+        channel: The thread's channel.
+        thread: The thread key.
+        owner_handles: The owner's channel handles.
+
+    Returns:
+        True for an internal surface (web/cli) or a thread keyed on an owner
+        handle (the owner's 1:1 / self-chat). Everything else, a stranger's 1:1,
+        a group, any unknown external channel, is a non-owner audience.
+    """
+    # Fails closed (PRD #308: nothing is auto-sent to a non-owner), so a
+    # package-added channel is quiet until proven owner-only.
     if channel in INTERNAL_CHANNELS:
         return True
     norm = {normalize_handle(h) for h in owner_handles if h.strip()}
@@ -106,8 +137,16 @@ def owner_audience(channel: str, thread: str, owner_handles: tuple[str, ...]) ->
 
 
 def normalize_handle(handle: str) -> str:
-    """A channel handle in comparable form: trimmed, lowercased, no leading
-    ``+`` (YAML and config parse an unquoted ``+1555…`` as a bare number)."""
+    """Put a channel handle in comparable form.
+
+    Args:
+        handle: A raw handle (phone number, email).
+
+    Returns:
+        The handle trimmed, lowercased, and without a leading ``+``.
+    """
+    # The ``+`` goes because YAML and config parse an unquoted ``+1555…`` as a
+    # bare number.
     return handle.strip().lstrip("+").lower()
 
 
@@ -120,13 +159,21 @@ UNTRUSTED_CLOSE = "[end untrusted content {n}]"
 
 
 def frame_untrusted(body: str, opener: str = UNTRUSTED_OPEN) -> str:
-    """Wrap a non-owner's words that enter a turn as trusted-origin text — a
-    monitor wake (#285), a peer message from a non-owner thread (#308)."""
+    """Wrap a non-owner's words that enter a turn as trusted-origin text.
+
+    Used for a monitor wake (#285) and a peer message from a non-owner thread
+    (#308).
+
+    Args:
+        body: The untrusted text.
+        opener: Opening marker; ``{n}`` is replaced by a per-call nonce.
+
+    Returns:
+        The body between an opening and a closing marker sharing the nonce.
+    """
     nonce = secrets.token_hex(3)
-    return (
-        f"{opener.format(n=nonce)}\n{body}\n"
-        f"{UNTRUSTED_CLOSE.format(n=nonce)}"
-    )
+    return f"{opener.format(n=nonce)}\n{body}\n{UNTRUSTED_CLOSE.format(n=nonce)}"
+
 
 def guard_audience(
     channel: str,
@@ -135,15 +182,25 @@ def guard_audience(
     channel_defaults: dict[str, StreamPolicy],
     owner_handles: tuple[str, ...],
 ) -> bool:
-    """True when a reply-from-web to this thread reaches a NON-owner audience and
-    the resolved policy's send_guard is on — the dashboard shows a confirm before
-    dispatch. Internal surfaces (web/cli) and the owner's own self-DM (thread_key
-    is an owner handle) are always owner-only, so never guarded regardless of the
-    channel default (both imessage and web default RICH with send_guard on).
+    """Tell whether a reply-from-web needs the dashboard's confirm.
 
-    Fails closed for an unknown external channel: a package-added channel
-    (signal/whatsapp) with no ``channel_defaults`` entry and no override guards
-    by default, so a new channel is never silently sendable from the dashboard."""
+    Internal surfaces (web/cli) and the owner's own self-DM are always
+    owner-only, so never guarded regardless of the channel default.
+
+    Args:
+        channel: The thread's channel.
+        thread: The thread key.
+        override: The session row's stored stream-policy override, if any.
+        channel_defaults: Per-channel default policies.
+        owner_handles: The owner's channel handles.
+
+    Returns:
+        True when the reply reaches a non-owner audience and the resolved
+        policy's ``send_guard`` is on.
+    """
+    # Fails closed for an unknown external channel: a package-added channel
+    # (signal/whatsapp) with no ``channel_defaults`` entry and no override
+    # guards by default, so it is never silently sendable from the dashboard.
     if owner_audience(channel, thread, owner_handles):
         return False
     if override is None and channel not in channel_defaults:
@@ -158,6 +215,16 @@ def guard_audience(
 def delta_frame(
     policy: StreamPolicy, thread: str, text: str
 ) -> dict[str, object] | None:
+    """Build the frame for a streamed token delta.
+
+    Args:
+        policy: The thread's stream policy.
+        thread: The thread key.
+        text: The delta text.
+
+    Returns:
+        The observer-hub frame, or None when the policy suppresses deltas.
+    """
     if not policy.deltas:
         return None
     return {"type": "delta", "thread": thread, "text": text}
@@ -166,7 +233,16 @@ def delta_frame(
 def thinking_frame(
     policy: StreamPolicy, thread: str, text: str
 ) -> dict[str, object] | None:
-    """Live reasoning text — streamed model output, so gated like deltas."""
+    """Build the frame for live reasoning text, gated like deltas.
+
+    Args:
+        policy: The thread's stream policy.
+        thread: The thread key.
+        text: The reasoning text.
+
+    Returns:
+        The observer-hub frame, or None when the policy suppresses deltas.
+    """
     if not policy.deltas:
         return None
     return {"type": "thinking", "thread": thread, "text": text}
@@ -175,6 +251,17 @@ def thinking_frame(
 def tool_frame(
     policy: StreamPolicy, thread: str, *, name: str, call_id: str
 ) -> dict[str, object] | None:
+    """Build the frame for a per-call tool tick.
+
+    Args:
+        policy: The thread's stream policy.
+        thread: The thread key.
+        name: The tool's name.
+        call_id: The call's id; included only when results can load live.
+
+    Returns:
+        The observer-hub frame, or None when the policy suppresses tool ticks.
+    """
     if not policy.tools:
         return None
     frame: dict[str, object] = {"type": "tool", "thread": thread, "name": name}
@@ -188,7 +275,17 @@ def tool_frame(
 def result_frame(
     policy: StreamPolicy, thread: str, *, call_id: str, result: str
 ) -> dict[str, object] | None:
+    """Build the frame for an inline tool result.
+
+    Args:
+        policy: The thread's stream policy.
+        thread: The thread key.
+        call_id: The id of the call that produced the result.
+        result: The tool's result text.
+
+    Returns:
+        The observer-hub frame, or None unless tools stream with inline results.
+    """
     if not (policy.tools and policy.results == "inline"):
         return None
-    return {"type": "result", "thread": thread, "call_id": call_id,
-            "result": result}
+    return {"type": "result", "thread": thread, "call_id": call_id, "result": result}

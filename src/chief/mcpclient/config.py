@@ -1,20 +1,15 @@
-"""MCP server config: one ``mcp_servers`` entry from config.yaml, parsed.
-
-Split out of ``manager`` (file-length cap); ``manager`` re-exports the public names.
-"""
+"""MCP server config: one ``mcp_servers`` entry from config.yaml, parsed."""
 
 import fnmatch
 import logging
-import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from chief.mcpclient.headers import expand_headers
+from chief.mcpclient.headers import SAFE_NAME, expand_headers
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_CONNECT_TIMEOUT_SECONDS = 30.0
-_SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 
 
 @dataclass(frozen=True)
@@ -80,10 +75,18 @@ def _matches(tool: str, patterns: tuple[str, ...]) -> bool:
 
 
 def server_config_from_entry(name: str, entry: dict[str, Any]) -> ServerConfig | None:
-    """Build a ``ServerConfig`` from a ``config.yaml`` entry; ``None`` (logged)
-    on a malformed ``timeout``, ``headers``, ``auth``, ``scopes`` or tool
-    filter, so a typo or a missing secret confines its damage to this one
-    server, not the whole daemon boot."""
+    """Build a ``ServerConfig`` from a ``config.yaml`` entry.
+
+    A malformed ``timeout``, ``headers``, ``auth``, ``scopes`` or tool filter is
+    logged and skips only this server, not the whole daemon boot.
+
+    Args:
+        name: The server's key under ``mcp_servers``.
+        entry: Its raw config mapping.
+
+    Returns:
+        The parsed config, or ``None`` when the entry is malformed.
+    """
     try:
         timeout = _timeout(entry)
         headers = _headers(entry)
@@ -95,13 +98,19 @@ def server_config_from_entry(name: str, entry: dict[str, Any]) -> ServerConfig |
         logger.warning("mcp server %r skipped: %s", name, exc)
         return None
     return ServerConfig(
-        name=name, url=entry.get("url"), cwd=entry.get("cwd"), timeout=timeout,
+        name=name,
+        url=entry.get("url"),
+        cwd=entry.get("cwd"),
+        timeout=timeout,
         command=tuple(entry["command"]) if entry.get("command") else None,
         env=dict(entry["env"]) if entry.get("env") else None,
-        headers=headers, auth=auth, scopes=scopes,
+        headers=headers,
+        auth=auth,
+        scopes=scopes,
         # Only a real boolean opts in; anything else stays off (fail closed).
         session_context=entry.get("session_context") is True,
-        include_tools=include, exclude_tools=exclude,
+        include_tools=include,
+        exclude_tools=exclude,
     )
 
 
@@ -140,7 +149,7 @@ def _auth(name: str, entry: dict[str, Any]) -> Literal["oauth"] | None:
         raise ValueError(f"auth must be 'oauth', got {auth!r}")
     if entry.get("command"):
         raise ValueError("auth applies to url servers only")
-    if not _SAFE_NAME.fullmatch(name):
+    if not SAFE_NAME.fullmatch(name):
         raise ValueError("an oauth server's name may only use letters, digits, - and _")
     return "oauth"
 

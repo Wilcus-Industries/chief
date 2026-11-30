@@ -1,9 +1,8 @@
 """Per-thread FIFO delivery for the iMessage adapter.
 
 One queue and one worker per thread: parallel across threads, strictly ordered
-within one. Split out of ``imessage.py`` to keep that file under the length
-cap; the poll loop only ever calls :meth:`ThreadFifo.put`, so a slow or hung
-turn can never stall polling.
+within one. The poll loop only ever calls :meth:`ThreadFifo.put`, so a slow or
+hung turn can never stall polling.
 
 A message is recorded in flight (``track``) as it is enqueued: its cursor is
 already saved, so the record is all that lets the next boot replay it if this
@@ -16,8 +15,7 @@ import logging
 from collections.abc import Awaitable, Callable
 
 from chief.adapters.base import Message
-from chief.agent.restart_gate import NullTicket, TurnTicket
-from chief.selfedit.recovery import RestartBoundary
+from chief.agent.restart_gate import NullTicket, RestartBoundary, TurnTicket
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +33,13 @@ class ThreadFifo:
         restart: RestartBoundary | None = None,
         track: Track | None = None,
     ) -> None:
+        """Set up the empty per-thread queues.
+
+        Args:
+            handle: Coroutine run for each message with its in-flight record.
+            restart: Boundary fired after each turn, if a self-edit asked for one.
+            track: Records a message in flight as it is enqueued.
+        """
         self._handle = handle
         self._restart = restart
         self._track = track
@@ -42,8 +47,13 @@ class ThreadFifo:
         self._workers: dict[str, asyncio.Task[None]] = {}
 
     def put(self, message: Message, ticket: TurnTicket | None = None) -> None:
-        """Enqueue; ``ticket`` is the record of a message coming back from a
-        running turn's inbox, else a fresh one is made."""
+        """Enqueue a message on its thread's queue, spawning the worker if new.
+
+        Args:
+            message: The inbound message.
+            ticket: In-flight record of a message coming back from a running
+                turn's inbox; a fresh one is made when omitted.
+        """
         queue = self._queues.get(message.thread_key)
         if queue is None:
             queue = _Queue()
@@ -55,12 +65,10 @@ class ThreadFifo:
             ticket = self._track(message) if self._track else NullTicket()
         queue.put_nowait((message, ticket))
 
-    async def _worker(
-        self, thread_key: str, queue: _Queue
-    ) -> None:
-        """Drain one thread's queue serially, firing any pending self-edit
-        restart after each turn commits. The cursor is already durable (saved
-        at read), so the restart can never re-deliver an unanswered row."""
+    async def _worker(self, thread_key: str, queue: _Queue) -> None:
+        """Drain one thread's queue serially, restarting after each turn."""
+        # The cursor is already durable (saved at read), so a restart here can
+        # never re-deliver an unanswered row.
         while True:
             message, ticket = await queue.get()
             try:
@@ -78,6 +86,7 @@ class ThreadFifo:
             await queue.join()
 
     async def stop(self) -> None:
+        """Cancel every worker and drop the queues."""
         for task in self._workers.values():
             task.cancel()
             try:
