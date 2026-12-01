@@ -204,13 +204,17 @@ def _restore_config(repo_root: Path, snapshot: Path) -> tuple[bool, Path | None]
     # The failed copy goes beside the history, under the data dir; the live
     # config's temp file under the repo's own ``data/`` — ignored by every
     # version of .gitignore (a reset may have just rewound it) and on the same
-    # filesystem as config.yaml, so the rename stays atomic.
+    # filesystem as config.yaml, so the rename stays atomic. A config.yaml
+    # linked in from outside the repo is written beside its target instead:
+    # ``data/`` may be another filesystem, and a rename cannot cross one.
+    config = repo_root / "config.yaml"
+    inside = config.resolve().is_relative_to(repo_root.resolve())
     try:
         kept = restore_snapshot(
             snapshot,
-            repo_root / "config.yaml",
+            config,
             snapshot.parent.parent / FAILED_DIR,
-            repo_root / "data",
+            repo_root / "data" if inside else None,
             datetime.now(UTC),
         )
     except OSError:

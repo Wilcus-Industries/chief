@@ -226,6 +226,8 @@ matters because a bare `owner_handles: +15551234567` parses as the integer
   the comments above the next section stay put. The file is replaced by an
   atomic rename (its mode kept) only once the result loads through
   `load_config`; otherwise it raises `ConfigError` and the file is untouched.
+  A symlinked `config.yaml` stays a link: its target is what gets replaced, by
+  this write and by the boot-failure restore alike.
 - **`turn_off(path, alias, setting, …)`** is the same write, used when a
   provider rejects `effort` or `temperature`: it sets `<setting>: off` on that
   alias (creating `{backend: default, model: <id>}` for an unaliased model)
