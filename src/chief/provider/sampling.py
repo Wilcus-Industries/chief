@@ -81,6 +81,8 @@ class SamplingPolicy:
         self._aliases = aliases
         self._turn_off = turn_off
         self._no_temperature = no_temperature
+        # Whether config.yaml took each (model, setting) learned off.
+        self._saved: dict[tuple[str, str], bool] = {}
 
     async def stream(
         self,
@@ -142,17 +144,16 @@ class SamplingPolicy:
 
     def _learn(self, model: str, setting: str, error: ProviderError) -> str:
         """Turn ``setting`` off for ``model``, here and in config; return the note."""
-        alias = self._alias(model)
-        if setting == _EFFORT:
-            self._aliases[model] = replace(alias, effort=OFF)
-        else:
-            self._aliases[model] = replace(alias, temperature=False)
-        # Unchanged: a call in flight beside this one learned it and saved it.
-        saved = self._aliases[model] == alias
-        if not saved:
+        key = (model, setting)
+        if key not in self._saved:  # else a call beside this one already did
+            alias = self._alias(model)
+            if setting == _EFFORT:
+                self._aliases[model] = replace(alias, effort=OFF)
+            else:
+                self._aliases[model] = replace(alias, temperature=False)
             logger.warning("%s refused %s; turning it off: %s", model, setting, error)
-            saved = self._turn_off(model, setting, alias)
-        if saved:
+            self._saved[key] = self._turn_off(model, setting, alias)
+        if self._saved[key]:
             return f"{model} doesn't take {setting}; turned it off in config.yaml"
         return (
             f"{model} doesn't take {setting}; turned it off until restart "

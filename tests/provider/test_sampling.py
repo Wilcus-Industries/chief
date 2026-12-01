@@ -151,12 +151,22 @@ async def test_a_refused_medium_turns_effort_off_in_config() -> None:
     assert backend.sent[-1].effort is None  # learned: no more failed calls
 
 
-async def test_calls_refused_side_by_side_save_the_setting_once() -> None:
-    policy, written = make_policy(Backend(refuse_effort_except()))
+@pytest.mark.parametrize(
+    ("saved", "note"),
+    [
+        (True, "m doesn't take effort; turned it off in config.yaml"),
+        (False, "m doesn't take effort; turned it off until restart"),
+    ],
+)
+async def test_calls_refused_side_by_side_save_the_setting_once(
+    saved: bool, note: str
+) -> None:
+    # The second call reports what the first one's write did, failed or not.
+    policy, written = make_policy(Backend(refuse_effort_except()), saved=saved)
     first, second = await asyncio.gather(final(policy), final(policy))
     assert len(written) == 1
-    note = ("m doesn't take effort; turned it off in config.yaml",)
-    assert first.notes == second.notes == note
+    assert first.notes == second.notes
+    assert first.notes[0].startswith(note)
 
 
 async def test_an_unaliased_model_is_learned_on_the_default_backend() -> None:
