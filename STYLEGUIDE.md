@@ -22,6 +22,9 @@ workflow; this file covers how code is written.
   the app from its parts lives in `chief/boot/`, which nothing but the entrypoint
   imports. A type two packages share goes in the lower one. `tests/test_styleguide.py`
   enforces this in the done-check.
+- **No duplicated code.** Before writing something, look for an existing helper or
+  pattern that does it and reuse or extend that. Near-duplicates get their shared
+  part factored out, not copied.
 - **Public means used outside its own file.** A function or method called only inside
   the module that defines it starts with `_`.
 - **Self-documenting code:** prefer clear names and small functions over explanatory

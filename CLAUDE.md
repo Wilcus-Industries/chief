@@ -56,6 +56,11 @@ the ten-package move. Decide before treating their presence here as precedent.
 **Adding a new package to this repo needs the owner's explicit approval.** Ask,
 and say why it can't live in chief-packages. Default answer is chief-packages.
 
+## Before writing code
+
+Use Explore subagents and other search tools as needed to find existing code
+first, so nothing gets duplicated (STYLEGUIDE.md, "No duplicated code").
+
 ## Definition of done
 
 The project's full check — the global done-rule points here for the exact commands. All
