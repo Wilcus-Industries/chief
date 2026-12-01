@@ -55,7 +55,7 @@ class CommandSet:
         self._skills = skills
         self._model_aliases = model_aliases
         self._pool = pool
-        self._alias_settings = alias_settings or {}
+        self._alias_settings = {} if alias_settings is None else alias_settings
         self._commands: dict[str, CommandHandler] = {
             "help": self._help,
             "monitors": self._list_monitors,

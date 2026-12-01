@@ -198,6 +198,19 @@ async def test_effort_command_says_when_config_keeps_effort_off(
     assert await store.effort_override("cli:t") == "high"
 
 
+async def test_effort_command_sees_an_off_learned_into_an_empty_table(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    # No aliases at boot: the table is still the one the policy learns into.
+    aliases: dict[str, AliasSpec] = {}
+    factory = make_session_factory(engine)
+    commands, *_ = make_commands(FakeProvider([]), store, factory, aliases)
+    aliases["default-model"] = AliasSpec("default", "default-model", effort="off")
+    assert await commands.run(msg("/effort")) == (
+        "effort: medium (default) — not sent: config has default-model effort off"
+    )
+
+
 async def test_model_command_rejects_a_name_that_routes_nowhere(
     engine: AsyncEngine, store: MessageStore
 ) -> None:
