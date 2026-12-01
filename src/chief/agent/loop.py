@@ -164,8 +164,15 @@ async def _dispatch_calls(
         if on_tool is not None:
             await on_tool(call)
         key = (call.name, json.dumps(call.arguments, sort_keys=True))
-        seen_calls[key] = seen_calls.get(key, 0) + 1
-        if seen_calls[key] > REPEAT_LIMIT:
+        # Checked first so a refused call is not counted as one that ran.
+        alone = call.name != END_TURN_SILENT or len(calls) == 1
+        seen_calls[key] = seen_calls.get(key, 0) + int(alone)
+        if not alone:
+            result = (
+                "error: call end_turn_silent alone, after you have seen every "
+                "other result"
+            )
+        elif seen_calls[key] > REPEAT_LIMIT:
             result = (
                 f"error: this exact {call.name} call already ran "
                 f"{REPEAT_LIMIT} times this turn with identical arguments "
@@ -176,11 +183,6 @@ async def _dispatch_calls(
                 "something refused this call, do not look for another way "
                 "to get the same effect — tell the owner. Otherwise "
                 "rethink the approach or ask the owner for help."
-            )
-        elif call.name == END_TURN_SILENT and len(calls) > 1:
-            result = (
-                "error: call end_turn_silent alone, after you have seen every "
-                "other result"
             )
         else:
             result = await tools.dispatch(call)

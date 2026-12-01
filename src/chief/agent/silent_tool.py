@@ -8,6 +8,7 @@ the dispatcher sends nothing for a silent result.
 from chief.provider.base import ToolSpec
 from chief.tools import Tool, ToolContext, ToolRegistry
 
+IMESSAGE_CHANNEL = "imessage"
 END_TURN_SILENT = "end_turn_silent"
 # The loop tells an accepted call from a refused one by this exact result.
 ACCEPTED = "ok: turn ended, nothing sent"
@@ -18,12 +19,10 @@ _SPEC = ToolSpec(
         "End this turn WITHOUT sending a message. iMessage threads only. Use "
         "it when nothing is worth the owner's attention — a stale or duplicate "
         "alert, a wake that needs no action. Call it alone, as your last "
-        "action: the turn stops at once and any text beside it is not sent. "
-        "Other tool calls earlier in the turn are still announced as usual."
+        "action: the turn stops at once and any text beside it is not sent."
     ),
     parameters={"type": "object", "properties": {}},
     read_only=True,  # sends and changes nothing, so it needs no approval card
-    announce=False,  # a "tool ran" notice is itself a message to the owner
 )
 
 
@@ -37,7 +36,7 @@ def register_end_turn_silent_tool(registry: ToolRegistry) -> None:
     async def end_turn_silent(context: ToolContext | None = None) -> str:
         if context is None or context.subagent is not None:
             return "error: end_turn_silent is for a session's own turn"
-        if context.channel != "imessage":
+        if context.channel != IMESSAGE_CHANNEL:
             return "error: end_turn_silent only works on iMessage threads"
         return ACCEPTED
 

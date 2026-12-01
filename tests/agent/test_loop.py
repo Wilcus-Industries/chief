@@ -334,11 +334,11 @@ class _Bound:
         return await self._registry.dispatch(call, self._context)
 
 
-def test_end_turn_silent_raises_no_card_and_no_notice() -> None:
+def test_end_turn_silent_raises_no_approval_card() -> None:
     registry = ToolRegistry()
     register_end_turn_silent_tool(registry)
     (spec,) = registry.specs()
-    assert (spec.read_only, spec.announce) == (True, False)
+    assert spec.read_only
 
 
 async def test_end_turn_silent_beside_another_call_is_refused() -> None:
@@ -361,3 +361,22 @@ async def test_end_turn_silent_beside_another_call_is_refused() -> None:
     )
     assert (result.silent, result.text) == (False, "hi")
     assert "alone" in messages[3]["content"]
+
+
+async def test_refused_silent_calls_do_not_use_up_the_repeat_limit() -> None:
+    registry = echo_registry()
+    register_end_turn_silent_tool(registry)
+    silent = ToolCall(id="s", name="end_turn_silent", arguments={})
+    batches = [
+        [Completion(text="", tool_calls=(silent, silent))],
+        [Completion(text="", tool_calls=(silent, silent))],
+        [Completion(text="", tool_calls=(silent,))],
+    ]
+    result = await run_turn(
+        provider=FakeProvider(batches),
+        model="m",
+        messages=[{"role": "user", "content": "go"}],
+        tools=_Bound(registry, ToolContext("+1555", "imessage")),
+        on_delta=DeltaSink(),
+    )
+    assert result.silent

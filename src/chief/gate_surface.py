@@ -12,6 +12,7 @@ the owner notices it. Only an owner answer resolves a card (the dispatcher's
 import logging
 from collections.abc import Awaitable, Callable
 
+from chief.agent.silent_tool import IMESSAGE_CHANNEL
 from chief.approvals import Approval, ApprovalBroker
 from chief.dispatch import WEB_CHANNEL, Dispatcher
 from chief.gate import Announce, AskApproval
@@ -120,6 +121,10 @@ def channel_announcer(dispatcher: Dispatcher, audience: Audience) -> Announce:
     """
 
     async def announce(ctx: ToolContext, text: str) -> None:
+        # An iMessage thread is a phone's text thread: a "⚙ tool args" text per
+        # call is noise there. The cockpit's tool ticks still show the work.
+        if ctx.channel == IMESSAGE_CHANNEL:
+            return
         # Never on a non-owner surface: it would leak the agent's work to a stranger.
         if audience(ctx.channel, ctx.thread_key):
             await dispatcher.adapter(ctx.channel).send(ctx.thread_key, text)
