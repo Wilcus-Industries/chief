@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -924,16 +924,16 @@ def test_a_failed_step_stops_the_run_rather_than_half_building(
 def home(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[Path]:
-    """An owner-only home outside /tmp, whose every ancestor is the caller's or
-    root's and closed to others: a grant is refused under anything else, and
-    /tmp is world-writable."""
+    """An owner-only home whose ancestors are made to LOOK like the caller's
+    and closed to others (their mode, owner and ACLs are faked; a grant is
+    refused under anything else). Only the home and below are real."""
     assert request.config.cache is not None
     base = request.config.cache.mkdir("grant-homes")
     made = Path(tempfile.mkdtemp(dir=base)).resolve()
     if hasattr(os, "listxattr"):
         # The machine's own directories above the home may carry an ACL (a CI
         # runner's /home does), which is not what any test here is about.
-        real = os.listxattr
+        real: Callable[..., list[str]] = os.listxattr  # type: ignore[attr-defined, unused-ignore]
 
         def listxattr(path: Any, *args: Any, **kwargs: Any) -> list[str]:
             if Path(path) in made.parents:
@@ -941,6 +941,22 @@ def home(
             return real(path, *args, **kwargs)
 
         monkeypatch.setattr(os, "listxattr", listxattr)
+    # Likewise their modes: a dedicated box's checkout is group-writable, and
+    # the pytest cache lives inside it.
+    # Only mode and owner: each keeps its own inode, which the overlap check
+    # compares.
+    real_stat = os.stat
+    mine = real_stat(made)
+
+    def stat_(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        info = real_stat(path, *args, **kwargs)
+        if isinstance(path, (str, Path)) and Path(path) in made.parents:
+            fields = list(info[:10])
+            fields[0], fields[4] = mine.st_mode, mine.st_uid
+            return os.stat_result(fields)
+        return info
+
+    monkeypatch.setattr(os, "stat", stat_)
     yield made
     shutil.rmtree(made, ignore_errors=True)
 
@@ -1224,7 +1240,7 @@ def test_a_posix_acl_inside_a_grant_is_refused(
     notes = home / "notes"
     notes.mkdir()
     (notes / "shared.txt").write_text("x")
-    real = os.listxattr
+    real: Callable[..., list[str]] = os.listxattr  # type: ignore[attr-defined, unused-ignore]
 
     def listxattr(path: Any, *args: Any, **kwargs: Any) -> list[str]:
         if Path(path).name == "shared.txt":
@@ -1243,7 +1259,7 @@ def test_a_posix_acl_above_a_grant_is_refused_with_setfacl(
 ) -> None:
     notes = home / "notes"
     notes.mkdir()
-    real = os.listxattr
+    real: Callable[..., list[str]] = os.listxattr  # type: ignore[attr-defined, unused-ignore]
 
     def listxattr(path: Any, *args: Any, **kwargs: Any) -> list[str]:
         if Path(path) == home:
@@ -1616,11 +1632,12 @@ def _record(base: Path) -> Path:
 def _account_report(
     base: Path,
     monkeypatch: pytest.MonkeyPatch,
-    user: str = "chief",
+    user: str | None = None,
     mode: int = 0o644,
     uid: int | None = None,
 ) -> Path:
-    """Write the sealed account record naming ``user`` under ``base``.
+    """Write the sealed account record naming ``user`` (default: a made-up
+    ``chief``) under ``base``.
 
     `chief_account` resolves the name through `pwd.getpwnam`, so passwd is
     faked: `chief` gets a made-up uid, `root` and the caller keep their real
@@ -1628,7 +1645,12 @@ def _account_report(
     `sudo userdel --remove <user>` steps.
     """
     uids = {"chief": FAKE_CHIEF_UID, "custom": FAKE_CHIEF_UID + 1, "root": 0}
-    uids[getpass.getuser()] = os.getuid()
+    # On a dedicated box the suite runs AS chief: its real uid replaces the
+    # made-up one only when the test names the caller on purpose.
+    if user == getpass.getuser():
+        uids[user] = os.getuid()
+    uids.setdefault(getpass.getuser(), os.getuid())
+    user = user or "chief"
 
     def getpwnam(name: str) -> pwd.struct_passwd:
         if name not in uids:
