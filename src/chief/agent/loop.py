@@ -13,6 +13,7 @@ from typing import Any
 
 from chief.agent.inbox import Injections, OnInterim
 from chief.agent.model_call import OnDelta, assistant_message, stream_once
+from chief.agent.silent_tool import ACCEPTED, END_TURN_SILENT
 from chief.agent.timestamps import tool_message
 from chief.hooks.context import TurnResult
 from chief.hooks.posttool import PostTool
@@ -123,17 +124,19 @@ async def run_turn(
                 return TurnResult(text=completion.text, usage=usage)
             if on_interim is not None and completion.text:
                 await on_interim(completion.text)
-        else:
-            await _dispatch_calls(
-                completion.tool_calls,
-                tools,
-                messages,
-                seen_calls,
-                post_tool,
-                on_commit,
-                on_tool,
-                on_tool_result,
-            )
+        elif await _dispatch_calls(
+            completion.tool_calls,
+            tools,
+            messages,
+            seen_calls,
+            post_tool,
+            on_commit,
+            on_tool,
+            on_tool_result,
+        ):
+            # Before the inbox is read: an owner message still waiting is
+            # handed back for its own turn rather than swallowed in silence.
+            return TurnResult(text="", usage=usage, silent=True)
         for user_message in await inbox.take() if inbox is not None else []:
             messages.append(user_message)
             if on_commit is not None:
@@ -154,7 +157,9 @@ async def _dispatch_calls(
     on_commit: OnCommit | None,
     on_tool: OnTool | None,
     on_tool_result: OnToolResult | None,
-) -> None:
+) -> bool:
+    """Run a tool batch; report whether it accepted ``end_turn_silent``."""
+    silent = False
     for call in calls:
         if on_tool is not None:
             await on_tool(call)
@@ -174,6 +179,7 @@ async def _dispatch_calls(
             )
         else:
             result = await tools.dispatch(call)
+            silent = silent or (call.name, result) == (END_TURN_SILENT, ACCEPTED)
             if post_tool is not None:
                 result = await post_tool(call, result)
         message = tool_message(call.id, result)
@@ -182,3 +188,4 @@ async def _dispatch_calls(
             await on_commit(message)
         if on_tool_result is not None:
             await on_tool_result(call, result)
+    return silent

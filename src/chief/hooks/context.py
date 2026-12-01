@@ -27,11 +27,14 @@ class TurnResult:
         usage: Usage summed over the turn's model calls.
         notice: Out-of-band owner message (e.g. a budget warning) the adapter
             should deliver after the reply.
+        silent: The model ended the turn with ``end_turn_silent``: there is
+            no reply to send.
     """
 
     text: str
     usage: Usage = Usage()
     notice: str | None = None
+    silent: bool = False
 
 
 @dataclass(frozen=True)

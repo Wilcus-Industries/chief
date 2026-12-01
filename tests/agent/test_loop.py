@@ -3,6 +3,7 @@
 from typing import Any
 
 from chief.agent.loop import run_turn
+from chief.agent.silent_tool import register_end_turn_silent_tool
 from chief.provider.base import (
     Completion,
     ReasoningDelta,
@@ -11,7 +12,7 @@ from chief.provider.base import (
     ToolSpec,
     Usage,
 )
-from chief.tools import Tool, ToolRegistry
+from chief.tools import Tool, ToolContext, ToolRegistry
 from tests.fakes import FakeProvider, text_turn
 
 ECHO_SPEC = ToolSpec(
@@ -283,3 +284,51 @@ async def test_stop_ends_the_turn_after_the_tool_batch_without_a_model_call() ->
     assert result.text == "wrapping up"
     assert len(provider.calls) == 1
     assert messages[-1]["role"] == "tool"
+
+
+async def test_end_turn_silent_ends_the_turn_with_nothing_to_send() -> None:
+    registry = echo_registry()
+    register_end_turn_silent_tool(registry)
+    call = ToolCall(id="c1", name="end_turn_silent", arguments={})
+    provider = FakeProvider([[Completion(text="stale alert", tool_calls=(call,))]])
+    result = await run_turn(
+        provider=provider,
+        model="m",
+        messages=[{"role": "user", "content": "go"}],
+        tools=_Bound(registry, ToolContext("+1555", "imessage")),
+        on_delta=DeltaSink(),
+    )
+    assert (result.silent, result.text) == (True, "")
+    assert len(provider.calls) == 1
+
+
+async def test_a_refused_end_turn_silent_does_not_end_the_turn() -> None:
+    registry = echo_registry()
+    register_end_turn_silent_tool(registry)
+    call = ToolCall(id="c1", name="end_turn_silent", arguments={})
+    provider = FakeProvider(
+        [[Completion(text="", tool_calls=(call,))], text_turn("hi")]
+    )
+    messages: list[dict[str, Any]] = [{"role": "user", "content": "go"}]
+    result = await run_turn(
+        provider=provider,
+        model="m",
+        messages=messages,
+        tools=_Bound(registry, ToolContext("web:t", "web")),
+        on_delta=DeltaSink(),
+    )
+    assert (result.silent, result.text) == (False, "hi")
+    assert "iMessage" in messages[2]["content"]
+
+
+class _Bound:
+    """A registry with a fixed context, as a session's dispatcher has."""
+
+    def __init__(self, registry: ToolRegistry, context: ToolContext) -> None:
+        self._registry, self._context = registry, context
+
+    def specs(self) -> list[ToolSpec]:
+        return self._registry.specs()
+
+    async def dispatch(self, call: ToolCall, context: ToolContext | None = None) -> str:
+        return await self._registry.dispatch(call, self._context)

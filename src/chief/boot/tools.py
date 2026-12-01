@@ -15,6 +15,7 @@ from pathlib import Path
 from chief.agent.manager import SessionManager
 from chief.agent.model_tools import register_switch_model_tool
 from chief.agent.session_tools import register_session_tools
+from chief.agent.silent_tool import register_end_turn_silent_tool
 from chief.cron.service import CronService
 from chief.cron.tools import register_cron_tools
 from chief.gate import AskApproval
@@ -79,6 +80,7 @@ def register_native_tools(
         registry, manager, owner_handles=owner_handles, primary=primary
     )
     register_switch_model_tool(registry, manager, model_aliases=model_aliases)
+    register_end_turn_silent_tool(registry)
     register_monitor_tools(registry, monitor_service)
     register_cron_tools(registry, cron_service, ask=ask)
     register_file_tools(registry, root)
