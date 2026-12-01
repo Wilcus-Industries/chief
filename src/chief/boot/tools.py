@@ -1,7 +1,8 @@
 """Assemble chief's default native toolset onto a ToolRegistry.
 
 One place wires every in-process tool the agent gets at boot: the
-self-management tools (``session``/``switch_model``/``monitor``/``schedule``), the
+self-management tools (``session``/``switch_model``/``end_turn_silent``/
+``monitor``/``schedule``), the
 file tools (``read_file``/``grep``/``write_file``/``edit_file``), the host
 ``shell``, the guarded ``restart``, skills, and subagent spawn. Package discovery
 is the ``chief-pkg`` CLI run through ``shell`` and install is document-driven, so

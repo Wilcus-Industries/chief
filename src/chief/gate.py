@@ -186,7 +186,8 @@ class GatedTools:
 
     async def _announce_call(self, call: ToolCall, *, denied: bool) -> None:
         """Tell the owner's channel a call is starting (best effort)."""
-        if self._announce is None:
+        quiet = {s.name for s in self._registry.specs() if not s.announce}
+        if self._announce is None or call.name in quiet:
             return
         # Sent before the tool runs: the point is visibility into work in flight.
         # A dead channel must never break the call, so failures are swallowed.

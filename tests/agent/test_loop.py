@@ -332,3 +332,32 @@ class _Bound:
 
     async def dispatch(self, call: ToolCall, context: ToolContext | None = None) -> str:
         return await self._registry.dispatch(call, self._context)
+
+
+def test_end_turn_silent_raises_no_card_and_no_notice() -> None:
+    registry = ToolRegistry()
+    register_end_turn_silent_tool(registry)
+    (spec,) = registry.specs()
+    assert (spec.read_only, spec.announce) == (True, False)
+
+
+async def test_end_turn_silent_beside_another_call_is_refused() -> None:
+    """The model has not seen the other call's result yet, so it cannot know
+    silence is right."""
+    registry = echo_registry()
+    register_end_turn_silent_tool(registry)
+    calls = (
+        ToolCall(id="c1", name="echo", arguments={"text": "check"}),
+        ToolCall(id="c2", name="end_turn_silent", arguments={}),
+    )
+    provider = FakeProvider([[Completion(text="", tool_calls=calls)], text_turn("hi")])
+    messages: list[dict[str, Any]] = [{"role": "user", "content": "go"}]
+    result = await run_turn(
+        provider=provider,
+        model="m",
+        messages=messages,
+        tools=_Bound(registry, ToolContext("+1555", "imessage")),
+        on_delta=DeltaSink(),
+    )
+    assert (result.silent, result.text) == (False, "hi")
+    assert "alone" in messages[3]["content"]

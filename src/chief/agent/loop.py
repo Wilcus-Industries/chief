@@ -177,6 +177,11 @@ async def _dispatch_calls(
                 "to get the same effect — tell the owner. Otherwise "
                 "rethink the approach or ask the owner for help."
             )
+        elif call.name == END_TURN_SILENT and len(calls) > 1:
+            result = (
+                "error: call end_turn_silent alone, after you have seen every "
+                "other result"
+            )
         else:
             result = await tools.dispatch(call)
             silent = silent or (call.name, result) == (END_TURN_SILENT, ACCEPTED)

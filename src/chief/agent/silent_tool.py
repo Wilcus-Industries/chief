@@ -18,10 +18,12 @@ _SPEC = ToolSpec(
         "End this turn WITHOUT sending a message. iMessage threads only. Use "
         "it when nothing is worth the owner's attention — a stale or duplicate "
         "alert, a wake that needs no action. Call it alone, as your last "
-        "action: the turn stops at once and any text beside it is not sent."
+        "action: the turn stops at once and any text beside it is not sent. "
+        "Other tool calls earlier in the turn are still announced as usual."
     ),
     parameters={"type": "object", "properties": {}},
     read_only=True,  # sends and changes nothing, so it needs no approval card
+    announce=False,  # a "tool ran" notice is itself a message to the owner
 )
 
 

@@ -86,6 +86,9 @@ def make_gated(
         ToolSpec(name="gray", description=".", parameters={}),
         ToolSpec(name="peek", description=".", parameters={}, read_only=True),
         ToolSpec(name="server_login", description=".", parameters={}),
+        ToolSpec(
+            name="hush", description=".", parameters={}, read_only=True, announce=False
+        ),
     ]
     for spec in specs:
         registry.register(Tool(spec=spec, handler=echo))
@@ -471,3 +474,11 @@ def test_approved_store_round_trips(tmp_path: Path) -> None:
     assert load_approved(path) == {"send", "self_edit"}
     # Stable, sorted on disk.
     assert json.loads(path.read_text()) == ["self_edit", "send"]
+
+
+async def test_a_tool_that_opts_out_is_never_announced(tmp_path: Path) -> None:
+    """`end_turn_silent` exists to send nothing; a notice would defeat it."""
+    announced: list[str] = []
+    gated, questions = make_gated(tmp_path, Approval.DENY, announced=announced)
+    assert await gated.dispatch(ToolCall(id="1", name="hush", arguments={})) == "ran:"
+    assert (announced, questions) == ([], [])

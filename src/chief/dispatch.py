@@ -514,7 +514,8 @@ class Dispatcher:
                 await adapter.send(tk, result.text)
             if result.notice:
                 await adapter.send(tk, result.notice)
-        self._turn_end(message, result.text)
+        # The cockpit shows what happened instead of an empty bubble.
+        self._turn_end(message, "(no reply sent)" if result.silent else result.text)
 
     async def _reply(
         self, adapter: Adapter, message: Message, text: str, quiet: bool

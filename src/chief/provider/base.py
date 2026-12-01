@@ -26,12 +26,15 @@ class ToolSpec:
     ``read_only`` marks a pure read — no filesystem, network, state, or send.
     The gate auto-approves these so they never raise an approval card (#187);
     it must stay false for anything that mutates or reaches outward.
+    ``announce`` false keeps the gate from telling the owner's channel the
+    tool ran: for a tool whose whole point is that nothing is sent.
     """
 
     name: str
     description: str
     parameters: dict[str, Any]
     read_only: bool = False
+    announce: bool = True
 
 
 @dataclass(frozen=True)
