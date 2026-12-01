@@ -1,6 +1,7 @@
 """The sampling policy: what effort and temperature each call sends, and how a
 provider's refusal is retried and remembered."""
 
+import asyncio
 from collections.abc import AsyncIterator, Callable
 from typing import Any
 
@@ -37,6 +38,7 @@ class Backend:
         sampling: Sampling = DEFAULT_SAMPLING,
     ) -> AsyncIterator[ProviderEvent]:
         self.sent.append(sampling)
+        await asyncio.sleep(0)  # the request is in flight: other calls may run
         if (body := self._refuse(sampling)) is not None:
             raise ProviderError(f"OpenRouter HTTP 400: {body}")
         yield TextDelta("ok")
@@ -140,6 +142,14 @@ async def test_a_refused_medium_turns_effort_off_in_config() -> None:
     assert written == [("opus", "effort", OPUS)]
     await final(policy, model="opus", effort="high")
     assert backend.sent[-1].effort is None  # learned: no more failed calls
+
+
+async def test_calls_refused_side_by_side_save_the_setting_once() -> None:
+    policy, written = make_policy(Backend(refuse_effort_except()))
+    first, second = await asyncio.gather(final(policy), final(policy))
+    assert len(written) == 1
+    note = ("m doesn't take effort; turned it off in config.yaml",)
+    assert first.notes == second.notes == note
 
 
 async def test_an_unaliased_model_is_learned_on_the_default_backend() -> None:

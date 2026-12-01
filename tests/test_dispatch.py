@@ -208,6 +208,18 @@ async def test_provider_error_message_is_surfaced_to_owner(
     ]
 
 
+async def test_a_refused_setting_reaches_the_owner_after_the_reply(
+    store: MessageStore,
+) -> None:
+    note = "m doesn't take effort; turned it off in config.yaml"
+    provider = FakeProvider([[Completion(text="done", notes=(note,))]])
+    dispatcher = Dispatcher(make_manager(provider, store))
+    adapter = RecordingAdapter()
+    dispatcher.register(adapter)
+    await dispatcher.handle(owner_message("hi"))
+    assert adapter.sent == [("cli:t", "done"), ("cli:t", note)]
+
+
 async def test_other_exceptions_keep_the_generic_text(store: MessageStore) -> None:
     dispatcher = Dispatcher(make_manager(_BoomProvider(), store))  # type: ignore[arg-type]
     adapter = RecordingAdapter()

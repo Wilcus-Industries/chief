@@ -132,8 +132,12 @@ class SamplingPolicy:
             self._aliases[model] = replace(alias, effort=OFF)
         else:
             self._aliases[model] = replace(alias, temperature=False)
-        logger.warning("%s refused %s; turning it off: %s", model, setting, error)
-        if self._turn_off(model, setting, alias):
+        # Unchanged: a call in flight beside this one learned it and saved it.
+        saved = self._aliases[model] == alias
+        if not saved:
+            logger.warning("%s refused %s; turning it off: %s", model, setting, error)
+            saved = self._turn_off(model, setting, alias)
+        if saved:
             return f"{model} doesn't take {setting}; turned it off in config.yaml"
         return (
             f"{model} doesn't take {setting}; turned it off until restart "
