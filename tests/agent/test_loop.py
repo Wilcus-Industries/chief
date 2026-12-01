@@ -6,6 +6,7 @@ from chief.agent.loop import run_turn
 from chief.agent.silent_tool import register_end_turn_silent_tool
 from chief.provider.base import (
     Completion,
+    ProviderEvent,
     ReasoningDelta,
     TextDelta,
     ToolCall,
@@ -367,7 +368,7 @@ async def test_refused_silent_calls_do_not_use_up_the_repeat_limit() -> None:
     registry = echo_registry()
     register_end_turn_silent_tool(registry)
     silent = ToolCall(id="s", name="end_turn_silent", arguments={})
-    batches = [
+    batches: list[list[ProviderEvent]] = [
         [Completion(text="", tool_calls=(silent, silent))],
         [Completion(text="", tool_calls=(silent, silent))],
         [Completion(text="", tool_calls=(silent,))],
