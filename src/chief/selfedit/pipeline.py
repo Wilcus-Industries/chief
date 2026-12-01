@@ -5,7 +5,7 @@ until ``restart``: dirty-tree file-list confirmation, the full done-check,
 then a live ``config.yaml`` load (fixture configs alone would let a bad real
 value boot-loop launchd). Only on all green does it commit, write the
 rollback marker (always — a config-only restart still needs an undo), and
-reboot into the new code (a boot failure rolls back — ``recovery.py``). On red
+reboot into the new code (a boot failure rolls back — ``rollback.py``). On red
 the edits are **kept** and the failure returned so the agent fixes forward.
 Restarts serialize behind a lock.
 

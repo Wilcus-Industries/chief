@@ -27,8 +27,8 @@ from chief.selfedit.recovery import (
     MARKER_NAME,
     RestartController,
     clear_marker,
-    rollback_if_marked,
 )
+from chief.selfedit.rollback import rollback_if_marked
 from chief.selfedit.tools import register_restart_tool
 from chief.tools import ToolContext, ToolRegistry
 from chief.tools.files import register_file_tools

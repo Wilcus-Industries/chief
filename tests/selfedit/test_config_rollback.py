@@ -31,7 +31,8 @@ from chief.selfedit.notice import (
     write_restart_notice,
 )
 from chief.selfedit.pipeline import SelfEditPipeline
-from chief.selfedit.recovery import MARKER_NAME, rollback_if_marked
+from chief.selfedit.recovery import MARKER_NAME
+from chief.selfedit.rollback import rollback_if_marked
 from tests.selfedit.test_selfedit import RestartSpy, git
 from tests.test_config_history import MOMENT, at, write_config
 
@@ -357,7 +358,7 @@ def test_a_restore_that_cannot_write_does_not_replace_the_boot_failure(
     def full_disk(*args: object) -> Path:
         raise OSError("no space left on device")
 
-    monkeypatch.setattr("chief.selfedit.recovery.restore_snapshot", full_disk)
+    monkeypatch.setattr("chief.selfedit.rollback.restore_snapshot", full_disk)
 
     assert rollback_if_marked(tmp_path) == ""
 
@@ -391,11 +392,102 @@ def test_a_reset_git_refuses_keeps_the_code_half_owed(tmp_path: Path) -> None:
     assert rollback_if_marked(repo) == ""
 
     owed = json.loads((repo / MARKER_NAME).read_text())
-    assert owed == {"rollback_to": head, "committed": True, "config_snapshot": None}
+    bad = git(repo, "rev-parse", "HEAD").strip()
+    assert owed == {
+        "rollback_to": head,
+        "committed": True,
+        "head": bad,
+        "config_snapshot": None,
+    }
     lock.unlink()
     assert head in rollback_if_marked(repo)
     assert (repo / "notes.txt").read_text() == "committed\n"
     assert not (repo / MARKER_NAME).exists()
+
+
+def owe_a_reset(tmp_path: Path) -> tuple[Path, str]:
+    """A bad commit whose reset a stale ``index.lock`` blocked: still owed."""
+    repo = make_repo(tmp_path / "repo")
+    (repo / "other.txt").write_text("other\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-m", "second file")
+    good = git(repo, "rev-parse", "HEAD").strip()
+    (repo / "notes.txt").write_text("bad code\n")
+    git(repo, "commit", "-am", "self-edit: bad")
+    marker(repo, rollback_to=good, committed=True, config_snapshot=None)
+    lock = repo / ".git" / "index.lock"
+    lock.write_text("")
+    assert rollback_if_marked(repo) == ""
+    lock.unlink()
+    return repo, good
+
+
+def test_a_retried_reset_never_rewinds_a_commit_made_since(tmp_path: Path) -> None:
+    """The owner fixed the box by hand before the next relaunch; the owed
+    reset is for a HEAD that is gone, so it is dropped, not run over them."""
+    repo, good = owe_a_reset(tmp_path)
+    (repo / "notes.txt").write_text("owner's fix\n")
+    git(repo, "commit", "-am", "owner fix")
+    fixed = git(repo, "rev-parse", "HEAD").strip()
+
+    assert rollback_if_marked(repo) == ""
+
+    assert git(repo, "rev-parse", "HEAD").strip() == fixed
+    assert (repo / "notes.txt").read_text() == "owner's fix\n"
+    assert not (repo / MARKER_NAME).exists()
+
+
+def test_a_retried_reset_never_overwrites_an_uncommitted_edit(
+    tmp_path: Path,
+) -> None:
+    repo, good = owe_a_reset(tmp_path)
+    (repo / "notes.txt").write_text("owner is mid-fix\n")
+
+    rollback_if_marked(repo)
+
+    assert (repo / "notes.txt").read_text() == "owner is mid-fix\n"
+    assert not (repo / MARKER_NAME).exists()
+
+
+def test_a_retried_reset_keeps_an_edit_to_an_untouched_file(tmp_path: Path) -> None:
+    repo, good = owe_a_reset(tmp_path)
+    (repo / "other.txt").write_text("owner's note\n")
+
+    assert good in rollback_if_marked(repo)
+
+    assert git(repo, "rev-parse", "HEAD").strip() == good
+    assert (repo / "notes.txt").read_text() == "committed\n"
+    assert (repo / "other.txt").read_text() == "owner's note\n"
+
+
+def test_a_marker_that_cannot_be_rewritten_stays_whole(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A full disk while rewriting the owed marker must neither raise out of
+    the boot handler (skipping the notice and the re-exec) nor leave a
+    truncated marker; the old one is whole, and repeating it is safe."""
+    config, history, good = booted(tmp_path)
+    config.write_text("bad\n")
+    marker(tmp_path, rollback_to="cafe1234", committed=True, config_snapshot=str(good))
+    before = (tmp_path / MARKER_NAME).read_text()
+
+    def full_disk(*args: object, **kwargs: object) -> None:
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr("chief.selfedit.rollback.restore_snapshot", full_disk)
+    monkeypatch.setattr(Path, "write_text", full_disk)
+    monkeypatch.setattr("chief.config_history.os.replace", full_disk)
+
+    assert "cafe1234" in rollback_if_marked(tmp_path, None, lambda args: None)
+    assert (tmp_path / MARKER_NAME).read_text() == before
+
+
+def test_an_unreadable_marker_undoes_nothing_and_does_not_raise(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / MARKER_NAME).write_text("")
+
+    assert rollback_if_marked(tmp_path) == ""
 
 
 def test_a_restore_that_hits_a_full_disk_keeps_the_config_half_owed(
@@ -409,12 +501,12 @@ def test_a_restore_that_hits_a_full_disk_keeps_the_config_half_owed(
     def full_disk(*args: object) -> Path:
         raise OSError("no space left on device")
 
-    monkeypatch.setattr("chief.selfedit.recovery.restore_snapshot", full_disk)
+    monkeypatch.setattr("chief.selfedit.rollback.restore_snapshot", full_disk)
     assert rollback_if_marked(tmp_path) == ""
 
     owed = json.loads((tmp_path / MARKER_NAME).read_text())
     assert owed == {"committed": False, "config_snapshot": str(good)}
-    monkeypatch.setattr("chief.selfedit.recovery.restore_snapshot", real)
+    monkeypatch.setattr("chief.selfedit.rollback.restore_snapshot", real)
     assert "config.yaml is back" in rollback_if_marked(tmp_path)
     assert config.read_text() == "good\n"
     assert not (tmp_path / MARKER_NAME).exists()
@@ -432,7 +524,7 @@ def test_only_the_half_still_owed_is_kept(
     def full_disk(*args: object) -> Path:
         raise OSError("no space left on device")
 
-    monkeypatch.setattr("chief.selfedit.recovery.restore_snapshot", full_disk)
+    monkeypatch.setattr("chief.selfedit.rollback.restore_snapshot", full_disk)
 
     assert "cafe1234" in rollback_if_marked(tmp_path, None, lambda args: None)
     owed = json.loads((tmp_path / MARKER_NAME).read_text())
@@ -496,7 +588,7 @@ def test_the_history_only_holds_configs_that_booted(tmp_path: Path) -> None:
     assert "rollback_if_marked" in source[: source.index("clear_marker(repo_root)")]
 
 
-@pytest.mark.parametrize("module", ["chief.selfedit.recovery", "chief.entrypoint"])
+@pytest.mark.parametrize("module", ["chief.selfedit.rollback", "chief.entrypoint"])
 def test_the_rollback_path_does_not_import_the_config_package(module: str) -> None:
     """A self-edit that breaks ``chief.config`` must still roll back, so nothing
     that runs before the boot-failure handler may import it."""
@@ -596,6 +688,7 @@ async def test_an_unrecorded_booted_config_is_recorded_for_the_marker(
     named = Path(json.loads((repo / MARKER_NAME).read_text())["config_snapshot"])
     assert named in snapshots(history)
     assert named.read_text() == "running\n"
+    assert named.stat().st_mode & 0o777 == 0o600
 
 
 async def test_a_restart_with_no_config_undo_says_so(

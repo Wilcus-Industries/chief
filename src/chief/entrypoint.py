@@ -12,8 +12,9 @@ from chief.install.basepin import resolve_pending
 from chief.install.migrate import migrate_instance
 from chief.instance_lock import AlreadyRunning, acquire_instance_lock
 from chief.selfedit.notice import mark_notice_rolled_back, take_restart_notice
-from chief.selfedit.recovery import clear_marker, restart_daemon, rollback_if_marked
+from chief.selfedit.recovery import clear_marker, restart_daemon
 from chief.selfedit.resume import resume_interrupted, resume_plan
+from chief.selfedit.rollback import rollback_if_marked
 from chief.subagents.notices import take_notices
 
 if TYPE_CHECKING:  # the runtime import stays inside the seatbelt below.

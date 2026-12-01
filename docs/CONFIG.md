@@ -232,7 +232,10 @@ files named by the timestamp format, inside `config-history/`, count as
 snapshots, so a hand-copied `known-good.yaml` in the directory is ignored.
 
 If an undo fails (a stale `.git/index.lock`, a full disk), the marker keeps
-just the part still owed and the next boot retries it. With nothing undone,
+just the part still owed and the next boot retries it. A retried code reset
+runs only while HEAD is still the commit being undone, and never overwrites a
+local edit (`git reset --keep`); otherwise it is dropped, since the owner is
+then fixing the box by hand. With nothing undone,
 chief does not re-exec itself; the service manager's relaunches keep failing
 until `config.yaml` (or git) is fixed by hand.
 

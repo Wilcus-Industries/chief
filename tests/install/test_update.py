@@ -21,7 +21,8 @@ from chief.install.commands import main
 from chief.install.release import cut_release
 from chief.install.update import abort_update, update
 from chief.selfedit.pipeline import SelfEditPipeline
-from chief.selfedit.recovery import MARKER_NAME, rollback_if_marked
+from chief.selfedit.recovery import MARKER_NAME
+from chief.selfedit.rollback import rollback_if_marked
 
 
 def git(repo: Path, *args: str) -> str:

@@ -116,8 +116,8 @@ def restore_snapshot(
         mode &= config_path.stat().st_mode & 0o777
     # Kept, not discarded: it may hold a hand edit the owner still wants.
     kept = _unused_name(failed_dir, now.strftime(STAMP_FORMAT))
-    _write_private(kept, current, mode)
-    _write_private(config_path, restored, mode, scratch_dir)
+    write_private(kept, current, mode)
+    write_private(config_path, restored, mode, scratch_dir)
     return kept
 
 
@@ -169,7 +169,7 @@ def record_snapshot(
     # Two *distinct* configs booting inside one second is not a real case;
     # add a counter suffix if it ever becomes one.
     written = history_dir / f"{now.strftime(STAMP_FORMAT)}.yaml"
-    _write_private(written, config, mode)
+    write_private(written, config, mode)
     # Skip the file just written: a box that boots with its clock set ahead
     # leaves a future-stamped entry sorting last forever, and once KEEP of
     # them exist this loop would otherwise unlink the live snapshot.
@@ -212,12 +212,23 @@ def _unused_name(directory: Path, stem: str) -> Path:
     return path
 
 
-def _write_private(
+def write_private(
     path: Path, data: bytes, mode: int, scratch_dir: Path | None = None
 ) -> None:
     """Write ``data`` to ``path`` at ``mode`` by an fsynced temp file and rename.
 
-    The temp file goes in ``scratch_dir`` (default: beside ``path``).
+    The file is never readable wider than ``mode``, and an interrupted write
+    leaves the old ``path`` whole.
+
+    Args:
+        path: The file to replace.
+        data: Its new contents.
+        mode: Its permission bits.
+        scratch_dir: Where the temp file goes; default beside ``path``. It must
+            be on the same filesystem as ``path``.
+
+    Raises:
+        OSError: The write or the rename failed.
     """
     # Created at 0600 rather than chmod'd after the write: these files hold
     # ``owner_handles``, and a plain write would sit at the umask default for

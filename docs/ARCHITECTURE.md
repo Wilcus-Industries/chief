@@ -139,7 +139,8 @@ through the adapter named on the `Message` that started it.
 - `pipeline.py` runs the done-check against your working tree, commits and writes
   the rollback marker on green, and **keeps your edits in place on red** so you
   can fix forward.
-- `recovery.py` handles restart and rollback.
+- `recovery.py` holds the rollback marker and fires the deferred restart;
+  `rollback.py` undoes a restart whose boot failed.
 - `notice.py` records the thread that asked, so the rebooted daemon reports
   "restart success" — or the rollback — back to the right place.
 
