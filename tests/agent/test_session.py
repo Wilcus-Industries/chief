@@ -466,7 +466,9 @@ async def test_inject_refuses_a_lock_held_by_compact_or_wipe(
         pass
 
     async with session.lock:
-        item = Injected("hello", consumed, lambda: requeued.append("hello"))
+        item = Injected(
+            "hello", consumed, lambda: requeued.append("hello"), sender="owner"
+        )
         assert session.inject(item) is False
     assert requeued == []
 

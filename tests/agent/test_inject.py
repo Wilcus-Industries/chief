@@ -92,7 +92,9 @@ def item(text: str, log: list[str]) -> Injected:
     async def consumed() -> None:
         log.append(f"consumed:{text}")
 
-    return Injected(text, consumed, lambda: log.append(f"leftover:{text}"))
+    return Injected(
+        text, consumed, lambda: log.append(f"leftover:{text}"), sender="owner"
+    )
 
 
 def open_inbox(*texts: str) -> tuple[Inbox, list[str]]:
@@ -133,7 +135,9 @@ async def test_a_raising_consume_hook_leaves_the_rest_for_close() -> None:
     async def boom() -> None:
         raise RuntimeError("hook failed")
 
-    inbox.offer(Injected("bad", boom, lambda: log.append("leftover:bad")))
+    inbox.offer(
+        Injected("bad", boom, lambda: log.append("leftover:bad"), sender="owner")
+    )
     inbox.offer(item("good", log))
     try:
         await inbox.take()
@@ -400,3 +404,17 @@ async def test_web_turn_streams_its_inbound_when_the_turn_begins(
         Message(channel="web", sender="owner", thread_key="web:main", text="hi")
     )
     assert queue.get_nowait() == {"type": "inbound", "thread": "web:main", "text": "hi"}
+
+
+async def test_an_injected_message_keeps_its_own_sender() -> None:
+    # A peer's message rides the same inbox as the owner's; it must not be
+    # stored as the owner's, or a pre_tool judge would trust it.
+    inbox = Inbox()
+    inbox.open()
+
+    async def consumed() -> None:
+        pass
+
+    inbox.offer(Injected("from a peer", consumed, lambda: None, sender="system"))
+    (taken,) = await inbox.take()
+    assert taken["sender"] == "system"

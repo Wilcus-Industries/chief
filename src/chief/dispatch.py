@@ -292,7 +292,11 @@ class Dispatcher:
         def leftover() -> None:
             requeue(message, ticket)  # the queue path now owns the record
 
-        if session.inject(Injected(message.text, consumed, leftover, message.at)):
+        if session.inject(
+            Injected(
+                message.text, consumed, leftover, message.at, sender=message.sender
+            )
+        ):
             return True
         ticket.done()
         return False

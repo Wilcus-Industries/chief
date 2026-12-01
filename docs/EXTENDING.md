@@ -248,14 +248,20 @@ Hooks let a package contribute per-turn context without touching core. Declare a
 `hooks:` block in the manifest (`module` + `register`); `build_app` scans
 installed, non-disabled packages and calls each `register(context, hooks)`.
 
-Four kinds:
+Five kinds:
 
 ```python
 PreTurnHook      = Callable[[TurnContext], Awaitable[str | None]]
 SessionStartHook = Callable[[TurnContext], Awaitable[str | None]]
 PostTurnHook     = Callable[[TurnResult, list[dict[str, Any]]], Awaitable[None]]
 PostToolHook     = Callable[[ToolCall, str], Awaitable[Annotate | Veto | None]]
+PreToolHook      = Callable[[ToolCall, ToolContext, list[dict]], Awaitable[Verdict | None]]
 ```
+
+A package can also add owner slash commands: `@hooks.command("name")` on an
+`async (args, message) -> str`. A name already taken (a built-in, or an earlier
+package) is refused and logged, never replaced. Commands only ever reach the
+owner — strangers never get past the dispatcher.
 
 `HookContext` gives a package `provider`, `models`, `config` (**sliced to just
 that package's `config_keys`**), `data_dir` (`data/hooks/<name>/`), `logger`,
@@ -295,6 +301,15 @@ Rules that matter:
   attribution are trusted structure neither can forge: a fetched page cannot
   ship its own `<hook source="screener">` and impersonate the screener. Apart
   from those delimiters, an annotated payload reaches the model byte-for-byte.
+- A `pre_tool` hook decides a call the gate would otherwise card, **and** one
+  on the approved list ("always" / `"*"`) — never a `never`, `read_only`, or
+  `CORE_APPROVED` one. Return `Verdict.ALLOW` (run, no card), `DENY` (refuse,
+  no card), `ASK` (card, even for an approved tool), or None (no opinion: the
+  lists decide). The strictest verdict across packages wins; a raise or timeout
+  counts as `ASK`. `messages` is the live turn transcript; a user message's
+  `sender` key (`owner`, `system`, `agent`; absent on old rows) is set by code
+  and is the only trustworthy authorship signal. `auto-tool-approval` is the
+  worked example.
 - Keep the hook module import-light. It is imported at boot; do expensive imports
   lazily inside the hook body. `packages/obsidian-memory/hooks.py` is the
   reference shim.

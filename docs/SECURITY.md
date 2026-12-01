@@ -73,10 +73,16 @@ is an approved *anything*.
    `server_login_complete`, the MCP OAuth tools — approved by core rather than by
    config because they only hand the owner a login link or take back what the
    owner pasted (see "MCP OAuth" below)
-3. **ASK + `read_only`** → auto-approved and announced (except on iMessage).
-4. **ASK otherwise** → approval card. Deliberately *not* announced — the card
+3. **`pre_tool` hooks** (`hooks/pretool.py`) — for every call not already NEVER,
+   `CORE_APPROVED`, or `read_only`, *including* approved/"always" ones. ALLOW
+   runs it (`hook:<pkg>:allow`, announced), DENY refuses it with `hook_denied`
+   (`hook:<pkg>:deny`; its announce suffix is not the gate's, so iMessage stays
+   silent), ASK cards it even if approved (`hook:<pkg>:ask+card:<answer>`),
+   None falls through. Strictest verdict wins; a raising or slow hook is ASK.
+4. **ASK + `read_only`** → auto-approved and announced (except on iMessage).
+5. **ASK otherwise** → approval card. Deliberately *not* announced — the card
    already shows the call, and a second line would double it.
-5. **NEVER** → returns an error *string* to the model, not an exception. The turn
+6. **NEVER** → returns an error *string* to the model, not an exception. The turn
    continues and the model sees the denial.
 
 `ASK` is never terminal; it always resolves to NEVER or APPROVED.
@@ -95,10 +101,33 @@ owner explicitly authorises afterwards.
 These are behavioural, not enforcement: a model that ignores them still hits the
 gate on the next call. The enforcement is the list check above.
 
+### pre_tool and auto-tool-approval — accepted risks
+
+The `pre_tool` seam lets **any installed package** answer cards on the owner's
+behalf — the owner's call: a package already runs in-process, so this adds no
+power it lacked. `auto-tool-approval` (bundled) uses it for an owner-toggled
+auto mode (`/auto-mode`, `/auto-mode-this-session`; off by default) in which
+the `tool-approval` classifier answers ALLOW/DENY. What keeps it honest:
+
+- The judge sees user and assistant messages, never tool results, and labels
+  each by its stored `sender` (`provider.base.SENDER_KEY`), set by code where
+  the message arrives — owner turns and owner injections are `owner`, wakes and
+  peer injections `system`, subagent briefs `agent`. Every body is
+  HTML-escaped, so no text can forge an owner block. Only an `owner` block can
+  approve; the owner overrules a DENY by saying so in chat.
+- A classifier failure is ASK (a card), never an allow.
+
+Accepted by the owner, not defended: there is **no hard floor** — in auto mode
+the judge alone decides self-edit, restart, config edits, sends to other
+people, and edits to its own prompt (`classifiers/tool-approval.md`) or mode
+file. Put anything that must never run unasked in `gate.never`. TypeSafe, when
+configured, receives the owner's recent messages and the call's arguments.
+
 ### read_only is a narrow promise
 
 `ToolSpec.read_only` means "a pure read — no filesystem write, network, state, or
-send". It is the **only** thing that gets auto-approved. Exactly four tools set
+send". It is the only thing *core* auto-approves (a `pre_tool` hook can too,
+above). Exactly four tools set
 it today: `load_skill`, `read_file`, `grep`, `end_turn_silent`. `model_tools.py` leaves it False on
 purpose and comments why — it is gray by construction, so the gate should ask.
 
@@ -620,8 +649,10 @@ own reply for input.
 3. **Nothing a stranger sends ever runs a turn**, and **stranger content is never
    persisted**. **Nothing is auto-sent to a non-owner audience** — whoever
    triggered the turn — and **only the owner answers an approval card**.
-4. **Nothing is auto-approved except tools explicitly marked `read_only=True`
-   and the two `CORE_APPROVED` login tools.**
+4. **Nothing is auto-approved except tools explicitly marked `read_only=True`,
+   the two `CORE_APPROVED` login tools, and calls an installed package's
+   `pre_tool` hook ALLOWs** — and a hook can never touch `never`, `read_only`,
+   or `CORE_APPROVED`, and fails toward a card.
 5. **A hallucinated tool name never raises a card and never persists an "always".**
 6. **Every executed or denied call produces exactly one audit line.**
 7. **Announcement failure must never break a tool call.** Budget notices and the
