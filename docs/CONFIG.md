@@ -230,8 +230,10 @@ matters because a bare `owner_handles: +15551234567` parses as the integer
   failed write is logged, never raised.
 - **`python -m chief.config_apply dotted.key=<yaml-value>`** is the CLI package
   installers must use. The RHS goes through `yaml.safe_load`, so bools, numbers,
-  and lists work. It exists so `install.sh` scripts set keys byte-exactly instead
-  of the model retyping YAML (#185).
+  and lists work. All the arguments are one write, so keys only valid together
+  (`imessage.owner_db_path` + `imessage.self_handles`) go in one call. It exists
+  so `install.sh` scripts set keys byte-exactly instead of the model retyping
+  YAML (#185).
 
 **`config.yaml` is gitignored, so git is not what rolls back a bad config
 write** — git only restores what it tracks, and tracking this file would push

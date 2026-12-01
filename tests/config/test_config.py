@@ -405,6 +405,26 @@ def test_config_apply_parses_dotted_yaml_values(
     assert loaded == {"imessage": {"enabled": True, "owner_handles": ["+1", "+2"]}}
 
 
+def test_config_apply_writes_settings_valid_only_together_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Dedicated mode refuses owner_db_path without self_handles: written one at
+    # a time, the first would fail validation.
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "config.yaml").write_text("imessage:\n  mode: dedicated\n")
+    config_apply_main(
+        [
+            "imessage.owner_db_path=/Users/owner/Library/Messages/chat.db",
+            'imessage.self_handles=["chief@example.com"]',
+        ]
+    )
+    config = load_config(tmp_path / "config.yaml")
+    assert config.imessage_owner_db_path == Path(
+        "/Users/owner/Library/Messages/chat.db"
+    )
+    assert config.imessage_self_handles == ("chief@example.com",)
+
+
 def test_load_raw_rejects_duplicate_top_level_keys(tmp_path: Path) -> None:
     # PyYAML's silent last-wins let a triple-appended config block pass every
     # check in prod (audit H5) — the strict loader fails the second copy.
