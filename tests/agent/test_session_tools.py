@@ -239,6 +239,21 @@ async def test_create_with_an_unknown_model_errors_and_writes_nothing(
     assert await store.channel("cli:new") is None  # no row created
 
 
+async def test_create_refuses_model_or_effort_on_own_thread(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    """Own thread goes through `switch_model`'s gate, not `session`'s."""
+    await store.ensure_session("cli:self", "cli")
+    registry, manager = make_registry(store)
+    session = await manager.get_or_create("cli:self", "cli")
+    for kwargs in ({"model": "opus"}, {"effort": "high"}):
+        result = await registry.dispatch(
+            call("create", thread_key="cli:self", **kwargs), context=CTX
+        )
+        assert result.startswith("error:") and "switch_model" in result
+    assert (session.model, session.effort) != ("opus", "high")
+
+
 async def test_create_builds_an_existing_threads_session_on_its_own_channel(
     engine: AsyncEngine, store: MessageStore
 ) -> None:

@@ -23,6 +23,7 @@ _SPEC = ToolSpec(
         "its reasoning effort (e.g. low|medium|high; off sends none, default "
         "clears it). On a thread that already exists they update its "
         "overrides (with none, create just reports the thread already exists). "
+        "model/effort refuse your own thread: use switch_model there. "
         "action=delete needs `thread_key` and removes the thread entirely. "
         "action=clear needs `thread_key` and wipes its transcript, keeping the "
         "row. delete/clear refuse your own thread and any thread mid-turn."
@@ -110,6 +111,9 @@ def register_session_tools(
         model: str | None,
         effort: str | None,
     ) -> str:
+        if (model or effort) and thread_key == context.thread_key:
+            # Else an "always"-approved `session` would skip switch_model's gate.
+            return "error: set your own thread's model with switch_model (or /effort)"
         stream_policy = None
         if policy is not None:
             try:
