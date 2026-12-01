@@ -127,7 +127,7 @@ class SamplingPolicy:
         self, model: str, error: ProviderError, sent: Sampling, notes: list[str]
     ) -> Sampling:
         """Return what to send after ``error``; re-raise it when no retry helps."""
-        refused = _refused(error, sent, {model, self._alias(model).model})
+        refused = _refused(error, sent, self._alias(model).model)
         if refused == _TEMPERATURE:
             notes.append(self._learn(model, _TEMPERATURE, error))
             return replace(sent, temperature=False)
@@ -185,16 +185,17 @@ class SamplingPolicy:
         return self._aliases.get(model) or AliasSpec(backend="default", model=model)
 
 
-def _refused(error: ProviderError, sent: Sampling, models: Set[str]) -> str | None:
+def _refused(error: ProviderError, sent: Sampling, model_id: str) -> str | None:
     """Name the setting this call sent that a 400's error message names, if any.
 
-    ``models`` are the ids the call went out under; a message echoing one
-    (``phi-4-reasoning`` is not a valid model ID) does not name a setting.
+    ``model_id`` is the id the provider saw (never the alias name, which it did
+    not); a message echoing it (``phi-4-reasoning`` is not a valid model ID)
+    does not name a setting.
     """
     match = _BAD_REQUEST.search(str(error))
     if match is None:
         return None
-    ids = models | {model.rsplit("/", 1)[-1] for model in models}
+    ids = {model_id, model_id.rsplit("/", 1)[-1]}
     echoed = "|".join(map(re.escape, sorted(ids, key=len, reverse=True)))
     message = re.sub(rf"\b(?:{echoed})\b", " ", _message(match.group(1)), flags=re.I)
     # Temperature first: "temperature is not supported with reasoning" refuses

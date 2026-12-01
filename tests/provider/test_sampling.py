@@ -229,6 +229,17 @@ async def test_a_400_whose_message_names_neither_setting_gets_the_hint(
     assert (len(backend.sent), written) == (1, [])
 
 
+async def test_an_alias_named_like_a_setting_still_hears_its_refusal() -> None:
+    # Only the id the provider saw is cut from its message, not the alias name.
+    alias = AliasSpec("proxy", "acme/r1")
+    body = json.dumps({"error": {"message": "reasoning is not supported"}})
+    backend = Backend(lambda sent: body if sent.effort else None)
+    policy, written = make_policy(backend, {"reasoning": alias})
+    await final(policy, model="reasoning")
+    assert [sent.effort for sent in backend.sent] == ["medium", None]
+    assert written == [("reasoning", "effort", alias)]
+
+
 async def test_a_non_400_error_is_neither_retried_nor_hinted() -> None:
     class Down(Backend):
         async def stream(
