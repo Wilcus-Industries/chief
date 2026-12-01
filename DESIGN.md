@@ -29,9 +29,6 @@ comes as packages. Linux gets the same core, just without the macOS defaults.
    group etiquette, when to escalate — is prompt/policy the agent applies.
 4. **The agent edits itself.** Config, prompts, skills, and its own source — through a
    guarded pipeline (branch → done-check green → restart → healthcheck → rollback).
-5. **Design clean for eventual publicity.** No personal data hardcoded, secrets in
-   env/files, generic naming. Docs/packaging investment comes later.
-6. **Small files.** 300-line cap per production file (STYLEGUIDE, CI-enforced).
 
 ## Language & stack
 
@@ -241,30 +238,3 @@ conversation *is* onboarding: the agent introduces itself, offers packages, and 
 the owner says "set up iMessage" it runs BUILD-IMESSAGE — walking the Full Disk
 Access / Automation permission steps interactively (chief texts only the owner by
 default; engaging anyone else is a later, owner-driven ask).
-
-## v1 acceptance (the demo that retires old chief)
-
-Fresh install on a Mac → onboard via web UI → agent sets up iMessage → owner
-texts it and it answers → owner asks for a monitor on a thread and a recurring
-errand, both fire correctly → agent installs the Google package and reads the
-calendar.
-
-## What dies (vs. the old tree)
-
-- Per-platform engine stacks and their near-twin builders (`app.py`).
-- Telegram/Discord adapters in core (return later as BUILD packages if wanted).
-- Watches + watch candidates (become agent-created monitors).
-- Group-chat behavior branches, guest admission state machine, receptionist tools
-  (behavioral policy or later packages). Core carries a group's chat identity as
-  `thread_key` and nothing more — no membership tracking, no group etiquette.
-- The Copilot SDK backend, premium-request budgeting, category routing table
-  (replaced by provider seam + agent model switching).
-- The ~120-field config surface (core keeps a small set; packages bring their own
-  keys).
-
-## Process
-
-Design doc (this) → PRD via `/to-prd` → slices via `/to-issues` → build via
-`/orchestrate`. TDD throughout; unit/contract tests in CI from commit one; live
-e2e suites on a live macOS box (channel builds, package installs) run on-demand,
-not CI-blocking.
