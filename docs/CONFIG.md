@@ -143,7 +143,8 @@ Notes on specific keys:
   sending `models.temperature` to it. A bare `off`/`no` counts as off. Effort,
   first match wins: the alias's `effort: off`, then the thread's `/effort
   <level>` (kept on its session row; `/effort off` sends none, `/effort default`
-  clears it, bare `/effort` says what is sent), then the alias's level, then
+  clears it, bare `/effort` says what is sent; the agent's `session` create
+  `effort` sets it the same way), then the alias's level, then
   `medium`. Background calls (compaction, classifiers, the screen) have no
   thread level. Wire: the `openai` kind sends a top-level `reasoning_effort`,
   the `anthropic` kind `output_config.effort`.

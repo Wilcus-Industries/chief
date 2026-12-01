@@ -14,7 +14,7 @@ from chief.cron.service import CronService
 from chief.monitors.service import MonitorService
 from chief.persistence.store import MessageStore
 from chief.provider.model_names import UnknownModelError, validate_model_name
-from chief.provider.sampling import MEDIUM
+from chief.provider.sampling import DEFAULT, MEDIUM
 from chief.skills import SkillLibrary
 from chief.subagents.pool import SubagentPool
 
@@ -200,7 +200,7 @@ class CommandSet:
         alias = self._alias_settings.get(session.model)
         configured = alias.effort if alias else None
         off = f"config has {session.model} effort off"
-        if args == "default":
+        if args == DEFAULT:
             await self._manager.set_effort(tk, channel, None)
         elif args:
             await self._manager.set_effort(tk, channel, args)
