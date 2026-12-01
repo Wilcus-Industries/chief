@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -933,7 +933,7 @@ def home(
     if hasattr(os, "listxattr"):
         # The machine's own directories above the home may carry an ACL (a CI
         # runner's /home does), which is not what any test here is about.
-        real = os.listxattr
+        real: Callable[..., list[str]] = os.listxattr  # type: ignore[attr-defined, unused-ignore]
 
         def listxattr(path: Any, *args: Any, **kwargs: Any) -> list[str]:
             if Path(path) in made.parents:
@@ -941,6 +941,16 @@ def home(
             return real(path, *args, **kwargs)
 
         monkeypatch.setattr(os, "listxattr", listxattr)
+    # Likewise their modes: a dedicated box's checkout is group-writable, and
+    # the pytest cache lives inside it.
+    real_stat = os.stat
+
+    def stat_(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        if isinstance(path, (str, Path)) and Path(path) in made.parents:
+            path = made
+        return real_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", stat_)
     yield made
     shutil.rmtree(made, ignore_errors=True)
 
@@ -1224,7 +1234,7 @@ def test_a_posix_acl_inside_a_grant_is_refused(
     notes = home / "notes"
     notes.mkdir()
     (notes / "shared.txt").write_text("x")
-    real = os.listxattr
+    real: Callable[..., list[str]] = os.listxattr  # type: ignore[attr-defined, unused-ignore]
 
     def listxattr(path: Any, *args: Any, **kwargs: Any) -> list[str]:
         if Path(path).name == "shared.txt":
@@ -1243,7 +1253,7 @@ def test_a_posix_acl_above_a_grant_is_refused_with_setfacl(
 ) -> None:
     notes = home / "notes"
     notes.mkdir()
-    real = os.listxattr
+    real: Callable[..., list[str]] = os.listxattr  # type: ignore[attr-defined, unused-ignore]
 
     def listxattr(path: Any, *args: Any, **kwargs: Any) -> list[str]:
         if Path(path) == home:
@@ -1616,11 +1626,12 @@ def _record(base: Path) -> Path:
 def _account_report(
     base: Path,
     monkeypatch: pytest.MonkeyPatch,
-    user: str = "chief",
+    user: str | None = None,
     mode: int = 0o644,
     uid: int | None = None,
 ) -> Path:
-    """Write the sealed account record naming ``user`` under ``base``.
+    """Write the sealed account record naming ``user`` (default: a made-up
+    ``chief``) under ``base``.
 
     `chief_account` resolves the name through `pwd.getpwnam`, so passwd is
     faked: `chief` gets a made-up uid, `root` and the caller keep their real
@@ -1628,7 +1639,12 @@ def _account_report(
     `sudo userdel --remove <user>` steps.
     """
     uids = {"chief": FAKE_CHIEF_UID, "custom": FAKE_CHIEF_UID + 1, "root": 0}
-    uids[getpass.getuser()] = os.getuid()
+    # On a dedicated box the suite runs AS chief: its real uid replaces the
+    # made-up one only when the test names the caller on purpose.
+    if user == getpass.getuser():
+        uids[user] = os.getuid()
+    uids.setdefault(getpass.getuser(), os.getuid())
+    user = user or "chief"
 
     def getpwnam(name: str) -> pwd.struct_passwd:
         if name not in uids:
