@@ -26,7 +26,7 @@ TEMPLATE = Path(__file__).parents[2] / "config.default.yaml"
 def test_defaults_when_no_file(tmp_path: Path) -> None:
     config = load_config(tmp_path / "missing.yaml")
     assert config.default_model
-    assert config.max_concurrent_sessions == 4
+    assert config.max_concurrent_sessions == 10
 
 
 def test_shell_timeout_defaults_to_20s(tmp_path: Path) -> None:

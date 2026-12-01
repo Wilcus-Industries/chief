@@ -69,7 +69,7 @@ login registers is `http://127.0.0.1:<web_port>/oauth/callback`.
 | `provider_aliases.<n>` | `provider_aliases` | `dict[str,AliasSpec]` | `{}` | — |
 | `db_path` | `db_path` | `Path` | `data/chief.db` | `CHIEF_DB_PATH` |
 | `socket_path` | `socket_path` | `Path` | `data/chief.sock` | `CHIEF_SOCKET_PATH` |
-| `max_concurrent_sessions` | same | `int` | `4` | `CHIEF_MAX_CONCURRENT_SESSIONS` |
+| `max_concurrent_sessions` | same | `int` | `10` | `CHIEF_MAX_CONCURRENT_SESSIONS` |
 | *(secret file)* | `openrouter_api_key` | `str` | `""` | `OPENROUTER_API_KEY` |
 | *(secret file)* | `typesafe_api_key` | `str` | `""` | `TYPESAFE_API_KEY` |
 | `typesafe.base_url` | `typesafe_base_url` | `str` | `https://api.typesafe.ai/v1` | — |
