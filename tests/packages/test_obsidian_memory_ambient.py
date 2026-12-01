@@ -324,6 +324,19 @@ async def test_accepted_hits_land_in_the_hook_block_as_pointers_not_content(
     assert "shingles above the north corner" not in system
 
 
+def test_gate_payload_names_the_half_that_found_the_candidate() -> None:
+    from chief_obsidian_memory.judge import _payload
+    from chief_obsidian_memory.retrieval import BOTH, KEYWORD, SEMANTIC, SearchHit
+
+    said = {
+        source: _payload("t", SearchHit("n.md", "H", "b", 1.0, source))
+        for source in (SEMANTIC, KEYWORD, BOTH)
+    }
+    assert "(matched by meaning)" in said[SEMANTIC]
+    assert "(matched by exact keyword)" in said[KEYWORD]
+    assert "(matched by meaning and exact keyword)" in said[BOTH]
+
+
 async def test_run_judge_truncates_to_the_token_cap(tmp_path: Path) -> None:
     from chief_obsidian_memory.judge import run_judge
     from chief_obsidian_memory.retrieval import SearchHit

@@ -58,8 +58,9 @@ def register(context: HookContext, hooks: PackageHookRegistrar) -> None:
     @hooks.pre_turn
     async def recall(turn: TurnContext) -> str | None:
         # Owner-gate + cadence stay on the event loop, first and cheap: private
-        # vault data never enters a non-owner turn, a non-owner turn never
-        # advances the owner's cadence, and neither ever reaches the thread.
+        # vault data never enters a non-owner turn and a refused turn never
+        # advances any cadence or reaches the thread. The one exception is a
+        # system wake on an ambient_threads thread, which recalls and counts.
         if not _recall_allowed(turn, settings):
             return None
         counters[turn.thread_key] = counters.get(turn.thread_key, 0) + 1

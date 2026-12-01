@@ -82,7 +82,7 @@ def _parser() -> argparse.ArgumentParser:
     links.set_defaults(run=_links)
 
     rel = sub.add_parser(
-        "related", parents=[common], help="semantic hits widened by wikilinks"
+        "related", parents=[common], help="search hits widened by wikilinks"
     )
     rel.add_argument("query")
     rel.add_argument("--k", type=int, default=MemorySettings().top_k)

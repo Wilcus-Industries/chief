@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from chief.classifiers import Classifier, ClassifierError
+from chief_obsidian_memory.retrieval import BOTH, KEYWORD, SEMANTIC
 
 if TYPE_CHECKING:
     from chief_obsidian_memory.retrieval import SearchHit
@@ -37,12 +38,12 @@ if TYPE_CHECKING:
 CLASSIFIER_NAME = "memory-relevance"
 RELEVANT = "RELEVANT"
 
-# How the candidate reached the gate, in words the prompt can reason about.
-# Keyed by the source tags index.py stamps onto a hit.
+# How the candidate reached the gate, in words the prompt can reason about,
+# keyed by the provenance tag retrieval stamps onto each hit.
 _MATCHED_BY = {
-    "sem": "meaning",
-    "kw": "exact keyword",
-    "both": "meaning and exact keyword",
+    SEMANTIC: "meaning",
+    KEYWORD: "exact keyword",
+    BOTH: "meaning and exact keyword",
 }
 
 _NUDGE_HEADER = (
