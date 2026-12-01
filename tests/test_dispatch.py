@@ -7,11 +7,12 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from chief.adapters.base import Adapter, Message
+from chief.agent.compaction import Compactor
 from chief.agent.manager import SessionManager
 from chief.agent.silent_tool import register_end_turn_silent_tool
 from chief.approvals import Approval, ApprovalBroker
 from chief.bus import Event, EventBus
-from chief.dispatch import Dispatcher
+from chief.dispatch import COMPACT_NOTICE, Dispatcher
 from chief.hub import ObserverHub
 from chief.persistence.db import make_session_factory
 from chief.persistence.store import MessageStore
@@ -28,6 +29,7 @@ from chief.provider.base import (
 from chief.selfedit.recovery import RestartController
 from chief.strangers import StrangerLog
 from chief.tools import Tool, ToolContext, ToolRegistry
+from tests.agent.test_compaction import FixedWindow, chat
 from tests.fakes import FakeProvider, text_turn, tool_turn
 
 
@@ -611,3 +613,31 @@ async def test_a_silent_turn_sends_nothing(store: MessageStore) -> None:
         Message(channel="imessage", sender="owner", thread_key="+1555", text="alert")
     )
     assert adapter.sent == []
+
+
+async def test_only_the_owner_is_told_a_compaction_is_running(
+    store: MessageStore,
+) -> None:
+    async def run(sender: str, thread: str) -> list[str]:
+        provider = FakeProvider([text_turn("note"), text_turn("reply")])
+        manager = SessionManager(
+            provider=provider,
+            tools_factory=lambda thread, channel: ToolRegistry(),
+            store=store,
+            default_model="m",
+            system_prompt="s",
+            max_concurrent=4,
+            compactor=Compactor(provider, "m", FixedWindow(100), keep_recent=2),
+        )
+        await store.ensure_session(thread, "cli")
+        await store.append(thread, chat(10))
+        dispatcher = Dispatcher(manager)
+        adapter = RecordingAdapter()
+        dispatcher.register(adapter)
+        await dispatcher.handle(
+            Message(channel="cli", sender=sender, thread_key=thread, text="hi")
+        )
+        return [text for _, text in adapter.sent]
+
+    assert COMPACT_NOTICE in await run("owner", "cli:a")
+    assert COMPACT_NOTICE not in await run("system", "cli:b")

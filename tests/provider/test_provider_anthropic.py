@@ -7,8 +7,15 @@ import httpx
 import pytest
 
 from chief.provider.anthropic import AnthropicProvider
-from chief.provider.anthropic_wire import EMPTY_TURN, PRICES, to_anthropic_request
-from chief.provider.base import Completion, ProviderError, TextDelta, ToolCall, ToolSpec
+from chief.provider.anthropic_wire import PRICES, to_anthropic_request
+from chief.provider.base import (
+    EMPTY_TURN,
+    Completion,
+    ProviderError,
+    TextDelta,
+    ToolCall,
+    ToolSpec,
+)
 
 
 def sse_body(events: list[dict[str, Any]]) -> str:

@@ -13,7 +13,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from chief.agent.loop import run_turn
-from chief.budget import Budget, BudgetState
+from chief.agent.turn_budget import SpendStop
+from chief.budget import Budget, BudgetState, BudgetStatus
 from chief.hooks.posttool import PostTool
 from chief.provider.base import Provider, Usage
 from chief.subagents.run import SubagentRun
@@ -71,14 +72,21 @@ async def drive(
         idle_timeout: Returns the idle limit in seconds, read when the run goes
             idle so a retune applies.
     """
-
-    async def spent(usage: Usage) -> None:  # per call: a cancel loses nothing
-        if deps.budget is not None:
-            await deps.budget.record(f"subagent:{run.agent.name}", usage.cost)
-
     try:
         while True:
-            model = await _model(run, deps)
+            status = await deps.budget.status() if deps.budget is not None else None
+            model = _model(run, deps, status)
+            spend = SpendStop(status)
+
+            async def spent(usage: Usage, spend: SpendStop = spend) -> None:
+                # Recorded per call, so a cancel loses nothing.
+                if deps.budget is not None:
+                    await deps.budget.record(f"subagent:{run.agent.name}", usage.cost)
+                await spend.on_usage(usage)
+
+            def stop(spend: SpendStop = spend) -> bool:
+                return run.finished_result is not None or spend.stop()
+
             if model is None:
                 return report(run, run.ended("stopped: budget exhausted"))
             async with deps.slots:  # held only while a turn runs, never idle
@@ -92,13 +100,17 @@ async def drive(
                         on_delta=_drop_delta,
                         post_tool=deps.post_tool,
                         injections=run,
-                        stop=lambda: run.finished_result is not None,
+                        stop=stop,
                         on_usage=spent,
                     )
                 finally:
                     run.running = False
             if run.finished_result is not None:
                 return report(run, run.finished_result)
+            if spend.stop() and run.messages[-1].get("role") != "assistant":
+                # The stop cut the turn off after a tool batch (a final answer
+                # that spent the rest is still delivered): downgrade or stop.
+                continue
             if not run.inbox and not run.messaged_parent:
                 return report(run, result.text)
             timeout = idle_timeout()
@@ -114,9 +126,8 @@ async def drive(
         report(run, run.ended(f"failed: {exc}"))
 
 
-async def _model(run: SubagentRun, deps: RunDeps) -> str | None:
+def _model(run: SubagentRun, deps: RunDeps, status: BudgetStatus | None) -> str | None:
     """Pick the run's next model: its own, else the downgrade, else None (stop)."""
-    status = await deps.budget.status() if deps.budget is not None else None
     if status is None or status.state is not BudgetState.EXHAUSTED:
         return run.agent.model or deps.default_model
     return deps.downgrade_model

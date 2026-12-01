@@ -11,7 +11,7 @@ of a parallel round in a single user message).
 import logging
 from typing import Any
 
-from chief.provider.base import ToolSpec, parse_arguments
+from chief.provider.base import EMPTY_TURN, ToolSpec, parse_arguments
 
 logger = logging.getLogger(__name__)
 
@@ -28,9 +28,6 @@ PRICES: dict[str, tuple[float, float]] = {
 }
 
 
-# Sent in place of an empty assistant turn: the Messages API rejects empty
-# content, and one empty reply would otherwise 400 every later turn.
-EMPTY_TURN = "(no reply)"
 _warned: set[str] = set()
 
 

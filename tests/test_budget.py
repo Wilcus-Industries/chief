@@ -3,10 +3,11 @@
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from chief.agent.manager import SessionManager
+from chief.agent.turn_budget import BUDGET_STOP_TEXT
 from chief.budget import Budget, BudgetState
 from chief.persistence.db import make_session_factory
 from chief.persistence.store import MessageStore
-from chief.provider.base import Completion, ProviderEvent, Usage
+from chief.provider.base import Completion, ProviderEvent, ToolCall, Usage
 from chief.tools import ToolRegistry
 from tests.fakes import FakeProvider
 
@@ -106,3 +107,21 @@ async def test_turn_cost_is_recorded(engine: AsyncEngine, store: MessageStore) -
     session = await manager.get_or_create("cli:t", "cli")
     await session.run_turn("hi", noop_delta)
     assert (await budget.status()).spent == 0.25
+
+
+async def test_a_turn_stops_calling_tools_once_it_spends_the_rest(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    def costed_call(n: int) -> list[ProviderEvent]:
+        call = ToolCall(id=f"c{n}", name="look", arguments={"n": n})
+        return [Completion(text="", tool_calls=(call,), usage=Usage(cost=0.6))]
+
+    budget = make_budget(engine, cap=1.0)
+    provider = FakeProvider([costed_call(1), costed_call(2), costed_call(3)])
+    manager = make_manager(provider, store, budget)
+    session = await manager.get_or_create("cli:t", "cli")
+    result = await session.run_turn("hi", noop_delta)
+    # $1.20 spent against $1.00 left: no third call.
+    assert len(provider.calls) == 2
+    assert result.text == BUDGET_STOP_TEXT  # never an empty reply
+    assert result.notice is not None and "exhausted" in result.notice

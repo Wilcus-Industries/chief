@@ -20,7 +20,7 @@ long transcript costs most and helps least; owner threads keep the window.
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
 from chief.provider.base import Completion, Provider, for_model
@@ -130,6 +130,8 @@ class Compactor:
         *,
         model: str | None = None,
         force: bool = False,
+        on_start: Callable[[], Awaitable[None]] | None = None,
+        overhead: int = 0,
         thread: tuple[str, str] | None = None,
     ) -> list[dict[str, Any]] | None:
         """Compact ``messages`` into a summary note plus the recent tail.
@@ -139,17 +141,26 @@ class Compactor:
             model: The thread's current model, used to look up the window;
                 defaults to the summarizer model.
             force: Bypass the threshold and compact any old history.
+            on_start: Awaited once, just before the summary call, when a
+                compaction is actually going to run; a failure is only logged.
+            overhead: Tokens sent besides the transcript (system prompt, tool
+                specs, hook context), counted toward the window threshold.
             thread: ``(thread_key, channel)``, for the message budget.
 
         Returns:
             The compacted transcript, or None when nothing needs compacting.
         """
-        if not force and not await self._due(messages, model, thread):
+        if not force and not await self._due(messages, model, thread, overhead):
             return None
         split = self._split_index(messages)
         old, recent = messages[:split], messages[split:]
         if not old:
             return None
+        if on_start is not None:
+            try:
+                await on_start()
+            except Exception:
+                logger.exception("compaction on_start callback failed")
         summary = await self._summarize(old)
         if not summary:
             # A model refusal / content-filter / empty stream yields no summary.
@@ -160,11 +171,22 @@ class Compactor:
         logger.info("compacted %d messages into a note, kept %d", len(old), len(recent))
         return [{"role": "system", "content": NOTE_PREFIX + summary}, *recent]
 
+    async def usage(
+        self,
+        messages: list[dict[str, Any]],
+        model: str | None = None,
+        overhead: int = 0,
+    ) -> tuple[int, int, int]:
+        """(estimated tokens, compaction threshold, window) for a transcript."""
+        window = await self._resolver.resolve(model or self._model)
+        return estimate_tokens(messages) + overhead, int(self._ratio * window), window
+
     async def _due(
         self,
         messages: list[dict[str, Any]],
         model: str | None,
         thread: tuple[str, str] | None,
+        overhead: int = 0,
     ) -> bool:
         if (
             self._message_budget > 0
@@ -178,8 +200,8 @@ class Compactor:
             >= self._message_budget // 4
         ):
             return True
-        window = await self._resolver.resolve(model or self._model)
-        return estimate_tokens(messages) >= int(self._ratio * window)
+        used, threshold, _ = await self.usage(messages, model, overhead)
+        return used >= threshold
 
     def _split_index(self, messages: list[dict[str, Any]]) -> int:
         """Return the first user message at or past the tail mark."""

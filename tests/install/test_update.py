@@ -397,6 +397,47 @@ def test_abort_command_reverts_and_clears(box: Path, upstream: Path) -> None:
     assert basepin.read_pending(box) is None
 
 
+def _with_lock(upstream: Path, box: Path) -> None:
+    """Give both sides a committed uv.lock, as every real install has."""
+    _write(upstream / "uv.lock", 'name = "chief"\nversion = "0.3.0"\n')
+    _commit(upstream, "lock")
+    git(upstream, "tag", "-f", "v0.3.0")
+    git(box, "pull", "-q", "origin", "main")
+    basepin.write_base(box, git(box, "rev-parse", "HEAD").strip())
+
+
+def test_an_uncommitted_lock_rewrite_never_blocks_an_update(
+    box: Path, upstream: Path
+) -> None:
+    """`uv run` rewriting uv.lock is not an edit the owner made (#157)."""
+    _with_lock(upstream, box)
+    _release(upstream, "0.4.0", upstream / "README.md", "new\n")
+    (box / "uv.lock").write_text('name = "chief"\nversion = "0.3.0"\n# churn\n')
+    assert update(repo_dir=box, say=lambda _: None) == 0
+    assert "churn" not in (box / "uv.lock").read_text()
+
+
+def test_lock_drift_beside_other_edits_is_left_for_the_dirty_guard(
+    box: Path, upstream: Path
+) -> None:
+    """An applied-but-uncommitted update must not lose the release's lock."""
+    _with_lock(upstream, box)
+    _release(upstream, "0.4.0", upstream / "README.md", "new\n")
+    (box / "uv.lock").write_text('name = "chief"\nversion = "0.4.0"\n')
+    (box / "README.md").write_text("pending\n")
+    assert update(repo_dir=box, say=lambda _: None) == 1
+    assert "0.4.0" in (box / "uv.lock").read_text()
+
+
+def test_a_conflicting_lock_takes_the_release_side(box: Path, upstream: Path) -> None:
+    _with_lock(upstream, box)
+    _self_edit(box, box / "uv.lock", 'name = "chief"\nversion = "0.3.0"\n# box\n')
+    _write(upstream / "uv.lock", 'name = "chief"\nversion = "0.4.0"\n')
+    _release(upstream, "0.4.0", upstream / "README.md", "new\n")
+    assert update(repo_dir=box, say=lambda _: None) == 0
+    assert (box / "uv.lock").read_text() == 'name = "chief"\nversion = "0.4.0"\n'
+
+
 def test_a_resolved_collision_commits_once_and_advances(
     box: Path, upstream: Path
 ) -> None:
@@ -450,6 +491,47 @@ def test_release_bumps_tags_and_pushes(tmp_path: Path, upstream: Path) -> None:
     assert "v0.4.0" in git(remote, "tag", "--list")
     assert published == ["v0.4.0"]
     assert not git(upstream, "status", "--porcelain").strip()
+
+
+def test_release_bumps_the_lockfile_copy_of_the_version_too(
+    tmp_path: Path, upstream: Path
+) -> None:
+    """A stale lock version makes every `uv run` rewrite uv.lock (#157)."""
+    lock = 'version = 1\n\n[[package]]\nname = "chief"\nversion = "0.3.0"\n'
+    _write(
+        upstream / "uv.lock", lock + '\n[[package]]\nname = "x"\nversion = "0.3.0"\n'
+    )
+    _commit(upstream, "add a lock")
+    _push_target(tmp_path, upstream)
+    cut_release(
+        repo_dir=upstream,
+        part="patch",
+        checks=(("true",),),
+        publish=lambda tag, notes: None,
+        say=lambda _: None,
+    )
+    text = (upstream / "uv.lock").read_text()
+    assert 'name = "chief"\nversion = "0.3.1"' in text
+    assert 'name = "x"\nversion = "0.3.0"' in text
+    assert not git(upstream, "status", "--porcelain").strip()
+
+
+def test_release_refuses_a_detached_head(tmp_path: Path, upstream: Path) -> None:
+    _push_target(tmp_path, upstream)
+    git(upstream, "checkout", "-q", "--detach")
+    said: list[str] = []
+    assert (
+        cut_release(
+            repo_dir=upstream,
+            part="patch",
+            checks=(("true",),),
+            publish=lambda tag, notes: None,
+            say=said.append,
+        )
+        == 1
+    )
+    assert not git(upstream, "tag", "--list", "v0.3.1").strip()
+    assert any("branch" in line for line in said)
 
 
 def test_release_refuses_a_dirty_tree(tmp_path: Path, upstream: Path) -> None:

@@ -159,13 +159,17 @@ Notes on specific keys:
 - **`quiet_hours` is `"HH:MM-HH:MM"`** and may span midnight; prompt-waking
   schedule fires inside the window defer to its end (command schedules run
   silently and are never deferred).
-- **`compaction` threshold = `ratio * window`**, measured on messages only. The
+- **`compaction` threshold = `ratio * window`**, measured on the messages plus
+  everything else each call sends (system prompt, tool specs, hook context),
+  calibrated after every turn against the provider's reported prompt size. The
   window tracks the thread's *current* model, resolved per turn: a
   `compaction.windows.<model>` override wins; else it is fetched once from
   OpenRouter's `/models` metadata (OpenRouter-backed models only); else
   `default_window`. Set a `windows` entry for any model on a non-OpenRouter
   backend (a local proxy). `/compact` (and `chief compact <thread>`) forces a
-  compaction now regardless of the threshold.
+  compaction now regardless of the threshold; `/context` shows how full the
+  thread is against it. The owner is texted "Compacting before getting back to
+  you…" when a threshold compaction is about to run on their thread.
 - **`compaction.message_budget`** also compacts a thread whose audience is more
   than the owner (a group chat, a friend's 1:1, a monitor's named session —
   anything `policy.owner_audience` rejects) once its messages alone pass that

@@ -88,8 +88,9 @@ else
 fi
 
 # ---- dedicated account -----------------------------------------------------------
-# After the wizard on purpose: the account plan chowns the tree and locks down
-# secrets/, and the wizard is what writes the files in there.
+# After the wizard on purpose: on a first run the account plan chowns the tree
+# and locks down secrets/, and the wizard is what writes the files in there. A
+# re-run onto a tree chief already owns skips that sweep (#323).
 CHIEF_USER=""
 CHIEF_HOME=""
 if [ "$SINGLE_USER" = 1 ]; then
@@ -134,11 +135,11 @@ cd "\$REPO_DIR"
 CMD="\${1:-help}"
 case "\$CMD" in
   run)
-    exec "\$UV_BIN" run python -m chief.entrypoint
+    exec "\$UV_BIN" run --frozen python -m chief.entrypoint
     ;;
   start|stop|status|update|check-updates|release|wizard|uninstall|compact|account)
     shift
-    exec "\$UV_BIN" run python -m chief.install "\$CMD" "\$@"
+    exec "\$UV_BIN" run --frozen python -m chief.install "\$CMD" "\$@"
     ;;
   help|-h|--help)
     cat <<'USAGE'

@@ -10,8 +10,9 @@ from chief.persistence.models import MonitorRow, ScheduleRow
 from chief.persistence.store import MessageStore
 from chief.tools import ToolContext
 
-#: How a retarget went; ``"command"`` is a schedule that wakes no session.
-RetargetStatus = Literal["ok", "missing", "command", "unknown-target"]
+#: How a retarget went; ``"command"`` is a schedule that wakes no session,
+#: ``"fresh-self"`` a fresh schedule aimed at the calling thread.
+RetargetStatus = Literal["ok", "missing", "command", "unknown-target", "fresh-self"]
 
 #: Re-points row ``id`` to ``target`` (or the default channel and thread),
 #: returning the status and the new wake thread (empty unless ``"ok"``).
@@ -19,6 +20,12 @@ Retarget = Callable[[int, str | None, str, str], Awaitable[tuple[RetargetStatus,
 
 COMMAND_TARGET_ERROR = (
     "error: a command schedule wakes no session, so target_session does not apply"
+)
+
+#: A fresh schedule wipes its target every fire, so it may never aim at the
+#: conversation that set it up (explicitly or by defaulting to it).
+FRESH_SELF_ERROR = (
+    "error: fresh needs an explicit target_session other than this thread"
 )
 
 WakeRow = MonitorRow | ScheduleRow
@@ -122,6 +129,8 @@ async def retarget_reply(
         return f"error: no such {noun}"
     if status == "command":
         return COMMAND_TARGET_ERROR
+    if status == "fresh-self":
+        return FRESH_SELF_ERROR
     if status == "unknown-target":
         return unknown_session(target)
     return f"{noun} #{row_id} now wakes {wake_thread}"

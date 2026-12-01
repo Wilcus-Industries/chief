@@ -234,7 +234,8 @@ one busy thread can't starve every concurrency slot.
 **The system prompt is never persisted.** It is assembled fresh each turn, so
 prompt, soul, and package edits take effect on existing threads immediately.
 
-`_assemble_system` composes: soul on top (legacy placement, not a `<hook>`
+`_assemble_system` composes: soul on top (`data/memory/Soul.md`, then
+`data/memory/Instructions.md` when present; legacy placement, not a `<hook>`
 block), then the base prompt plus an origin note naming the channel, then
 `pre_turn` hooks, plus `session_start` hooks only on the thread's first turn of
 this process. Blocks are sorted by package name for deterministic placement.
@@ -269,7 +270,8 @@ source attribute — contributed text may be attacker-influenced.
    boundary's (which it adds as its read time when the tool call kept it waiting
    past `BACKLOG_SECONDS`). The Anthropic wire folds such a user message into
    the tool-result turn. Then `stop()` returning True ends the turn with the
-   last assistant text (a subagent's `finish`).
+   last assistant text (a subagent's `finish`, or `SpendStop` once the turn
+   has spent what the budget had left).
 6. Exhausting the iteration cap returns an explicit error string.
 
 ### Gate, then registry

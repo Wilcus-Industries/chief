@@ -58,6 +58,7 @@ class CommandSet:
             "clear": self._clear,
             "prune": self._prune,
             "compact": self._compact,
+            "context": self._context,
         }
         if pool is not None:
             self._commands["tasks"] = self._tasks
@@ -161,6 +162,11 @@ class CommandSet:
         # <handle>`` job, arriving on a ``cli:`` socket thread, aims at the
         # owner's self-chat. No argument compacts THIS thread.
         return await self._manager.compact(args or message.thread_key)
+
+    async def _context(self, args: str, message: Message) -> str:
+        """Show how full THIS thread's context is against the compaction mark."""
+        session = await self._manager.get_or_create(message.thread_key, message.channel)
+        return await session.context()
 
     async def _model(self, args: str, message: Message) -> str:
         session = await self._manager.get_or_create(message.thread_key, message.channel)

@@ -11,6 +11,7 @@ import json
 import os
 import plistlib
 import pwd
+import re
 import shutil
 import subprocess
 import tempfile
@@ -32,7 +33,7 @@ from chief.install import (
 )
 from chief.install.account import Step, account_plan, default_home, grant_steps
 from chief.install.commands import ensure_config, main
-from chief.install.dedicated import existing_home, setup_account
+from chief.install.dedicated import existing_home, setup_account, tree_belongs_to
 from chief.install.dedicated_ask import ask
 from chief.install.grant_check import grant_reason
 from chief.install.lifecycle import uninstall
@@ -643,6 +644,20 @@ def test_secrets_are_carved_out_after_the_group_sweep() -> None:
     )
 
 
+def test_a_tree_chief_already_owns_gets_no_recursive_root_pass() -> None:
+    """Chief could plant a hard link or symlink for root's -R pass to hit (#323)."""
+    plan = account_plan(platform="linux", owner="owner", create=False, take_tree=False)
+    joined = [" ".join(s.command()) for s in plan.steps]
+    assert not any("-R" in c or " -exec " in c for c in joined)
+    assert "sudo usermod -aG chief owner" in joined
+
+
+def test_tree_belongs_to_reads_the_real_owner(tmp_path: Path) -> None:
+    assert tree_belongs_to(tmp_path, getpass.getuser())
+    assert not tree_belongs_to(tmp_path, "root")
+    assert not tree_belongs_to(tmp_path, "no-such-user-xyz")
+
+
 def test_account_plan_rejects_bad_input() -> None:
     with pytest.raises(ValueError, match="unsupported platform"):
         account_plan(platform="plan9", owner="owner", password="x")
@@ -891,6 +906,28 @@ def test_creating_the_account_runs_the_plan_and_reports_what_is_left(
     assert "mode: dedicated" in config.read_text()
     assert any("does not reach already-open shells" in m for m in setup.manual)
     assert any("not started" in m for m in setup.manual)
+
+
+def test_a_rerun_onto_a_tree_chief_owns_skips_roots_recursive_pass(
+    tmp_path: Path,
+) -> None:
+    """The account already owns the tree, so root has nothing to hand over (#323)."""
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    io, _, runner = _answers("e", getpass.getuser(), "", "", "y")
+    setup_account(
+        platform="linux",
+        owner="owner",
+        home=tmp_path,
+        io=io,
+        interactive=True,
+        tree=tree,
+        config_path=tmp_path / "config.yaml",
+        encrypted=False,
+        execute=runner,
+    )
+    ran = [" ".join(s.command()) for s in runner.steps]
+    assert ran and not any(" -R " in c or " -exec " in c for c in ran)
 
 
 def test_a_failed_step_stops_the_run_rather_than_half_building(
@@ -2039,3 +2076,10 @@ def test_update_step_edits_only_the_update_blocks_schedule(tmp_path: Path) -> No
         'backups:\n  schedule: ""\nupdate:\n  autonomy: clean-only\n'
         '  schedule: "0 9 * * *"\n'
     )
+
+
+def test_the_launcher_never_rewrites_the_lockfile() -> None:
+    """A rewritten uv.lock dirties the tree and blocks `chief update` (#157)."""
+    launcher = (Path(__file__).parents[2] / "install.sh").read_text()
+    runs = re.findall(r'"\\\$UV_BIN" run( --frozen)?', launcher)
+    assert runs and all(runs), "every launcher `uv run` must pass --frozen"

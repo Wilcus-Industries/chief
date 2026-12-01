@@ -85,6 +85,45 @@ def dirty_tracked(repo_dir: Path) -> str:
     return git(repo_dir, "status", "--porcelain", "--untracked-files=no").strip()
 
 
+#: uv's lockfile: regenerated state, owned by the release. Any box-local deps
+#: are re-locked from the merged ``pyproject.toml`` by the done-check's plain
+#: ``uv run`` before the update commits.
+LOCKFILE = "uv.lock"
+
+
+def discard_lock_drift(repo_dir: Path) -> None:
+    """Throw away an uncommitted rewrite of the lockfile.
+
+    A ``uv run`` on a box whose uv differs from upstream's rewrites the lock;
+    that is not an edit anyone made, and left in place it blocks every update
+    (#157). Only when it is the sole change: beside other edits (an update
+    applied but not yet committed among them) the lock is left alone and the
+    dirty guard refuses as usual.
+
+    Args:
+        repo_dir: The git checkout.
+
+    Raises:
+        GitError: Git failed.
+    """
+    dirty = git(repo_dir, "status", "--porcelain", "--untracked-files=no")
+    if [line[3:] for line in dirty.splitlines()] == [LOCKFILE]:
+        git(repo_dir, "checkout", "HEAD", "--", LOCKFILE)
+
+
+def take_release_lock(repo_dir: Path, release: str) -> None:
+    """Resolve a lockfile conflict by taking the release's side.
+
+    Args:
+        repo_dir: The git checkout.
+        release: The release tag being applied.
+
+    Raises:
+        GitError: Git failed.
+    """
+    git(repo_dir, "checkout", release, "--", LOCKFILE)
+
+
 def fetch(repo_dir: Path) -> str | None:
     """Fetch branches and tags from origin.
 

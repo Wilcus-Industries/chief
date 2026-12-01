@@ -24,6 +24,9 @@ DEFAULT_POLL_SECONDS = 30.0
 #: (``ShellService.run``). A command schedule cannot fire without one.
 RunCommand = Callable[[str, str], Awaitable[dict[str, Any]]]
 
+#: Wipes a thread's transcript (``SessionManager.clear``); False if mid-turn.
+ClearSession = Callable[[str], Awaitable[bool]]
+
 
 class CronService:
     """Runs the schedule loop; schedules live in the database."""
@@ -35,6 +38,7 @@ class CronService:
         quiet: QuietHours | None = None,
         poll_seconds: float = DEFAULT_POLL_SECONDS,
         run_command: RunCommand | None = None,
+        clear_session: ClearSession | None = None,
     ) -> None:
         """Set up the service; nothing runs until :meth:`start`.
 
@@ -44,6 +48,7 @@ class CronService:
             quiet: Quiet hours that defer prompt schedules; None for none.
             poll_seconds: Longest the loop sleeps before re-reading schedules.
             run_command: Runs a command schedule; without it none can fire.
+            clear_session: Wipes a fresh schedule's target transcript.
         """
         self._factory = factory
         self.store = MessageStore(factory)  # the tool resolves wake targets here
@@ -51,6 +56,7 @@ class CronService:
         self._quiet = quiet
         self._poll = poll_seconds
         self._run_command = run_command
+        self._clear_session = clear_session
         self._task: asyncio.Task[None] | None = None
         # Per-schedule anchor: last fire (or first sighting); next-fire is
         # computed from here so restarts don't replay missed fires.
@@ -78,6 +84,7 @@ class CronService:
         wake_thread: str,
         prompt: str = "",
         command: str | None = None,
+        fresh: bool = False,
     ) -> int:
         """Persist a new schedule.
 
@@ -88,6 +95,7 @@ class CronService:
             wake_thread: Thread of the session a prompt schedule wakes.
             prompt: What to do each time it fires.
             command: Shell command to run instead of waking a session.
+            fresh: Wipe the target session's transcript before each fire.
 
         Returns:
             The new schedule's id.
@@ -96,6 +104,8 @@ class CronService:
             ValueError: If ``spec`` cannot be scheduled.
         """
         validate_spec(spec)
+        if fresh and command:
+            raise ValueError("a command schedule wakes no session to refresh")
         async with self._factory() as db:
             row = ScheduleRow(
                 description=description,
@@ -104,6 +114,7 @@ class CronService:
                 wake_thread=wake_thread,
                 prompt=prompt,
                 command=command,
+                fresh=fresh,
             )
             db.add(row)
             await db.commit()
@@ -131,6 +142,12 @@ class CronService:
             row = await db.get(ScheduleRow, schedule_id)
             if row is not None and row.command:  # command rows wake no session
                 return "command", ""
+            if row is not None and row.fresh:
+                resolved = await self.store.resolve_wake_target(
+                    target, default_channel, default_thread
+                )
+                if resolved is not None and resolved[1] == default_thread:
+                    return "fresh-self", ""
             return await repoint(
                 db, self.store, row, target, default_channel, default_thread
             )
@@ -208,6 +225,8 @@ class CronService:
         if schedule.command:
             await self._run_scheduled_command(schedule.id, schedule.command)
             return
+        if schedule.fresh:
+            await self._refresh(schedule)
         text = f"[schedule #{schedule.id}: {schedule.description}]\n{schedule.prompt}"
         await self._wake(
             Message(
@@ -217,6 +236,22 @@ class CronService:
                 text=text,
             )
         )
+
+    async def _refresh(self, schedule: ScheduleRow) -> None:
+        """Wipe a fresh schedule's target transcript before it fires."""
+        # A failed or refused wipe (no clearer wired, thread mid-turn) still
+        # fires — a brief on stale context beats a skipped brief — but is logged.
+        if self._clear_session is None:
+            logger.warning(
+                "schedule %s is fresh but no session clearer is wired", schedule.id
+            )
+            return
+        if not await self._clear_session(schedule.wake_thread):
+            logger.warning(
+                "schedule %s: %s is mid-turn, firing without a refresh",
+                schedule.id,
+                schedule.wake_thread,
+            )
 
     async def _run_scheduled_command(self, schedule_id: int, command: str) -> None:
         """Run a command row on its own shell thread, ``cron:<id>``."""

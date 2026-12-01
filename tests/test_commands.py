@@ -296,3 +296,18 @@ async def test_dispatcher_answers_commands_without_a_turn(
     assert provider.calls == []
     assert len(adapter.sent) == 1
     assert "/monitors" in adapter.sent[0][1]
+
+
+async def test_context_reports_this_threads_fill(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    factory = make_session_factory(engine)
+    commands, _ = make_commands_with_compactor(FakeProvider([]), store, factory)
+    await store.ensure_session("cli:t", "cli")
+    await store.append("cli:t", chat(2))
+
+    reply = await commands.run(msg("/context"))
+
+    assert isinstance(reply, str)
+    assert "before compaction" in reply and "4 messages" in reply
+    assert "model default-model" in reply

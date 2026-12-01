@@ -9,18 +9,25 @@ before each turn and recorded after.
 """
 
 import asyncio
+import json
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from typing import Any
 
-from chief.agent.compaction import Compactor
+from chief.agent.compaction import Compactor, estimate_tokens
 from chief.agent.inbox import Inbox, Injected, OnInterim
 from chief.agent.loop import OnTool, OnToolResult, run_turn
 from chief.agent.model_call import OnDelta
 from chief.agent.prompt import read_soul
 from chief.agent.restart_gate import NullGate, RestartGate, TurnTicket
 from chief.agent.timestamps import user_message
-from chief.agent.turn_budget import refuse_over_budget, settle_budget
+from chief.agent.turn_budget import (
+    BUDGET_STOP_TEXT,
+    SpendStop,
+    refuse_over_budget,
+    settle_budget,
+)
 from chief.budget import Budget, BudgetState
 from chief.hooks import (
     HookRegistry,
@@ -109,6 +116,10 @@ class Session:
         self._hooks = hooks
         self._hooks_timeout_seconds = hooks_timeout_seconds
         self._session_started = False
+        # Tokens sent besides the transcript (system prompt, tool specs, hook
+        # context). Seeded from static text, then calibrated after each turn
+        # against the provider's exact reported prompt size.
+        self._overhead = self._static_overhead()
         self._inbox = Inbox()
 
     @property
@@ -142,6 +153,7 @@ class Session:
         sender: str = "owner",
         on_tool: OnTool | None = None,
         on_tool_result: OnToolResult | None = None,
+        on_compact: Callable[[], Awaitable[None]] | None = None,
         on_begin: Callable[[], Awaitable[None]] | None = None,
         on_interim: OnInterim | None = None,
         on_reasoning: OnDelta | None = None,
@@ -159,6 +171,7 @@ class Session:
                 gate on it.
             on_tool: Fires as each tool call starts.
             on_tool_result: Fires after each tool result lands.
+            on_compact: Awaited once just before a compaction actually runs.
             on_begin: Fires once the turn holds the thread: the moment its user
                 text becomes the conversation's next message, not when it was
                 queued.
@@ -196,6 +209,7 @@ class Session:
                         sender,
                         on_tool,
                         on_tool_result,
+                        on_compact,
                         on_interim,
                         on_reasoning,
                         ticket,
@@ -215,6 +229,7 @@ class Session:
         sender: str,
         on_tool: OnTool | None = None,
         on_tool_result: OnToolResult | None = None,
+        on_compact: Callable[[], Awaitable[None]] | None = None,
         on_interim: OnInterim | None = None,
         on_reasoning: OnDelta | None = None,
         ticket: TurnTicket | None = None,
@@ -228,7 +243,7 @@ class Session:
             if self._downgrade_model is None:
                 return await refuse_over_budget(self._commit, user, status)
             model = self._downgrade_model
-        await self._maybe_compact()
+        await self._maybe_compact(on_compact)
         system = await self._assemble_system(user_text, sender)
         # The user turn is persisted up front — before the model even starts —
         # so it's never lost to a mid-turn crash; the assistant/tool messages
@@ -244,6 +259,7 @@ class Session:
             user,
         ]
         baseline = len(transcript)
+        spend = SpendStop(status)
         try:
             result = await run_turn(
                 provider=self._provider,
@@ -260,6 +276,8 @@ class Session:
                 injections=self._inbox,
                 on_interim=on_interim,
                 on_reasoning=on_reasoning,
+                stop=spend.stop,
+                on_usage=spend.on_usage,
             )
         except BaseException:
             # A provider/network raise mid-turn must not orphan the turn: the
@@ -270,8 +288,14 @@ class Session:
             # what's on disk.
             self._messages.extend([user, *transcript[baseline:]])
             raise
+        if spend.stop() and not result.text:
+            result = replace(result, text=BUDGET_STOP_TEXT)
         new_messages = [user, *transcript[baseline:]]
         self._messages.extend(new_messages)
+        if result.last_prompt_tokens:
+            # That prompt carried everything but the reply it produced.
+            sent = estimate_tokens(self._messages[:-1])
+            self._overhead = max(0, result.last_prompt_tokens - sent)
         if self._hooks is not None:
             await run_post_turn(
                 self._hooks.post_turn(),
@@ -318,17 +342,56 @@ class Session:
                 prompt = f"{prompt}\n\n{IMESSAGE_STYLE_NOTE}"
         return prompt
 
-    async def _maybe_compact(self) -> None:
+    async def _maybe_compact(
+        self, on_compact: Callable[[], Awaitable[None]] | None = None
+    ) -> None:
         """Fold old history into a note once the transcript outgrows the window."""
         if self._compactor is None:
             return
         thread = (self.thread_key, self._origin_channel or "")
         compacted = await self._compactor.compact(
-            self._messages, model=self.model, thread=thread
+            self._messages,
+            model=self.model,
+            on_start=on_compact,
+            overhead=self._overhead,
+            thread=thread,
         )
         if compacted is not None:
             self._messages = compacted
             await self._store.replace(self.thread_key, compacted)
+
+    def _static_overhead(self) -> int:
+        """Estimate the tokens every call carries beyond the transcript."""
+        # Chars/4 of the system prompt and tool specs. The soul and hook context
+        # are learned from the first turn's reported size (reading the soul here
+        # would consume a stateful reader).
+        specs = json.dumps(
+            [
+                {"n": t.name, "d": t.description, "p": t.parameters}
+                for t in self._tools.specs()
+            ]
+        )
+        return (len(self._system_prompt) + len(specs)) // 4
+
+    async def context(self) -> str:
+        """Describe context usage in one line, for the ``/context`` command.
+
+        Returns:
+            The transcript estimate (chars/4) plus the system/tool overhead,
+            calibrated to the provider's reported prompt size, against the
+            compaction threshold.
+        """
+        if self._compactor is None:
+            return "compaction is not configured"
+        used, threshold, window = await self._compactor.usage(
+            self._messages, self.model, self._overhead
+        )
+        pct = round(100 * used / threshold) if threshold else 0
+        return (
+            f"~{used // 1000}k / {threshold // 1000}k tokens before compaction "
+            f"({pct}%), window {window // 1000}k, {len(self._messages)} messages, "
+            f"model {self.model}"
+        )
 
     async def compact(self) -> str:
         """Force a compaction now, bypassing the threshold.

@@ -40,7 +40,23 @@ REFUSED = "refused"
 #: Runs one step for real, letting sudo talk to the terminal.
 StepRunner = Callable[[Step], "subprocess.CompletedProcess[str]"]
 
-__all__ = ["REFUSED", "Setup", "existing_home", "setup_account"]
+__all__ = ["REFUSED", "Setup", "existing_home", "setup_account", "tree_belongs_to"]
+
+
+def tree_belongs_to(tree: Path, user: str) -> bool:
+    """Whether ``user`` already owns the top of ``tree``.
+
+    Args:
+        tree: The chief checkout.
+        user: The account name.
+
+    Returns:
+        ``True`` only when the account exists and owns the tree.
+    """
+    try:
+        return tree.stat().st_uid == pwd.getpwnam(user).pw_uid
+    except (KeyError, OSError):
+        return False
 
 
 def existing_home(user: str) -> Path | None:
@@ -183,6 +199,7 @@ def setup_account(
         user=answers.user,
         tree=tree,
         home=existing_home(answers.user) if answers.choice == EXISTING else None,
+        take_tree=not tree_belongs_to(tree, answers.user),
     )
     steps = (
         *plan.steps,

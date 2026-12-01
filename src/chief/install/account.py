@@ -192,6 +192,7 @@ def account_plan(
     tree: Path = DEFAULT_TREE,
     home: Path | None = None,
     email: str = DEFAULT_EMAIL,
+    take_tree: bool = True,
 ) -> AccountPlan:
     """Plan every step to stand chief up as its own user.
 
@@ -205,6 +206,10 @@ def account_plan(
         tree: The chief checkout the account takes over.
         home: The account's home; defaults to the platform's usual place.
         email: Git email for chief's commits.
+        take_tree: Hand the tree to chief with root's recursive chown/chmod.
+            ``False`` when chief already owns it: there is nothing to hand
+            over, and chief could have planted a hard link or symlink for the
+            recursive pass to follow (#323).
 
     Returns:
         The plan, with its steps in order.
@@ -224,7 +229,7 @@ def account_plan(
             else ()
         ),
         *group_steps(platform, user, group, owner),
-        *_permission_steps(tree, user, group),
+        *(_permission_steps(tree, user, group) if take_tree else ()),
         *_git_steps(tree, user, email),
         *(
             (
