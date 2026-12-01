@@ -80,7 +80,7 @@ class Config:
     temperature: float = 0.0
     db_path: Path = Path("data/chief.db")
     socket_path: Path = Path("data/chief.sock")
-    max_concurrent_sessions: int = 4
+    max_concurrent_sessions: int = 10
     openrouter_api_key: str = ""
     # TypeSafe (System One): classifier backend + the core injection screen.
     # No key = the screen runs on models.screen_fallback (docs/SECURITY.md).

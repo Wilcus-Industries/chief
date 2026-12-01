@@ -65,7 +65,7 @@ provider_base_url: https://openrouter.ai/api/v1
 
 db_path: data/chief.db
 socket_path: data/chief.sock
-max_concurrent_sessions: 4
+max_concurrent_sessions: 10
 
 # Tool gate lists (code-enforced). Tools on neither list raise an approval
 # card on the session's surface; unanswered cards deny after 10 minutes. A "*"
