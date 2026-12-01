@@ -161,7 +161,7 @@ def setup_account(
             "terminal to change that."
         )
         return Setup(REFUSED, owner, NO_SESSION, ())
-    answers = ask(io, home=home)
+    answers = ask(io, home=home, tree=tree)
     if answers.choice == DECLINED:
         return Setup(DECLINED, owner, NO_SESSION, ())
     if encrypted is None:

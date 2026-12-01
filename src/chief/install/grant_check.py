@@ -35,7 +35,7 @@ def trusted_inode(info: os.stat_result, *, sticky_ok: bool) -> bool:
     return not info.st_mode & 0o022 or (sticky_ok and bool(info.st_mode & stat.S_ISVTX))
 
 
-def grant_reason(path: Path, home: Path, *, write: bool) -> str | None:
+def grant_reason(path: Path, home: Path) -> str | None:
     """Vet a directory the owner offers to grant chief.
 
     Only an existing directory strictly inside the owner's home may be granted,
@@ -45,7 +45,6 @@ def grant_reason(path: Path, home: Path, *, write: bool) -> str | None:
     Args:
         path: The directory, already resolved; it is what the grant will name.
         home: The owner's home directory.
-        write: Whether chief is to write there, not only read.
 
     Returns:
         Why it may not be granted, ending in what to do about it, or ``None``
@@ -68,7 +67,7 @@ def grant_reason(path: Path, home: Path, *, write: bool) -> str | None:
     if not path.is_dir():
         return f"{path} is not an existing directory — check the path"
     try:
-        return _above_reason(path) or _inside_reason(path, write)
+        return _above_reason(path) or _inside_reason(path)
     except OSError as exc:
         return (
             f"{exc.filename or path} could not be checked ({exc.strerror}) — "
@@ -81,8 +80,9 @@ def _above_reason(path: Path) -> str | None:
     # Whoever can write a directory above it can swap the rest of the path; a
     # sticky one still lets them place their own target there.
     for directory in path.parents:
-        info = os.stat(directory)
-        if not trusted_inode(info, sticky_ok=False) or _has_acl(directory):
+        if _has_acl(directory):
+            return _acl_reason(directory, "")
+        if not trusted_inode(os.stat(directory), sticky_ok=False):
             return (
                 f"{directory} can be changed by another account — fix its "
                 "permissions, or pick a directory elsewhere"
@@ -90,14 +90,21 @@ def _above_reason(path: Path) -> str | None:
     return None
 
 
+def _acl_reason(path: Path, recursive: str) -> str:
+    """Refuse an ACL with the one command that clears it; chmod cannot."""
+    return f"{path} has an ACL — run `setfacl {recursive}-b {path}` first"
+
+
 def _unreadable(exc: OSError) -> None:
     """Stop the walk: os.walk would otherwise skip what it cannot list."""
     raise exc
 
 
-def _inside_reason(top: Path, write: bool) -> str | None:
+def _inside_reason(top: Path) -> str | None:
     """Walk the tree without following links; say what in it is unsafe."""
     me, seen = os.getuid(), 0
+    # Per file: its first path, its link count, and its names found here.
+    names: dict[tuple[int, int], tuple[Path, int, int]] = {}
     for parent, dirs, files in os.walk(top, onerror=_unreadable):
         for entry in (Path(parent), *(Path(parent) / n for n in dirs + files)):
             seen += 1
@@ -106,15 +113,27 @@ def _inside_reason(top: Path, write: bool) -> str | None:
                     f"{top} has over {MAX_GRANT_ENTRIES} entries — "
                     "grant a smaller directory"
                 )
-            reason = _entry_reason(entry, os.lstat(entry), top, me, write)
+            info = os.lstat(entry)
+            reason = _entry_reason(entry, info, top, me)
             if reason:
                 return reason
+            if stat.S_ISREG(info.st_mode) and info.st_nlink > 1:
+                first, links, found = names.get(
+                    (info.st_dev, info.st_ino), (entry, info.st_nlink, 0)
+                )
+                names[(info.st_dev, info.st_ino)] = (first, links, found + 1)
+    # A name the walk never met lives outside the tree, so the grant would hand
+    # chief that outside file — whichever mode it is.
+    for first, links, found in names.values():
+        if links > found:
+            return (
+                f"{first} has another name outside {top} (a hard link) — copy "
+                "it to break the link, then grant again"
+            )
     return None
 
 
-def _entry_reason(
-    entry: Path, info: os.stat_result, top: Path, me: int, write: bool
-) -> str | None:
+def _entry_reason(entry: Path, info: os.stat_result, top: Path, me: int) -> str | None:
     """Say why one entry of a grant is unsafe, if it is."""
     if info.st_uid != me:
         return f"{entry} is owned by another account — move it out first"
@@ -124,7 +143,9 @@ def _entry_reason(
         return None
     if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
         return f"{entry} is a socket, pipe or device — move it out first"
-    if info.st_mode & 0o022 or _has_acl(entry):
+    if _has_acl(entry):
+        return _acl_reason(entry, "-R " if stat.S_ISDIR(info.st_mode) else "")
+    if info.st_mode & 0o022:
         if stat.S_ISDIR(info.st_mode):
             # A tree another account can write can gain a link between this
             # walk and the chgrp, so no check can clear it — an earlier write
@@ -135,12 +156,6 @@ def _entry_reason(
             )
         # chmod g+rX never takes a write bit away, so this would be chief's.
         return f"{entry} is writable by others — run `chmod go-w {entry}` first"
-    # A second name means a write grant reaches a file outside the tree.
-    if write and stat.S_ISREG(info.st_mode) and info.st_nlink > 1:
-        return (
-            f"{entry} has another name elsewhere (a hard link) — copy it to "
-            "break the link, or grant the directory read-only"
-        )
     return None
 
 

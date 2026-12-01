@@ -973,6 +973,50 @@ def _grant_io(*answers: str, said: list[str] | None = None) -> WizardIO:
     )
 
 
+def test_grants_overlap_by_identity_not_spelling(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On macOS's case-insensitive disk `Projects` and `projects/app` are one
+    tree that resolve() leaves spelled two ways. Linux cannot spell one
+    directory two ways, so the shared inode is faked on stat alone."""
+    (home / "Projects").mkdir()
+    (home / "projects" / "app").mkdir(parents=True)
+    real_stat = os.stat
+
+    def stat_(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        if Path(path) == home / "Projects":
+            path = home / "projects"
+        return real_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", stat_)
+    read, write = str(home / "Projects"), str(home / "projects" / "app")
+    answers = ask(_grant_io(read, write), home=home)
+    assert (answers.read, answers.write) == ((home / "Projects",), ())
+
+
+def test_grants_overlap_on_a_case_insensitive_disk(home: Path) -> None:
+    (home / "Projects" / "app").mkdir(parents=True)
+    if not (home / "projects").exists():
+        pytest.skip("this filesystem tells Projects and projects apart")
+    read, write = str(home / "Projects"), str(home / "projects" / "app")
+    answers = ask(_grant_io(read, write), home=home)
+    assert (answers.read, answers.write) == ((home / "Projects",), ())
+
+
+@pytest.mark.parametrize("grant", ["code", "code/chief", "code/chief/data"])
+def test_a_grant_overlapping_the_install_tree_is_refused(
+    home: Path, grant: str
+) -> None:
+    """Root opens the tree to chief during the account steps; a grant walking
+    it after that walks a tree chief can already write."""
+    tree = home / "code" / "chief"
+    (tree / "data").mkdir(parents=True)
+    said: list[str] = []
+    answers = ask(_grant_io(str(home / grant), "", said=said), home=home, tree=tree)
+    assert answers.read == ()
+    assert any(str(tree) in m for m in said)
+
+
 @pytest.mark.parametrize(
     ("read", "write", "granted"),
     [
@@ -1021,7 +1065,7 @@ def test_the_path_checked_is_the_path_planned(
     (home / "notes").mkdir()
     checked: list[Path] = []
 
-    def spy(path: Path, _home: Path, *, write: bool) -> None:
+    def spy(path: Path, _home: Path) -> None:
         checked.append(path)
 
     monkeypatch.setattr(dedicated_ask, "grant_reason", spy)
@@ -1035,7 +1079,7 @@ def test_a_grant_under_a_directory_others_can_write_is_refused(home: Path) -> No
     shared = home / "shared"
     (shared / "notes").mkdir(parents=True)
     shared.chmod(0o777)
-    assert grant_reason(shared / "notes", home, write=False) is not None
+    assert grant_reason(shared / "notes", home) is not None
 
 
 def test_a_grant_under_a_sticky_directory_is_refused(home: Path) -> None:
@@ -1044,19 +1088,27 @@ def test_a_grant_under_a_sticky_directory_is_refused(home: Path) -> None:
     shared = home / "shared"
     (shared / "notes").mkdir(parents=True)
     shared.chmod(0o1777)
-    assert grant_reason(shared / "notes", home, write=False) is not None
+    assert grant_reason(shared / "notes", home) is not None
 
 
-def test_a_hard_link_is_refused_in_a_write_grant_only(home: Path) -> None:
-    """A write grant makes a second name for some other file writable by chief;
-    a read grant only lets chief read what the owner's clone already shares."""
+def test_a_hard_link_to_a_file_outside_the_grant_is_refused(home: Path) -> None:
+    """Chief can link an outside file into a tree it once could write; a later
+    read grant would then hand chief that file. Mode does not matter."""
     notes = home / "notes"
     notes.mkdir()
+    (home / "token").write_text("secret")
+    os.link(home / "token", notes / "x")
+    reason = grant_reason(notes, home)
+    assert reason is not None and str(notes / "x") in reason
+
+
+def test_hard_links_wholly_inside_the_grant_pass(home: Path) -> None:
+    """Two clones inside one grant share objects; that reaches nothing outside."""
+    notes = home / "notes"
+    (notes / "sub").mkdir(parents=True)
     (notes / "a.txt").write_text("a")
-    os.link(notes / "a.txt", notes / "b.txt")
-    assert grant_reason(notes, home, write=False) is None
-    reason = grant_reason(notes, home, write=True)
-    assert reason is not None and ("a.txt" in reason or "b.txt" in reason)
+    os.link(notes / "a.txt", notes / "sub" / "b.txt")
+    assert grant_reason(notes, home) is None
 
 
 def test_a_symlink_out_of_a_grant_is_not_refused(home: Path) -> None:
@@ -1066,7 +1118,7 @@ def test_a_symlink_out_of_a_grant_is_not_refused(home: Path) -> None:
     notes.mkdir()
     elsewhere.mkdir()
     (notes / "out").symlink_to(elsewhere)
-    assert grant_reason(notes, home, write=True) is None
+    assert grant_reason(notes, home) is None
 
 
 def test_a_file_others_can_write_is_refused_with_the_fix(home: Path) -> None:
@@ -1076,7 +1128,7 @@ def test_a_file_others_can_write_is_refused_with_the_fix(home: Path) -> None:
     notes.mkdir()
     (notes / "run.sh").write_text("x")
     (notes / "run.sh").chmod(0o775)
-    reason = grant_reason(notes, home, write=False)
+    reason = grant_reason(notes, home)
     assert reason is not None and f"chmod go-w {notes / 'run.sh'}" in reason
 
 
@@ -1084,7 +1136,7 @@ def test_a_fifo_inside_a_grant_is_refused(home: Path) -> None:
     notes = home / "notes"
     notes.mkdir()
     os.mkfifo(notes / "pipe", 0o600)
-    reason = grant_reason(notes, home, write=False)
+    reason = grant_reason(notes, home)
     assert reason is not None and str(notes / "pipe") in reason
 
 
@@ -1095,7 +1147,7 @@ def test_an_unlistable_tree_is_refused_not_approved(home: Path) -> None:
     notes.mkdir()
     notes.chmod(0o333)
     try:
-        reason = grant_reason(notes, home, write=False)
+        reason = grant_reason(notes, home)
     finally:
         notes.chmod(0o755)
     assert reason is not None and str(notes) in reason
@@ -1115,7 +1167,7 @@ def test_an_entry_vanishing_mid_walk_is_a_refusal_not_a_crash(
         return real_lstat(path, *args, **kwargs)
 
     monkeypatch.setattr(os, "lstat", lstat)
-    reason = grant_reason(notes, home, write=False)
+    reason = grant_reason(notes, home)
     assert reason is not None and str(notes / "gone") in reason
 
 
@@ -1135,8 +1187,27 @@ def test_a_posix_acl_inside_a_grant_is_refused(
         return real(path, *args, **kwargs)
 
     monkeypatch.setattr(os, "listxattr", listxattr)
-    reason = grant_reason(notes, home, write=False)
-    assert reason is not None and str(notes / "shared.txt") in reason
+    reason = grant_reason(notes, home)
+    # chmod cannot clear an ACL, so the advice must be setfacl, not chmod.
+    assert reason is not None and f"setfacl -b {notes / 'shared.txt'}" in reason
+
+
+@pytest.mark.skipif(not hasattr(os, "listxattr"), reason="no xattrs to read here")
+def test_a_posix_acl_above_a_grant_is_refused_with_setfacl(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    notes = home / "notes"
+    notes.mkdir()
+    real = os.listxattr
+
+    def listxattr(path: Any, *args: Any, **kwargs: Any) -> list[str]:
+        if Path(path) == home:
+            return ["system.posix_acl_default"]
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "listxattr", listxattr)
+    reason = grant_reason(notes, home)
+    assert reason is not None and f"setfacl -b {home}" in reason
 
 
 def test_a_write_grant_opens_nothing_to_chief_before_its_subtree_is_done() -> None:
@@ -1172,7 +1243,7 @@ def test_an_entry_someone_else_owns_inside_a_grant_is_refused(
         return os.stat_result(fields)
 
     monkeypatch.setattr(os, "lstat", lstat)
-    reason = grant_reason(notes, home, write=False)
+    reason = grant_reason(notes, home)
     assert reason is not None and str(notes / "planted") in reason
 
 
@@ -1182,7 +1253,7 @@ def test_a_regrant_of_a_tree_chief_can_already_write_is_refused(home: Path) -> N
     notes = home / "notes"
     (notes / "sub").mkdir(parents=True)
     (notes / "sub").chmod(0o2775)
-    reason = grant_reason(notes, home, write=False)
+    reason = grant_reason(notes, home)
     assert reason is not None and "chmod -R go-w" in reason
 
 
@@ -1194,7 +1265,7 @@ def test_a_tree_too_large_to_check_is_refused(
     for n in range(3):
         (notes / f"{n}.txt").write_text("x")
     monkeypatch.setattr(grant_check, "MAX_GRANT_ENTRIES", 2)
-    reason = grant_reason(notes, home, write=False)
+    reason = grant_reason(notes, home)
     assert reason is not None and "smaller" in reason
 
 
@@ -1213,8 +1284,8 @@ def test_a_grant_that_reaches_past_the_home_root_is_refused(home: Path) -> None:
         Path("/etc"),  # group-write on sudoers/shadow is root, not a grant
     )
     for path in refused:
-        assert grant_reason(path, home, write=False) is not None, path
-    assert grant_reason(home / "notes", home, write=False) is None
+        assert grant_reason(path, home) is not None, path
+    assert grant_reason(home / "notes", home) is None
 
 
 def test_the_account_name_must_be_a_plain_account_name(tmp_path: Path) -> None:

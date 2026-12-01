@@ -344,16 +344,21 @@ down **before** starting; it is the last section here.
    A grant is refused, naming the path at fault and the next step, when a
    directory above it is someone else's or writable by others (sticky ones
    like `/tmp` included), or when something inside it is: not yours, writable
-   by others (`chmod go-w` it), a socket, pipe or device, unreadable to you,
-   or — for a *write* grant only — a file with a second hard link. A directory
-   inside it others can write is what an earlier write grant to chief leaves,
-   and a re-grant of such a tree can never be checked safely — chief could
-   plant a link between the check and the `chgrp` — so run `chmod -R go-w
-   <dir>` first and grant again. Symlinks inside are fine: no grant step
+   by others (`chmod go-w` it), carrying a POSIX ACL (`setfacl -b` it — chmod
+   cannot clear one), a socket, pipe or device, unreadable to you, or a file
+   with a hard link to a name outside the tree (in either mode; links between
+   two names inside the tree are fine). A directory inside it others can write
+   is what an earlier write grant to chief leaves, and a re-grant of such a
+   tree can never be checked safely — chief could plant a link between the
+   check and the `chgrp` — so run `chmod -R go-w <dir>` first and grant again,
+   read or write. `chmod` does not undo a link chief planted while it could
+   write there; the hard-link rule is what catches one pointing outside. Symlinks inside are fine: no grant step
    follows a link it meets. A tree of over 100,000 entries is refused rather
    than walked; grant a smaller one. Grants may not overlap: a path equal to,
-   inside or above one already granted, in either list, is refused — grant
-   only the outer one, in one mode. macOS ACLs are not visible to the check
+   inside or above one already granted, in either list, or chief's install
+   tree, is refused — grant only the outer one, in one mode. Overlap is judged
+   on the directories themselves, not their spelling, since macOS's disk is
+   case-insensitive. macOS ACLs are not visible to the check
    (`ls -le` shows them), so remove any on a tree before granting it.
 8. Confirm `secrets/` is chief-only and the tree is group-editable by you.
 9. Set `imessage.owner_handles` to your handle, `imessage.self_handles` to
