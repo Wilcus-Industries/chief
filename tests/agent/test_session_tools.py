@@ -199,6 +199,7 @@ async def test_create_refuses_model_or_effort_on_an_existing_thread(
 ) -> None:
     """Seed-only: an existing thread changes model via its own `switch_model`."""
     await store.ensure_session("cli:other", "cli")
+    await store.ensure_session("cli:self", "cli")
     registry, manager = make_registry(store)
     session = await manager.get_or_create("cli:other", "cli")
     for key in ("cli:other", "cli:self"):  # another thread, and your own
