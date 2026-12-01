@@ -23,6 +23,9 @@ from chief.provider.base import ToolCall
 # whole file body would otherwise flood the owner's channel.
 ANNOUNCE_ARG_LIMIT = 160
 
+# Marks a refusal; the announcer keeps these lines on channels that mute the rest.
+DENIED_SUFFIX = " — denied by the gate"
+
 
 def announce_text(call: ToolCall, *, denied: bool = False) -> str:
     """Build the one-line "running this now" notice for a non-card tool call.
@@ -37,7 +40,7 @@ def announce_text(call: ToolCall, *, denied: bool = False) -> str:
     arguments = json.dumps(call.arguments, default=str)
     if len(arguments) > ANNOUNCE_ARG_LIMIT:
         arguments = arguments[:ANNOUNCE_ARG_LIMIT] + "…"
-    suffix = " — denied by the gate" if denied else ""
+    suffix = DENIED_SUFFIX if denied else ""
     return f"⚙ {call.name} {arguments}{suffix}"
 
 

@@ -18,6 +18,7 @@ from chief.gate import (
     save_approved,
 )
 from chief.gate_surface import approval_asker, channel_announcer
+from chief.gate_text import announce_text
 from chief.hub import ObserverHub
 from chief.persistence.store import MessageStore
 from chief.provider.base import ToolCall, ToolSpec
@@ -489,4 +490,7 @@ async def test_tool_calls_are_never_announced_on_an_imessage_thread() -> None:
     announce = channel_announcer(_Dispatcher(), lambda channel, thread: True)  # type: ignore[arg-type]
     await announce(ToolContext(thread_key="+15550001111", channel="imessage"), "⚙ x")
     await announce(ToolContext(thread_key="web:main", channel="web"), "⚙ y")
-    assert sent == [("web:main", "⚙ y")]
+    # A refusal is the exception: the owner wants to know chief tried.
+    denied = announce_text(ToolCall(id="1", name="rm_rf", arguments={}), denied=True)
+    await announce(ToolContext(thread_key="+15550001111", channel="imessage"), denied)
+    assert sent == [("web:main", "⚙ y"), ("+15550001111", denied)]

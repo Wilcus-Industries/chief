@@ -34,7 +34,8 @@ wake, or the owner typing into that thread from the web cockpit. The dispatcher
 runs such a turn *quiet*: no deltas, final text, notice, error reply or command
 answer reaches the adapter; the hub frames still fire, so the cockpit (always the
 owner) sees everything. Tool announcements are skipped there too, and on every
-iMessage thread, the owner's included: a text per tool call is noise on a phone
+iMessage thread, the owner's included, except a refusal ("denied by the
+gate"): a text per ordinary tool call is noise on a phone
 (`gate_surface.channel_announcer`). Reaching a non-owner always takes a
 deliberate, gated tool call. The web cockpit's send-guard confirm still fires on
 such a thread, now to say the reply stays in the cockpit.

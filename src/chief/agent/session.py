@@ -19,6 +19,7 @@ from chief.agent.loop import OnTool, OnToolResult, run_turn
 from chief.agent.model_call import OnDelta
 from chief.agent.prompt import read_soul
 from chief.agent.restart_gate import NullGate, RestartGate, TurnTicket
+from chief.agent.silent_tool import IMESSAGE_CHANNEL
 from chief.agent.timestamps import user_message
 from chief.agent.turn_budget import refuse_over_budget, settle_budget
 from chief.budget import Budget, BudgetState
@@ -35,6 +36,16 @@ from chief.provider.base import Provider, for_model
 from chief.tools import ToolDispatcher
 
 logger = logging.getLogger(__name__)
+
+# iMessage renders plain text only: markdown shows up as literal asterisks,
+# pound signs and backticks on the owner's phone.
+IMESSAGE_STYLE_NOTE = (
+    "Your reply is delivered as an iMessage text to the owner's phone. "
+    "Write plain text only: no markdown (no **bold**, no # headings, no "
+    "backticks or code fences, no tables, no [text](url) links). Keep it "
+    "short and conversational; use plain sentences or simple line breaks. "
+    "Emojis are fine."
+)
 
 
 class Session:
@@ -304,6 +315,8 @@ class Session:
                 f"{prompt}\n\nYou are talking with the owner over "
                 f"the '{self._origin_channel}' channel."
             )
+            if self._origin_channel == IMESSAGE_CHANNEL:
+                prompt = f"{prompt}\n\n{IMESSAGE_STYLE_NOTE}"
         return prompt
 
     async def _maybe_compact(self) -> None:
