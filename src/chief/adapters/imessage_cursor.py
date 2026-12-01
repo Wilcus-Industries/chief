@@ -6,12 +6,15 @@ per-store pairing of a ``chat.db`` with its own cursor. Split from
 this one is position.
 """
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 
 from chief.adapters.imessage_store import PolledRow, fetch_rows, head_rowid
 
 __all__ = ["RowCursor", "Store"]
+
+logger = logging.getLogger(__name__)
 
 
 class RowCursor:
@@ -76,10 +79,22 @@ class Store:
         skipped, never read. An install from before it was recorded reads 0.
         """
         self.position = self.cursor.load()
+        head = head_rowid(self.db_path)
+        if self.position > head:
+            # Saved against another chat.db (data/ moved to chief's own
+            # account, or the db rebuilt): trusted here it would hide every
+            # row below it, so start over as a first boot would.
+            logger.warning(
+                "imessage: cursor %d is past %s's head %d; starting at its head",
+                self.position,
+                self.db_path,
+                head,
+            )
+            self.position = 0
         if self.position:
             self.base = self.cursor.start().load()
         else:
-            self.position = self.base = head_rowid(self.db_path)
+            self.position = self.base = head
             self.cursor.start().save(self.base)
         self.cursor.save(self.position)
 

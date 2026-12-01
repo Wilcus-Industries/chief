@@ -63,6 +63,8 @@ All converge on `Dispatcher.handle` (`dispatch.py`).
    "Already read" is an inbound row (`is_from_me = 0`) above where that store's
    cursor first started (`.base` beside the cursor file) and at or below its
    saved position, so whichever copy is read first wins, across restarts too.
+   A saved position past the store's head was saved against another `chat.db`
+   (`data/` moved, or the db rebuilt), so the store starts over at its head.
    Then `RecentDedup.is_duplicate()`
    (`imessage_dedup.py`) on `(thread_key, sender, text)` within
    `DEDUP_WINDOW_SECONDS` (5s, in-memory), placed by the message's `at` rather

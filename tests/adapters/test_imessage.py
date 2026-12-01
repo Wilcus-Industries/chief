@@ -1052,6 +1052,41 @@ async def test_rows_below_where_the_owners_store_started_were_never_read(
     assert [m.text for m in harness.delivered] == ["M"]
 
 
+async def test_the_owners_saved_start_point_survives_a_restart(
+    tmp_path: Path,
+) -> None:
+    """A history copy in the owner's store stays unread after a restart too:
+    the start point is read back from disk, not taken as 0."""
+    harness = Harness(tmp_path)
+    harness.dedicated = True
+    _group(harness.store, "history", "g-history")
+    await _primed(harness)  # chief alone, before the owner's store is set up
+    harness.owner_store = owner = FakeStore(tmp_path / "owner.db")
+    _group(owner, "M", "g-m")  # owner's history, below where its cursor starts
+    await _primed(harness)  # the owner's first boot records that start point
+    _group(harness.store, "M", "g-m")  # chief's copy, still unread
+    await _tick(await _primed(harness))  # a restart reads the start point back
+    assert [m.text for m in harness.delivered] == ["M"]
+
+
+async def test_a_cursor_from_another_chat_db_starts_over_at_its_head(
+    tmp_path: Path,
+) -> None:
+    """Moving data/ to chief's new account carries a cursor saved against the
+    owner's chat.db. Trusted against chief's near-empty one, every shared copy
+    in the owner's store reads as "already read by chief" while chief's own
+    poll waits below a rowid its store never reaches: both copies lost."""
+    harness, owner = _dual(tmp_path)
+    harness.cursor_path.write_text("500")
+    _group(harness.store, "old", "g-old")
+    _group(owner, "old", "g-old")
+    adapter = await _primed(harness)
+    _group(harness.store, "N", "g-n")
+    _group(owner, "N", "g-n")
+    await _tick(adapter)
+    assert [m.text for m in harness.delivered] == ["N"]
+
+
 async def test_a_failed_copy_lookup_delivers_rather_than_drops(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
