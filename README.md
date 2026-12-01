@@ -31,10 +31,11 @@ The core stays small on purpose:
 - **Web UI** at `http://127.0.0.1:8130` for chat, approvals, and monitors.
   Password protected.
 - **Self-edit**: Chief can change its own config, prompts, skills, and Python.
-  Source edits go branch → tests/lint/types → restart → health-check, and roll
-  back on failure.
+  Source edits are inert until `restart`, which runs tests/lint/types, commits,
+  reboots, and rolls back if the new code fails to boot.
 
-iMessage is built into the core too, but only does anything on macOS.
+iMessage is built into the core too. It only works on macOS, and stays off
+until the bundled `build-imessage` package sets it up.
 
 Everything else (Google, a browser, memory, other channels) is a package. A
 package can be as simple as a setup script, or walk an OAuth flow and configure
@@ -43,15 +44,16 @@ an integration. Ask for one in chat and Chief installs it. More live in
 
 ## What you can build
 
-**A personal assistant.** Chief on a Mac mini with iMessage: you text it like a
-contact, it watches the conversations you point it at, keeps a memory, and
+**A personal assistant.** Chief on a Mac mini with iMessage: you text it (in
+your own self-chat, or as a contact if it has its own Apple ID), it watches the conversations you point it at, keeps a memory, and
 handles errands on a schedule. The web UI is there for approvals and longer
 work.
 
 **A software swarm.** Chief headless on a Linux box with one job. A lead session
 splits the work, spawns subagents or dedicated sessions for each piece, and they
-coordinate over `send_msg`. Monitors and schedules keep it running without you;
-the budget cap and tool gate keep it bounded.
+coordinate over `send_msg`. Monitors and schedules keep it running without you.
+The tool gate and a budget cap (if you set one) bound it; approve the tools it
+needs up front, since an approval card nobody answers denies itself.
 
 ## Install
 
@@ -76,8 +78,9 @@ starts the daemon, and opens the web UI. Running it again updates an existing
 install instead of wiping it.
 
 The account offer is interactive-only and easy to decline (`--single-user`, or
-just answer no); the single-user install stays first-class. What taking it
-involves is in [docs/OPERATIONS.md](./docs/OPERATIONS.md).
+just answer no); the single-user install stays first-class. Taking it ends the
+install before the daemon starts, with the remaining steps printed; details are
+in [docs/OPERATIONS.md](./docs/OPERATIONS.md).
 
 From a clone, `./install.sh` does the same without the prerequisite step.
 
@@ -93,20 +96,18 @@ chief account    # give Chief its own system user (interactive only)
 chief uninstall  # remove service + launcher; --purge-data removes data too
 ```
 
-The first conversation is the setup. Chief introduces itself and offers
-packages; everything past the core gets installed by asking for it in chat.
-There's also a local socket client: `uv run chief-cli`.
+The first conversation is the setup: Chief introduces itself and offers
+packages. There's also a local socket client: `uv run chief-cli`.
 
 ## How a message flows
 
 Every inbound message (web, iMessage, socket) becomes a `Message(channel,
 sender, thread_key, text)` on the event bus and hits one turn loop. The reply
-goes back out the channel it came in on. Each thread gets its own session and a
-serial queue; threads run concurrently.
+goes back out the channel it came in on.
 
-Chief uses its own agent loop over a provider seam rather than a vendor SDK.
-OpenRouter is the provider it ships with. The default tool set is small
-(`read_file`, `grep`, `write_file`, `edit_file`, `shell`, `restart`, `session`,
+The agent loop is Chief's own, not a vendor SDK. The default tool set is small
+(`read_file`, `grep`, `write_file`, `edit_file`, `shell`, `restart`,
+`revert_edits`, `session`,
 `switch_model`, `end_turn_silent`, `monitor`, `schedule`, `load_skill`,
 `spawn_agent`, `send_msg`); packages
 register anything else, and package install itself is document-driven through
@@ -138,9 +139,8 @@ Chief holds your keys and reads whatever you connect it to.
   agent or get a reply.
 - Secrets live in `secrets/` (one per file, `chmod 0600`) or env vars, never in
   tracked files.
-- The tool gate is code and fails closed: never/approve lists, with an approval
-  card on the surface you're chatting from for anything in between. How Chief
-  behaves is prompt and policy; what it's allowed to run is code.
+- How Chief behaves is prompt and policy; what it's allowed to run is the tool
+  gate, which is code. Approval cards appear on the surface you're chatting from.
 - The bundled screening package runs a cheap-model check for prompt injection on
   untrusted content, and every public-facing package depends on it. It's a
   baseline; adjust it to your own threat model.
