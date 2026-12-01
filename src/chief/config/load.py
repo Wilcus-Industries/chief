@@ -1,15 +1,17 @@
-"""The config load path: coerce config.yaml + env into a typed Config.
+"""The config load path: validate config.yaml + env into a typed Config.
 
-One strict yaml read (duplicate keys raise), then every field passed
-explicitly into :class:`chief.config.schema.Config` — which is why editing a
-``default_factory`` on the schema alone is a silent no-op.
+One strict yaml read (duplicate keys raise), then only the keys that are
+actually set go through pydantic into :class:`chief.config.schema.Config` —
+so every default lives on the schema and nowhere else.
 """
 
+import dataclasses
 import os
 from pathlib import Path
 from typing import Any
 
 import yaml
+from pydantic import TypeAdapter, ValidationError
 
 from chief.config import coerce
 from chief.config.schema import Config, ConfigError
@@ -62,8 +64,60 @@ def load_raw(path: Path = Path("config.yaml")) -> dict[str, Any]:
     return {}
 
 
+# Yaml blocks: the field ``<block>_<key>`` is read from ``<block>.<key>``; every
+# other field is a top-level key of its own name.
+_SECTIONS = (
+    "gate",
+    "budget",
+    "imessage",
+    "shell",
+    "hooks",
+    "compaction",
+    "update",
+    "stream",
+    "typesafe",
+    "subagents",
+    "peers",
+)
+# Top-level keys a ``CHIEF_<KEY>`` env var overrides.
+_ENV_KEYS = (
+    "db_path",
+    "socket_path",
+    "max_concurrent_sessions",
+    "provider_base_url",
+    "web_host",
+    "web_port",
+    "skills_dir",
+    "agents_dir",
+    "classifiers_dir",
+    "packages_dir",
+    "packages_repo",
+)
+# Secrets never come from the yaml: the env var, else ``secrets/<field>``.
+_SECRET_ENV = {
+    "openrouter_api_key": "OPENROUTER_API_KEY",
+    "typesafe_api_key": "TYPESAFE_API_KEY",
+    "web_password": "CHIEF_WEB_PASSWORD",
+}
+# Keys whose acceptable shapes are a judgement call (see coerce.py), applied
+# whenever the key is written — even empty — before the type check.
+_JUDGED = {
+    "imessage_owner_handles": coerce.as_handles,
+    "imessage_self_handles": coerce.as_handles,
+    "imessage_mode": coerce.imessage_mode,
+    "update_autonomy": coerce.autonomy,
+    "provider_backends": coerce.backends,
+    "stream_channel_defaults": coerce.stream_channel_defaults,
+}
+_MISSING = object()
+_VALIDATOR = TypeAdapter(Config)
+
+
 def load_config(path: Path = Path("config.yaml")) -> Config:
     """Load config.yaml (if present), then apply env overrides.
+
+    A key that is absent, or written with an empty value, keeps the default
+    on :class:`Config`.
 
     Args:
         path: The config file.
@@ -76,26 +130,36 @@ def load_config(path: Path = Path("config.yaml")) -> Config:
             is set without ``imessage.self_handles``.
     """
     raw = load_raw(path)
-    raw_models = dict(raw.get("models") or {})
-    temperature = float(raw_models.pop("temperature", 0.0))
-    models = dict(Config().models) | raw_models
-    gate = raw.get("gate") or {}
-    budget = raw.get("budget") or {}
-    imessage = raw.get("imessage") or {}
-    shell = raw.get("shell") or {}
-    hooks = raw.get("hooks") or {}
-    compaction = raw.get("compaction") or {}
-    update = raw.get("update") or {}
-    stream = raw.get("stream") or {}
-    typesafe = raw.get("typesafe") or {}
-    subagents = raw.get("subagents") or {}
-    peers = raw.get("peers") or {}
-    imessage_mode = coerce.imessage_mode(imessage.get("mode", "self"))
-    self_handles = coerce.as_handles(imessage.get("self_handles"))
-    owner_db_path = (
-        Path(str(imessage["owner_db_path"])) if imessage.get("owner_db_path") else None
-    )
-    if imessage_mode == "dedicated" and owner_db_path and not self_handles:
+    values: dict[str, Any] = {
+        name: os.environ.get(env, coerce.read_secret(Path("secrets") / name))
+        for name, env in _SECRET_ENV.items()
+    }
+    for field in dataclasses.fields(Config):
+        if field.name in _SECRET_ENV:
+            continue
+        value = _lookup(raw, _yaml_key(field.name))
+        if field.name in _JUDGED and value is not _MISSING:
+            values[field.name] = _JUDGED[field.name](value)
+        elif value not in (None, "", _MISSING):
+            values[field.name] = value
+    # ``models`` holds the roles plus one non-role key, and a partial block
+    # still gets the shipped ``default`` role.
+    roles = dict(coerce.mapping(raw.get("models"), "models"))
+    roles.pop("temperature", None)
+    # A blank role is how a role gets cleared; it reads as unset.
+    roles = {name: model for name, model in roles.items() if model not in (None, "")}
+    values["models"] = Config().models | roles
+    try:
+        config = _VALIDATOR.validate_python(values)
+    except ValidationError as exc:
+        # ``from None``: pydantic's own text repeats the input, and the chained
+        # traceback lands in the log — a block may hold credentials.
+        raise ConfigError(_describe(exc)) from None
+    if (
+        config.imessage_dedicated
+        and config.imessage_owner_db_path
+        and not config.imessage_self_handles
+    ):
         # Fail closed like imessage.mode itself: without self_handles, chief's
         # own replies come back out of the owner's store as ordinary inbound
         # rows — BOT_PREFIX is already off in dedicated mode — and reach the bus.
@@ -104,87 +168,38 @@ def load_config(path: Path = Path("config.yaml")) -> Config:
             "— chief would read its own replies back as input; set both or "
             "neither (docs/CONFIG.md)"
         )
-    return Config(
-        models=models,
-        temperature=temperature,
-        db_path=Path(_env_or(raw, "db_path", "data/chief.db")),
-        socket_path=Path(_env_or(raw, "socket_path", "data/chief.sock")),
-        max_concurrent_sessions=int(_env_or(raw, "max_concurrent_sessions", 4)),
-        openrouter_api_key=os.environ.get(
-            "OPENROUTER_API_KEY", coerce.read_secret(Path("secrets/openrouter_api_key"))
-        ),
-        typesafe_api_key=os.environ.get(
-            "TYPESAFE_API_KEY", coerce.read_secret(Path("secrets/typesafe_api_key"))
-        ),
-        typesafe_base_url=str(typesafe.get("base_url", Config().typesafe_base_url)),
-        typesafe_model=str(typesafe.get("model", "jev-latest")),
-        typesafe_screen_threshold=coerce.ratio(
-            typesafe.get("screen_threshold", 0.5), "typesafe.screen_threshold"
-        ),
-        typesafe_usd_per_mtok=float(typesafe.get("usd_per_mtok", 0.042)),
-        typesafe_timeout_s=float(typesafe.get("timeout_s", 10.0)),
-        typesafe_screen_tools=tuple(
-            str(p) for p in typesafe.get("screen_tools", Config().typesafe_screen_tools)
-        ),
-        provider_base_url=str(
-            _env_or(raw, "provider_base_url", "https://openrouter.ai/api/v1")
-        ),
-        provider_backends=coerce.backends(raw.get("provider_backends") or {}),
-        provider_aliases=coerce.aliases(raw.get("provider_aliases") or {}),
-        gate_never=tuple(gate.get("never") or ()),
-        gate_approved=tuple(gate.get("approved") or ()),
-        gate_announce=bool(gate.get("announce", True)),
-        budget_cap_usd=float(budget.get("cap_usd", 0.0)),
-        budget_warn_ratio=float(budget.get("warn_ratio", 0.8)),
-        quiet_hours=str(raw.get("quiet_hours") or ""),
-        web_host=str(_env_or(raw, "web_host", "127.0.0.1")),
-        web_port=int(_env_or(raw, "web_port", 8130)),
-        web_password=os.environ.get(
-            "CHIEF_WEB_PASSWORD", coerce.read_secret(Path("secrets/web_password"))
-        ),
-        skills_dir=Path(_env_or(raw, "skills_dir", "skills")),
-        agents_dir=Path(_env_or(raw, "agents_dir", "agents")),
-        classifiers_dir=Path(_env_or(raw, "classifiers_dir", "classifiers")),
-        mcp_servers=dict(raw.get("mcp_servers") or {}),
-        packages_dir=Path(_env_or(raw, "packages_dir", "packages")),
-        packages_repo=str(_env_or(raw, "packages_repo", Config().packages_repo)),
-        shell_timeout_seconds=float(shell.get("timeout_seconds", 20.0)),
-        shell_output_limit=int(shell.get("output_limit", 30_000)),
-        hooks_timeout_seconds=float(hooks.get("timeout_seconds", 10.0)),
-        hooks_disabled=tuple(hooks.get("disabled") or ()),
-        imessage_enabled=bool(imessage.get("enabled", False)),
-        imessage_owner_handles=coerce.as_handles(imessage.get("owner_handles")),
-        imessage_db_path=Path(
-            imessage.get("db_path") or Path.home() / "Library/Messages/chat.db"
-        ),
-        imessage_poll_seconds=float(imessage.get("poll_seconds", 2.0)),
-        imessage_owner_db_path=owner_db_path,
-        imessage_self_handles=self_handles,
-        imessage_mode=imessage_mode,
-        compaction_ratio=coerce.ratio(compaction.get("ratio", 0.95)),
-        compaction_keep_recent=int(compaction.get("keep_recent", 20)),
-        compaction_default_window=int(compaction.get("default_window", 60_000)),
-        compaction_windows=coerce.windows(compaction.get("windows") or {}),
-        compaction_message_budget=int(compaction.get("message_budget", 90_000)),
-        update_autonomy=coerce.autonomy(update.get("autonomy", "clean-only")),
-        update_schedule=str(update.get("schedule") or ""),
-        stream_channel_defaults=coerce.stream_channel_defaults(
-            stream.get("channel_defaults")
-        ),
-        subagents_max_concurrent=coerce.positive_int(
-            subagents.get("max_concurrent", 6), "subagents.max_concurrent"
-        ),
-        subagents_idle_timeout_s=coerce.positive_int(
-            subagents.get("idle_timeout_s", 1800), "subagents.idle_timeout_s"
-        ),
-        peers_loop_warn_count=coerce.positive_int(
-            peers.get("loop_warn_count", 8), "peers.loop_warn_count"
-        ),
-        peers_loop_window_s=coerce.positive_int(
-            peers.get("loop_window_s", 600), "peers.loop_window_s"
-        ),
+    return config
+
+
+def _yaml_key(field: str) -> str:
+    """Return the dotted config.yaml key a Config field is read from."""
+    if field == "temperature":
+        return "models.temperature"
+    section, _, key = field.partition("_")
+    return f"{section}.{key}" if section in _SECTIONS else field
+
+
+def _lookup(raw: dict[str, Any], dotted: str) -> Any:
+    """Read one dotted key (env first where allowed); ``_MISSING`` if unset."""
+    section, _, key = dotted.rpartition(".")
+    if section:
+        return coerce.mapping(raw.get(section), section).get(key, _MISSING)
+    if key in _ENV_KEYS:
+        # ``or``: an empty env var must not hide what the yaml says.
+        return os.environ.get(f"CHIEF_{key.upper()}") or raw.get(key, _MISSING)
+    return raw.get(key, _MISSING)
+
+
+def _describe(exc: ValidationError) -> str:
+    """Name each rejected value by its yaml key path."""
+    return "; ".join(
+        f"{'.'.join([_yaml_key(str(err['loc'][0])), *map(str, err['loc'][1:])])}: "
+        f"{err['msg']}" + _got(err)
+        for err in exc.errors()
     )
 
 
-def _env_or(raw: dict[str, Any], key: str, default: Any) -> Any:
-    return os.environ.get(f"CHIEF_{key.upper()}", raw.get(key, default))
+def _got(err: Any) -> str:
+    """Quote the rejected value, unless its block can hold inline credentials."""
+    # An mcp server spec may carry header tokens; the message lands in the log.
+    return "" if err["loc"][0] == "mcp_servers" else f", got {err['input']!r}"

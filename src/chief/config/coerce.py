@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from chief.config.schema import AliasSpec, BackendSpec, ConfigError
+from chief.config.schema import BackendSpec, ConfigError
 from chief.policy import DEFAULT_CHANNEL_DEFAULTS, StreamPolicy
 
 AUTONOMY_VALUES = ("off", "clean-only", "full")
@@ -27,6 +27,27 @@ def read_secret(path: Path) -> str:
         Its stripped contents, or ``""`` when the file is absent.
     """
     return path.read_text().strip() if path.exists() else ""
+
+
+def mapping(value: Any, key: str) -> dict[str, Any]:
+    """Read a yaml block, taking an empty one as ``{}``.
+
+    Args:
+        value: The raw config value.
+        key: The config key, named in the error.
+
+    Returns:
+        The mapping.
+
+    Raises:
+        ConfigError: If ``value`` is set but is not a mapping.
+    """
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        # The type only: a block may hold credentials, and this text is logged.
+        raise ConfigError(f"{key} must be a mapping, got {type(value).__name__}")
+    return value
 
 
 def as_handles(value: Any) -> tuple[str, ...]:
@@ -120,7 +141,7 @@ def imessage_mode(value: Any) -> str:
 BACKEND_KINDS = {"openai": None, "anthropic": "https://api.anthropic.com/v1"}
 
 
-def backends(raw: dict[str, Any]) -> dict[str, BackendSpec]:
+def backends(raw: Any) -> dict[str, BackendSpec]:
     """Coerce ``provider_backends`` into typed backend specs.
 
     Args:
@@ -130,10 +151,12 @@ def backends(raw: dict[str, Any]) -> dict[str, BackendSpec]:
         The specs by backend name.
 
     Raises:
-        ConfigError: If a backend has an unknown kind or no base URL.
+        ConfigError: If a backend is not a mapping, or has an unknown kind
+            or no base URL.
     """
     out: dict[str, BackendSpec] = {}
-    for name, spec in raw.items():
+    for name, raw_spec in mapping(raw, "provider_backends").items():
+        spec = mapping(raw_spec, f"provider_backends.{name}")
         kind = str(spec.get("kind", "openai"))
         if kind not in BACKEND_KINDS:
             raise ConfigError(
@@ -159,33 +182,6 @@ def _backend_key(spec: dict[str, Any]) -> str:
     return ""
 
 
-def aliases(raw: dict[str, Any]) -> dict[str, AliasSpec]:
-    """Coerce ``provider_aliases`` into typed alias specs.
-
-    Args:
-        raw: The raw ``provider_aliases`` mapping.
-
-    Returns:
-        The specs by typed model name.
-    """
-    return {
-        name: AliasSpec(backend=str(spec["backend"]), model=str(spec["model"]))
-        for name, spec in raw.items()
-    }
-
-
-def windows(raw: dict[str, Any]) -> dict[str, int]:
-    """Coerce the ``compaction.windows`` override map to ``model-name -> tokens``.
-
-    Args:
-        raw: The raw ``compaction.windows`` mapping.
-
-    Returns:
-        Token windows by model name.
-    """
-    return {str(name): int(tokens) for name, tokens in raw.items()}
-
-
 def stream_channel_defaults(raw: Any) -> dict[str, StreamPolicy]:
     """Coerce ``stream.channel_defaults`` to ``channel -> StreamPolicy``.
 
@@ -205,51 +201,10 @@ def stream_channel_defaults(raw: Any) -> dict[str, StreamPolicy]:
     if not raw:
         return dict(DEFAULT_CHANNEL_DEFAULTS)
     out: dict[str, StreamPolicy] = {}
-    for channel, spec in raw.items():
+    for channel, spec in mapping(raw, "stream.channel_defaults").items():
+        key = f"stream.channel_defaults.{channel}"
         try:
-            out[str(channel)] = StreamPolicy.from_dict(dict(spec or {}))
+            out[str(channel)] = StreamPolicy.from_dict(mapping(spec, key))
         except ValueError as exc:
-            raise ConfigError(f"stream.channel_defaults.{channel}: {exc}") from exc
+            raise ConfigError(f"{key}: {exc}") from exc
     return out
-
-
-def ratio(raw: Any, key: str = "compaction.ratio") -> float:
-    """Coerce a ratio key, requiring it to lie in ``(0, 1]``.
-
-    Args:
-        raw: The raw config value.
-        key: The config key, named in the error.
-
-    Returns:
-        The ratio as a float.
-
-    Raises:
-        ConfigError: If the ratio is outside ``(0, 1]``.
-    """
-    parsed = float(raw)
-    # Foot-guns, so rejected at boot: for compaction.ratio, 0 fires compaction
-    # every turn and >1 silently disables it; for typesafe.screen_threshold, 0
-    # flags everything and >1 nothing.
-    if not 0 < parsed <= 1:
-        raise ConfigError(f"{key} must be in (0, 1], got {parsed}")
-    return parsed
-
-
-def positive_int(raw: Any, key: str) -> int:
-    """Coerce a count/seconds key that must be a positive integer.
-
-    Args:
-        raw: The raw config value.
-        key: The config key, named in the error.
-
-    Returns:
-        The integer.
-
-    Raises:
-        ConfigError: If ``raw`` is not a positive int.
-    """
-    # 0 would mean "no subagent may run" or "warn on every message" — never what a
-    # typo meant — and a float or string is refused rather than truncated.
-    if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
-        raise ConfigError(f"{key} must be a positive integer, got {raw!r}")
-    return raw

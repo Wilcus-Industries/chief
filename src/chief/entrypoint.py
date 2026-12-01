@@ -11,6 +11,7 @@ from chief.config.history import snapshot
 from chief.install.basepin import resolve_pending
 from chief.install.migrate import migrate_instance
 from chief.instance_lock import AlreadyRunning, acquire_instance_lock
+from chief.jsonlog import JsonFormatter
 from chief.selfedit.notice import mark_notice_rolled_back, take_restart_notice
 from chief.selfedit.recovery import clear_marker, restart_daemon, rollback_if_marked
 from chief.selfedit.resume import resume_interrupted, resume_plan
@@ -92,9 +93,9 @@ def record_config(config_path: Path, data_dir: Path) -> None:
 
 async def amain() -> None:
     """Run the daemon until SIGINT/SIGTERM."""
-    logging.basicConfig(
-        level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s"
-    )
+    handler = logging.StreamHandler()
+    handler.setFormatter(JsonFormatter())
+    logging.basicConfig(level=logging.INFO, handlers=[handler])
     # Every model/screen request logs a line at INFO — noise that buries the
     # daemon's own log. Their warnings and errors still come through.
     for noisy in ("httpx", "httpcore"):

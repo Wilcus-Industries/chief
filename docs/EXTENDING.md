@@ -60,9 +60,6 @@ is cosmetic while a loaded `Session` still holds the old history.
 `config.yaml` (a `url` for HTTP, or a `command` argv list for stdio), then
 `restart`.
 
-Editing the dataclass default in `config.py` is a **silent no-op** — see the
-dataclass-default trap in [CONFIG.md](./CONFIG.md).
-
 The next boot connects it and its tools appear as `mcp_<name>_<tool>`. A server
 that fails to start is logged and skipped — a dead sidecar must not keep the whole
 daemon down. Reconnects re-register tools with `replace=True`.

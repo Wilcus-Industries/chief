@@ -4,27 +4,35 @@
 
 `config.yaml` (install-local, gitignored) is seeded from `config.default.yaml`
 (tracked template) on first install. `load_raw` returns `{}` when the file is
-absent; `load_config` then constructs `Config` by passing **every field
-explicitly**.
+absent; `load_config` then collects **only the keys that are set** and has
+pydantic validate them against the `Config` dataclass's annotations. A value of
+the wrong shape raises `ConfigError` naming the yaml key
+(`gate.never: Input should be a valid tuple, got 'shell'`). Pydantic
+stops there: `Config` stays a plain frozen dataclass, and a `Config(...)` built
+in code is not validated.
 
 `_StrictLoader` raises `ConfigError` on any **duplicate mapping key** — PyYAML
 would silently keep the last one, and three appended `obsidian_memory:` blocks in
 production motivated the guard.
 
-Precedence per key: `CHIEF_<KEY>` env var → `config.yaml` → the literal in the
-`Config(...)` call.
+Precedence per key: `CHIEF_<KEY>` env var → `config.yaml` → the default on the
+`Config` dataclass. A key written with an empty value (`web_port:` or `""`)
+counts as unset, as does an empty env var. Three keys are refused when blank
+rather than defaulted, because a wrong reading would fail silently:
+`imessage.mode`, `update.autonomy` and `provider_backends`.
 
-### The dataclass-default trap
+### Defaults live on the schema
 
-Because `load_config` passes all fields explicitly, **every
-`field(default_factory=...)` on the dataclass is dead at runtime**. The real
-default is the inline literal in the `Config(...)` call.
+Each default is written once, on the dataclass in `config/schema.py`; the load
+path holds none. A field named `<block>_<key>` reads `<block>.<key>` for the
+blocks listed in `_SECTIONS` (`config/load.py`), and any other field reads the
+top-level key of its own name — so a new field needs a line in `schema.py` and
+nothing else, unless it starts a new block or wants a `CHIEF_` override
+(`_ENV_KEYS`). Range checks are annotations there too (`Ratio`, `PositiveInt`);
+the judgement calls with their own messages stay in `config/coerce.py`.
 
-`mcp_servers` is the canonical case: no env override, only a commented example
-in the template, and
-`mcp_servers=dict(raw.get("mcp_servers") or {})`. Editing the `default_factory`
-in `config/schema.py` without touching the `Config(...)` call in
-`config/load.py` is a **silent no-op**. To add an MCP server you edit `config.yaml`
+`mcp_servers` has no env override and only a commented example in the template.
+To add an MCP server you edit `config.yaml`
 and restart. A stdio entry may also declare `env` (a `dict[str, str]`) and `cwd`
 (a string path) — `env` is opt-in, not inherited: the child process gets the
 MCP SDK's minimal default set (`PATH`, `HOME`, …) plus exactly the keys listed
@@ -47,9 +55,8 @@ value, `auth` on a `command` entry, a server name outside letters/digits/`-`/`_`
 or malformed `scopes` skips that one server with a warning. The redirect URI the
 login registers is `http://127.0.0.1:<web_port>/oauth/callback`.
 
-The same applies to `web_host`, `web_port`, `skills_dir`, `agents_dir`,
-`classifiers_dir`, and `imessage.db_path` — all have dataclass defaults but no
-template line.
+`web_host`, `web_port`, `skills_dir`, `agents_dir`, `classifiers_dir`, and
+`imessage.db_path` likewise have dataclass defaults but no template line.
 
 ## Key table
 
@@ -112,7 +119,8 @@ template line.
 
 Notes on specific keys:
 
-- **`models` is merged, not replaced** — `dict(Config().models) | raw_models`.
+- **`models` is merged, not replaced** — the shipped `default` role plus the
+  roles you set; a blank role counts as unset.
 - **`temperature` is popped out of the `models` block**, not a sibling key.
 - **Secrets never come from YAML.** `openrouter_api_key`, `typesafe_api_key`,
   and `web_password` read env first, then `secrets/<name>`. No TypeSafe key is
@@ -234,7 +242,7 @@ one that came up fine (`gate: {approved: ["*"]}` parses and boots).
 | `system.md` | self-edited system prompt override |
 | `memory/` | soul + memory vault (its own git repo when the package is installed) |
 | `restart_notice.json` | the thread that asked for a restart |
-| `chief.log` | daemon stdout/stderr on macOS / `--no-service` (systemd uses journald) |
+| `chief.log` | daemon stdout/stderr on macOS / `--no-service` (systemd uses journald). The daemon's own lines are JSON, one object per line: `ts`, `level`, `logger`, `msg`, and `exc` on an exception |
 
 Also gitignored at repo root: `.selfedit-pending.json` — the rollback marker.
 Runtime state that must survive restart and must never be committed.

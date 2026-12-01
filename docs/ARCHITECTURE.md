@@ -69,10 +69,9 @@ through the adapter named on the `Message` that started it.
 - **Config keys** — `src/chief/config/` (`schema.py` holds the `Config`
   dataclass, `load.py` the loader, `write.py` the merge writer; the public
   surface re-exports from `chief.config`). Add
-  a key here. **But note the dataclass-default trap** in [CONFIG.md](./CONFIG.md):
-  `load_config` passes every field explicitly, so editing a `default_factory` is
-  a silent no-op. `mcp_servers` in particular is a runtime value read straight
-  from `config.yaml`.
+  a key here: its default is written once, on the dataclass, and `load_config`
+  validates what `config.yaml` sets against it (see [CONFIG.md](./CONFIG.md)).
+  `mcp_servers` in particular is a runtime value read straight from `config.yaml`.
 - **System prompt** — the boot-static base is `src/chief/agent/prompt.py`
   (`system_prompt` + `ONBOARDING_SUFFIX`); `boot_prompt` there appends the
   host's own notes after it — the stamp explanation (`STAMP_NOTE`, defined
