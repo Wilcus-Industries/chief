@@ -101,8 +101,9 @@ Adjust per swarm; these are the defaults worth writing down.
   Parents hear which subagents died only after chief's own `restart`; after a
   crash or a manual stop, check on managers that had subagents running.
 - Spend: the monthly cap stops a runaway swarm only if one is set (`0` means
-  unlimited) and only on backends that report cost — a subscription proxy
-  reports none. On those, the lead keeps the swarm's size and length in check.
+  unlimited), only on backends that report cost (a subscription proxy reports
+  none), and only with no `downgrade` model configured — with one, the swarm
+  keeps running on it. Otherwise the lead keeps size and length in check.
 
 ## Tearing it down
 

@@ -226,6 +226,24 @@ async def test_create_with_an_unknown_model_errors_and_writes_nothing(
     assert await store.channel("cli:new") is None  # no row created
 
 
+async def test_create_seeds_nothing_when_the_row_appeared_after_the_check(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    """A row created between the existence check and create isn't re-modelled."""
+    await store.ensure_session("cli:other", "cli")
+    registry, manager = make_registry(store)
+
+    async def no_row(thread_key: str) -> None:  # the check ran before the row
+        return None
+
+    manager.channel = no_row  # type: ignore[method-assign]
+    result = await registry.dispatch(
+        call("create", thread_key="cli:other", model="opus"), context=CTX
+    )
+    assert result.startswith("error:")
+    assert await store.model_override("cli:other") is None
+
+
 async def test_create_builds_a_new_threads_session_on_its_own_channel(
     engine: AsyncEngine, store: MessageStore
 ) -> None:

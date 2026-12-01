@@ -113,11 +113,13 @@ def register_session_tools(
     ) -> str:
         # Seed-only: changing an existing thread's model goes through that
         # thread's own approval-gated switch_model, never `session`'s gate.
-        if (model or effort) and await manager.channel(thread_key) is not None:
-            return (
-                f"error: model/effort only seed a new thread; '{thread_key}' "
-                "exists — change it with switch_model (or /effort) in that thread"
-            )
+        seeding = bool(model or effort)
+        exists_error = (
+            f"error: model/effort only seed a new thread; '{thread_key}' "
+            "exists — change it with switch_model (or /effort) in that thread"
+        )
+        if seeding and await manager.channel(thread_key) is not None:
+            return exists_error
         stream_policy = None
         if policy is not None:
             try:
@@ -136,6 +138,8 @@ def register_session_tools(
         created = await manager.create(
             thread_key, requested, stream_policy=stream_policy
         )
+        if seeding and not created:  # the row appeared after the check
+            return exists_error
         if name:
             await manager.set_model(thread_key, requested, name)
         if effort and effort != DEFAULT:
