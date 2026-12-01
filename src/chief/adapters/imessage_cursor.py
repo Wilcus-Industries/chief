@@ -35,6 +35,14 @@ class RowCursor:
             return int(self._path.read_text().strip() or 0)
         return 0
 
+    def start(self) -> "RowCursor":
+        """Return the cursor holding where this one first started.
+
+        Returns:
+            A cursor beside this one, for the rowid a first boot began at.
+        """
+        return RowCursor(self._path.with_name(self._path.name + ".base"))
+
     def save(self, value: int) -> None:
         """Persist a rowid, creating the file's directory if needed.
 
@@ -59,10 +67,20 @@ class Store:
     cursor: RowCursor
     position: int = 0
     mine: bool = True
+    base: int = 0
 
     def prime(self) -> None:
-        """Load the cursor, or start at the store's head — no history replay."""
-        self.position = self.cursor.load() or head_rowid(self.db_path)
+        """Load the cursor, or start at the store's head — no history replay.
+
+        ``base`` is where a first boot started: rows at or below it were
+        skipped, never read. An install from before it was recorded reads 0.
+        """
+        self.position = self.cursor.load()
+        if self.position:
+            self.base = self.cursor.start().load()
+        else:
+            self.position = self.base = head_rowid(self.db_path)
+            self.cursor.start().save(self.base)
         self.cursor.save(self.position)
 
     def fetch(self, scope: frozenset[str]) -> list[PolledRow]:

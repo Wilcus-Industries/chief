@@ -1,17 +1,22 @@
 """Collapsing repeated ``chat.db`` rows to one delivery.
 
 Two kinds of repeat: self-DM twin rows, which macOS writes as separate rows
-with different guids (:class:`RecentDedup`), and one message read from both
-stores in dedicated mode, which carries the same guid in each
-(:class:`SeenGuids`, :func:`has_guid`).
+with different guids (:class:`RecentDedup`), and one message in both stores
+in dedicated mode, which carries the same guid in each (:func:`has_guid`).
 """
 
-from collections import OrderedDict
 from pathlib import Path
 
 from chief.adapters.imessage_store import open_ro
 
-GUID_QUERY = "SELECT 1 FROM message WHERE guid = ? LIMIT 1"
+# Only a copy the poll has already read counts: one sitting unread past the
+# store's position is still to come, and hiding behind it loses the message.
+# is_from_me = 0 because the poll never reads the owner's own sends, even below
+# the position, and those carry the same guid as chief's inbound copy.
+GUID_QUERY = (
+    "SELECT 1 FROM message WHERE guid = ? AND is_from_me = 0 "
+    "AND ROWID > ? AND ROWID <= ? LIMIT 1"
+)
 
 # macOS records one owner self-DM as several rows — an is_from_me=1 send plus
 # one (sometimes more) is_from_me=0 receive twins, same text, dates within tens
@@ -68,52 +73,21 @@ class RecentDedup:
         return prev is not None and abs(at - prev) <= self._window
 
 
-class SeenGuids:
-    """Remembers the last ``limit`` message guids, oldest forgotten first.
-
-    One message in both stores carries the same guid in each, where self-DM
-    twins carry different ones, so a repeated guid is exact rather than a
-    heuristic. Bounded by count, not by time: a catch-up batch can put any
-    number of newer rows between the two copies.
-    """
-
-    def __init__(self, limit: int = 10_000) -> None:
-        """Start with nothing seen.
-
-        Args:
-            limit: How many guids to remember.
-        """
-        self._limit = limit
-        self._seen: OrderedDict[str, None] = OrderedDict()
-
-    def seen(self, guid: str) -> bool:
-        """Report whether a guid was already seen, and remember it.
-
-        Args:
-            guid: The row's ``message.guid``.
-
-        Returns:
-            True when ``guid`` is among the last ``limit`` remembered.
-        """
-        if guid in self._seen:
-            return True
-        self._seen[guid] = None
-        if len(self._seen) > self._limit:
-            self._seen.popitem(last=False)
-        return False
-
-
-def has_guid(db_path: Path, guid: str) -> bool:
-    """Report whether a store holds a message with this guid.
+def has_guid(db_path: Path, guid: str, base: int, position: int) -> bool:
+    """Report whether a store's poll has already read a message with this guid.
 
     Synchronous; callers thread it off the loop.
 
     Args:
         db_path: The ``chat.db`` to read.
         guid: The ``message.guid`` to look for.
+        base: Where that store's cursor started; rows at or below it were
+            skipped, never read.
+        position: That store's saved position, the last row read.
 
     Returns:
-        True when the store has that message.
+        True when that store already read the message.
     """
     with open_ro(db_path) as conn:
-        return conn.execute(GUID_QUERY, (guid,)).fetchone() is not None
+        found = conn.execute(GUID_QUERY, (guid, base, position)).fetchone()
+        return found is not None

@@ -6,13 +6,14 @@ import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import pytest
 
+from chief.adapters import imessage, imessage_store
 from chief.adapters.base import Message, Requeue
 from chief.adapters.imessage import BOT_PREFIX, IMessageAdapter
-from chief.adapters.imessage_dedup import SeenGuids
 from chief.adapters.imessage_send import owner_send_guard
 from chief.adapters.imessage_store import open_ro
 from chief.agent.restart_gate import NullTicket, RestartBoundary, TurnTicket
@@ -934,43 +935,138 @@ async def test_a_catch_up_batch_from_both_stores_delivers_each_message_once(
     assert [m.text for m in harness.delivered] == ["m1", "m2"]
 
 
+def _dual(tmp_path: Path) -> tuple[Harness, FakeStore]:
+    harness = Harness(tmp_path)
+    harness.dedicated = True
+    harness.owner_store = owner = FakeStore(tmp_path / "owner.db")
+    return harness, owner
+
+
+def _group(store: FakeStore, text: str, guid: str, **kwargs: Any) -> None:
+    date = chat_db_date(time.time() - 60)
+    store.add_message("+15557776666", text, group=True, date=date, guid=guid, **kwargs)
+
+
+async def _tick(adapter: IMessageAdapter) -> None:
+    await adapter.poll_once()
+    await adapter.drain()
+
+
+async def _primed(harness: Harness) -> IMessageAdapter:
+    """Boot an adapter (priming its cursors) and stop its loop at once, so only
+    the test polls — the loop polling alongside would read rows twice."""
+    adapter = harness.adapter()
+    await adapter.start()
+    await adapter.stop()
+    return adapter
+
+
 async def test_the_owners_copy_after_a_restart_is_not_delivered_again(
     tmp_path: Path,
 ) -> None:
-    """In-memory state is gone after a restart, but chief's own store still
-    holds the message it already delivered — that is the record to check."""
-    harness = Harness(tmp_path)
-    harness.dedicated = True
-    harness.owner_store = FakeStore(tmp_path / "owner.db")
-    date = chat_db_date(time.time() - 60)
-    first = harness.adapter()
-    await first.start()
-    harness.store.add_message(
-        "+15557776666", "dinner at 7", group=True, date=date, guid="g-dinner"
-    )
-    await first.poll_once()
-    await first.drain()
-    await first.stop()
-    restarted = harness.adapter()
-    await restarted.start()
-    harness.owner_store.add_message(
-        "+15557776666", "dinner at 7", group=True, date=date, guid="g-dinner"
-    )
-    await restarted.poll_once()
-    await restarted.drain()
-    await restarted.stop()
+    """In-memory state is gone after a restart, but chief's saved position is
+    not, and chief's store still holds the message it already read."""
+    harness, owner = _dual(tmp_path)
+    first = await _primed(harness)
+    _group(harness.store, "dinner at 7", "g-dinner")
+    await _tick(first)
+    restarted = await _primed(harness)
+    _group(owner, "dinner at 7", "g-dinner")
+    await _tick(restarted)
     assert [m.text for m in harness.delivered] == ["dinner at 7"]
 
 
-def test_seen_guids_forget_the_oldest_past_their_limit() -> None:
-    guids = SeenGuids(limit=2)
-    assert [guids.seen(g) for g in ("a", "b", "a", "c", "a")] == [
-        False,
-        False,
-        True,
-        False,
-        False,  # "a" was the oldest when "c" pushed the count past 2
-    ]
+async def test_a_copy_chief_has_not_read_yet_does_not_hide_the_other(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After an outage chief's store has a backlog ahead of M while the owner's
+    has M in its first batch. M sitting unread in chief's db is not M read."""
+    monkeypatch.setattr(imessage_store, "POLL_BATCH_LIMIT", 1)
+    harness, owner = _dual(tmp_path)
+    _group(harness.store, "x", "g-x")
+    _group(harness.store, "M", "g-m")
+    _group(owner, "M", "g-m")
+    adapter = harness.adapter()
+    await _tick(adapter)
+    await _tick(adapter)
+    assert sorted(m.text for m in harness.delivered) == ["M", "x"]
+
+
+async def test_the_mirror_backlog_in_the_owners_store_delivers_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(imessage_store, "POLL_BATCH_LIMIT", 1)
+    harness, owner = _dual(tmp_path)
+    _group(owner, "y", "g-y")
+    _group(owner, "M", "g-m")
+    _group(harness.store, "M", "g-m")
+    adapter = harness.adapter()
+    await _tick(adapter)
+    await _tick(adapter)
+    assert sorted(m.text for m in harness.delivered) == ["M", "y"]
+
+
+async def test_the_chief_copy_after_a_restart_is_not_delivered_again(
+    tmp_path: Path,
+) -> None:
+    """The owner's copy was read first; saved positions outlive the restart."""
+    harness, owner = _dual(tmp_path)
+    first = await _primed(harness)
+    _group(owner, "M", "g-m")
+    await _tick(first)
+    restarted = await _primed(harness)
+    _group(harness.store, "M", "g-m")
+    await _tick(restarted)
+    assert [m.text for m in harness.delivered] == ["M"]
+
+
+async def test_the_owners_own_send_does_not_hide_chiefs_copy(
+    tmp_path: Path,
+) -> None:
+    """The owner's send to a group is is_from_me = 1 in their store, which the
+    poll never reads — even once the owner's position has passed it."""
+    harness, owner = _dual(tmp_path)
+    owner.add_message(OWNER, "on my way", from_me=1, group=True, guid="g-mine")
+    _group(owner, "later", "g-later")
+    adapter = harness.adapter()
+    await _tick(adapter)
+    harness.store.add_message(OWNER, "on my way", group=True, guid="g-mine")
+    await _tick(adapter)
+    assert "on my way" in [m.text for m in harness.delivered]
+
+
+async def test_rows_below_where_the_owners_store_started_were_never_read(
+    tmp_path: Path,
+) -> None:
+    """Enabling the owner's store starts it at its head, skipping its history.
+    A backlog message in chief's store whose owner copy is in that history
+    was never delivered from either side, so chief's copy must go through."""
+    harness = Harness(tmp_path)
+    harness.dedicated = True
+    _group(harness.store, "history", "g-history")
+    await _primed(harness)  # chief alone, before the owner's store is set up
+    harness.owner_store = owner = FakeStore(tmp_path / "owner.db")
+    _group(harness.store, "M", "g-m")
+    _group(owner, "M", "g-m")
+    await _tick(await _primed(harness))
+    assert [m.text for m in harness.delivered] == ["M"]
+
+
+async def test_a_failed_copy_lookup_delivers_rather_than_drops(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cursor has already moved past the row, so an error here must not
+    cost the message or the rest of the tick; a duplicate is the lesser harm."""
+
+    def locked(*_: object) -> bool:
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(imessage, "has_guid", locked)
+    harness, owner = _dual(tmp_path)
+    _group(owner, "a", "g-a")
+    _group(owner, "b", "g-b")
+    await _tick(harness.adapter())
+    assert [m.text for m in harness.delivered] == ["a", "b"]
 
 
 async def test_a_genuine_repeat_in_a_shared_group_is_not_swallowed(

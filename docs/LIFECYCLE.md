@@ -57,11 +57,13 @@ All converge on `Dispatcher.handle` (`dispatch.py`).
    it was *sent*, so a backlog polled after downtime keeps its real times (the
    stamp's source, `sent_at` in `imessage_store.py`); a missing or implausible
    date falls back to the poll time.
-6. A row whose guid was already read is skipped (`SeenGuids`,
-   `imessage_dedup.py`). In dedicated mode a group chat both accounts are in
-   holds each message once per store under one guid; the memory is bounded by
-   count, not time, and an owner-store row also defers to chief's own store
-   (`has_guid`), which survives a restart. Then `RecentDedup.is_duplicate()`
+6. With two stores (dedicated mode), a row is skipped when the *other* store's
+   poll already read the same guid (`has_guid`, `imessage_dedup.py`): a group
+   chat both accounts are in holds each message once per store under one guid.
+   "Already read" is an inbound row (`is_from_me = 0`) above where that store's
+   cursor first started (`.base` beside the cursor file) and at or below its
+   saved position, so whichever copy is read first wins, across restarts too.
+   Then `RecentDedup.is_duplicate()`
    (`imessage_dedup.py`) on `(thread_key, sender, text)` within
    `DEDUP_WINDOW_SECONDS` (5s, in-memory), placed by the message's `at` rather
    than the raw `date`: a row with no usable date sits at the poll time, so a
