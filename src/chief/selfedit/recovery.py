@@ -1,15 +1,14 @@
-"""Boot-side half of the self-edit seatbelt.
+"""Self-edit seatbelt: the rollback marker and the deferred restart.
 
-The pipeline leaves a marker file before restarting. If the new code boots,
-the marker is cleared (healthcheck passed). If boot raises, the repo is
-reset to the recorded commit and the daemon re-execs into the old code.
+The pipeline leaves a marker file before every restart. If the new code boots,
+the marker is cleared (healthcheck passed); if boot raises, ``rollback.py``
+undoes the restart. The restart itself fires only once in-flight turns have
+committed (:class:`RestartController`).
 """
 
 import asyncio
-import json
 import logging
 import os
-import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -142,28 +141,6 @@ def clear_marker(repo_root: Path) -> None:
     if marker.exists():
         logger.info("self-edit healthcheck passed: %s", marker.read_text())
         marker.unlink()
-
-
-def rollback_if_marked(repo_root: Path) -> bool:
-    """After a failed boot, reset to the pre-edit commit if one is recorded.
-
-    Args:
-        repo_root: The chief checkout.
-
-    Returns:
-        ``True`` when a rollback happened, so the caller should re-exec.
-
-    Raises:
-        subprocess.CalledProcessError: The ``git reset`` failed.
-    """
-    marker = repo_root / MARKER_NAME
-    if not marker.exists():
-        return False
-    target = str(json.loads(marker.read_text())["rollback_to"])
-    marker.unlink()
-    logger.error("boot failed after self-edit; rolling back to %s", target)
-    subprocess.run(["git", "reset", "--hard", target], cwd=repo_root, check=True)
-    return True
 
 
 def restart_daemon() -> None:

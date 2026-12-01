@@ -138,7 +138,8 @@ through the adapter named on the `Message` that started it.
 - `pipeline.py` runs the done-check against your working tree, commits and writes
   the rollback marker on green, and **keeps your edits in place on red** so you
   can fix forward.
-- `recovery.py` handles restart and rollback.
+- `recovery.py` holds the rollback marker and fires the deferred restart;
+  `rollback.py` undoes a restart whose boot failed.
 - `notice.py` records the thread that asked, so the rebooted daemon reports
   "restart success" — or the rollback — back to the right place.
 
@@ -150,10 +151,12 @@ iMessage worker after the cursor is durable — never inside `Session.run_turn`
 where the reply is still unsent. New turns are held while in-flight ones drain,
 bounded by a timeout, then `os.execv`.
 
-Rollback covers **repo files only**. Writes into `data/`, `secrets/`, or outside
-the repo are gated but unversioned. `config.yaml` is gitignored, so a bad config
-write has no rollback — use `python -m chief.config_apply` rather than
-hand-editing.
+Rollback covers **repo files**, plus `config.yaml`: it is gitignored, so a boot
+that fails after a restart puts back the `data/config-history/` snapshot the
+daemon last booted on (the replaced config is kept under `data/config-failed/`). Other writes into
+`data/`, `secrets/`, or outside the repo are gated but unversioned. A config
+that loads and boots but is wrong has no automatic undo — use
+`python -m chief.config_apply` rather than hand-editing.
 
 The full working procedure — including `revert_edits` and what to do after three
 red checks in a row — is in the `self-edit` skill. Load it before a self-change.

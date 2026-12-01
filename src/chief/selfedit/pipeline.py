@@ -4,9 +4,10 @@ The agent edits its working tree freely with the file tools; nothing is live
 until ``restart``: dirty-tree file-list confirmation, the full done-check,
 then a live ``config.yaml`` load (fixture configs alone would let a bad real
 value boot-loop launchd). Only on all green does it commit, write the
-rollback marker, and reboot into the new code (a boot failure rolls back —
-``recovery.py``). On red the edits are **kept** and the failure returned so
-the agent fixes forward. Restarts serialize behind a lock.
+rollback marker (always — a config-only restart still needs an undo), and
+reboot into the new code (a boot failure rolls back — ``rollback.py``). On red
+the edits are **kept** and the failure returned so the agent fixes forward.
+Restarts serialize behind a lock.
 
 Subprocess plumbing (checks, git, argv-only — no shell) lives in
 ``gitops.py``.
@@ -16,10 +17,12 @@ import asyncio
 import json
 import logging
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 from chief.audit import AuditLog
 from chief.config import load_config
+from chief.config_history import booted_snapshot, record_snapshot
 from chief.selfedit.checks import DEFAULT_CHECKS, validate_live_config
 from chief.selfedit.gitops import dirty_files, run_checks, run_git
 from chief.selfedit.notice import RestartNotice
@@ -43,6 +46,7 @@ class SelfEditPipeline:
         restart: "RequestRestart",
         checks: tuple[tuple[str, ...], ...] = DEFAULT_CHECKS,
         validate_config: Callable[[], object] = load_config,
+        config_history: Path | None = None,
     ) -> None:
         """Wire the pipeline to a checkout, its audit log and the restart request.
 
@@ -52,6 +56,8 @@ class SelfEditPipeline:
             restart: Asks the controller for a restart, handed the notice.
             checks: The done-check commands, run in order.
             validate_config: Loads the live config; a replaceable stand-in in tests.
+            config_history: The running daemon's config-history directory, so a
+                failed boot can restore the config this process booted on.
         """
         self._root = repo_root
         self._audit = audit
@@ -60,6 +66,17 @@ class SelfEditPipeline:
         # Loads the live config.yaml pre-restart so a bad real value aborts
         # here instead of boot-looping launchd (injectable for tests).
         self._validate_config = validate_config
+        self._config_history = config_history
+        # Read now, while it is still the config this process booted on; the
+        # restart this daemon later runs may follow a change to it.
+        config_path = repo_root / "config.yaml"
+        self._booted_config = (
+            config_path.read_bytes() if config_path.is_file() else None
+        )
+        # The marker this process last wrote, for a restart whose reboot is still
+        # draining. Held here, never re-read from disk: until boot clears it,
+        # the file on disk may be the previous boot's.
+        self._pending: dict[str, object] | None = None
         # Serialize check/commit/re-exec so concurrent sessions can't interleave
         # a restart (PRD #198). The deferred re-exec still races other sessions'
         # writes between restarts — an accepted, documented tradeoff.
@@ -138,7 +155,11 @@ class SelfEditPipeline:
                 "daemon was NOT restarted (a bad config would boot-loop the "
                 f"reboot).\n{config_error}"
             )
-        committed = await self._commit_if_dirty(rationale, base)
+        # Looked up before committing: a failure here must not leave a commit
+        # in HEAD with no marker to undo it.
+        snapshot = self._booted_snapshot()
+        committed = await self._commit_if_dirty(rationale)
+        self._write_marker(rationale, base, committed, snapshot)
         self._audit.record(
             "restart",
             outcome="restarting",
@@ -155,21 +176,64 @@ class SelfEditPipeline:
             notice = RestartNotice(origin.channel, origin.thread_key, rationale)
         self._restart(notice)
         if committed:
-            return "done-check green; committed and restarting into the new code"
-        return "done-check green; no repo changes, restarting"
+            message = "done-check green; committed and restarting into the new code"
+        else:
+            message = "done-check green; no repo changes, restarting"
+        if self._config_history is not None and snapshot is None:
+            message += (
+                "\nwarning: config.yaml has no undo for this restart (the config "
+                "chief booted on is not in the config history); if a config "
+                "change here fails to boot, it must be fixed by hand."
+            )
+        return message
 
-    async def _commit_if_dirty(self, rationale: str, base: str) -> bool:
-        """Commit tracked working-tree changes and drop a rollback marker."""
-        # Gitignored writes (``data``, ``secrets``, ``config.yaml``, off-repo)
-        # never enter the commit, so they are unversioned: the rollback marker
-        # only rewinds repo files.
+    async def _commit_if_dirty(self, rationale: str) -> bool:
+        """Commit tracked working-tree changes; return whether anything was."""
         if not await self._dirty_files():
             return False
         await self._git("add", "-A")
         await self._git("commit", "-m", f"self-edit: {rationale}")
-        marker = {"rollback_to": base, "rationale": rationale}
-        (self._root / MARKER_NAME).write_text(json.dumps(marker))
         return True
+
+    def _booted_snapshot(self) -> Path | None:
+        """Find, else record, the history snapshot of the config booted on."""
+        # Recorded here when missing (this boot's own snapshot write failed, or
+        # the restart beat it): without one a config change has no undo.
+        if self._config_history is None or self._booted_config is None:
+            return None
+        try:
+            return booted_snapshot(
+                self._config_history, self._booted_config
+            ) or record_snapshot(
+                self._booted_config, 0o600, self._config_history, datetime.now(UTC)
+            )
+        except OSError:
+            logger.exception("could not record the booted config's snapshot")
+            return None
+
+    def _write_marker(
+        self, rationale: str, base: str, committed: bool, snapshot: Path | None
+    ) -> None:
+        # Written even when nothing is committed: the restart may still have
+        # changed the gitignored config.yaml, which recovery restores from its
+        # history. ``committed`` tells recovery whether a git reset is owed —
+        # without a commit it would wipe uncommitted work instead.
+        marker: dict[str, object] = {
+            "rollback_to": base,
+            "rationale": rationale,
+            "committed": committed,
+        }
+        if self._config_history is not None:
+            marker["config_snapshot"] = None if snapshot is None else str(snapshot)
+        # An earlier restart's reboot may still be draining; replacing its
+        # marker with a later no-op restart's would drop that commit's undo.
+        if self._pending is not None:
+            marker["rollback_to"] = self._pending["rollback_to"]
+            marker["committed"] = committed or bool(self._pending["committed"])
+            if self._pending.get("config_snapshot") is not None:
+                marker["config_snapshot"] = self._pending["config_snapshot"]
+        self._pending = marker
+        (self._root / MARKER_NAME).write_text(json.dumps(marker))
 
     async def revert_edits(self) -> str:
         """Discard uncommitted changes to tracked repo files (back to HEAD).
