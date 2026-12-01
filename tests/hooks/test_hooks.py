@@ -790,3 +790,86 @@ async def test_half_installed_package_warns_loudly(
         load_fixture_hooks(tmp_path, engine, registry, provider, {}, ())
     assert registry.pre_turn() == []
     assert any("no data/installed.yaml entry" in r.getMessage() for r in caplog.records)
+
+
+# --- pre_tool: the gate's package seam ---------------------------------------
+
+
+async def test_pre_tool_hook_sees_the_live_transcript_with_senders(
+    store: MessageStore, tmp_path: Path
+) -> None:
+    from chief.approvals import Approval
+    from chief.audit import AuditLog
+    from chief.gate import GatedTools, GatePolicy
+    from chief.hooks.pretool import Verdict, tool_decider
+    from chief.tools import ToolContext
+
+    hooks = HookRegistry()
+    seen: list[list[dict[str, Any]]] = []
+
+    async def decide(
+        call: ToolCall, context: ToolContext, messages: list[dict[str, Any]]
+    ) -> Verdict:
+        seen.append(list(messages))
+        return Verdict.ALLOW
+
+    hooks.register_pre_tool("auto", decide)
+
+    async def no_card(context: ToolContext, question: str) -> Approval:
+        raise AssertionError("the hook allowed it; no card")
+
+    def gated(thread: str, channel: str) -> GatedTools:
+        return GatedTools(
+            registry=echo_registry(),
+            policy=GatePolicy(),
+            audit=AuditLog(tmp_path / "audit.jsonl"),
+            context=ToolContext(thread, channel),
+            ask=no_card,
+            pre_tool=tool_decider(hooks, 1.0, logging.getLogger("t")),
+        )
+
+    manager = SessionManager(
+        provider=echo_script(),
+        tools_factory=gated,
+        store=store,
+        default_model="test-model",
+        system_prompt="BASE",
+        max_concurrent=4,
+        soul_reader=lambda: "",
+    )
+    session = await manager.get_or_create("cli:t", "cli")
+    await session.run_turn("please echo", noop_delta, sender="owner")
+
+    (messages,) = seen
+    user = next(m for m in messages if m["role"] == "user")
+    assert user["content"] == "please echo"
+    assert user["sender"] == "owner"
+    assert messages[-1]["role"] == "assistant"  # the call being judged
+    stored = await store.load("cli:t")
+    assert stored[0]["sender"] == "owner"
+
+
+def test_sender_tag_never_reaches_the_model() -> None:
+    from chief.agent.timestamps import user_message
+    from chief.provider.base import for_model
+
+    (shaped,) = for_model([user_message("hi", sender="system")])
+    assert "sender" not in shaped
+
+
+def test_registrar_tags_commands_and_pre_tool_hooks() -> None:
+    from chief.hooks import PackageHookRegistrar
+
+    registry = HookRegistry()
+    registrar = PackageHookRegistrar(registry, "pkg")
+
+    @registrar.command("go")
+    async def go(args: str, message: Any) -> str:
+        return ""
+
+    async def decide(*_: Any) -> None:
+        return None
+
+    registrar.pre_tool(decide)
+    assert registry.commands() == [("pkg", "go", go)]
+    assert registry.pre_tool() == [("pkg", decide)]

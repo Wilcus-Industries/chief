@@ -240,7 +240,7 @@ class Session:
         at: float | None = None,
         images: tuple[str, ...] = (),
     ) -> TurnResult:
-        user = user_message(user_text, at, images)
+        user = user_message(user_text, at, images, sender)
         model = self.model
         status = await self._budget.status() if self._budget else None
         if status is not None and status.state is BudgetState.EXHAUSTED:

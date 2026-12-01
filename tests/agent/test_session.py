@@ -83,7 +83,7 @@ async def test_turn_persists_transcript_and_injects_system_prompt(
     assert "over the 'cli' channel" in system["content"]
     saved = await store.load("cli:t")
     assert saved == [
-        {"role": "user", "content": "hello"},
+        {"role": "user", "content": "hello", "sender": "owner"},
         {"role": "assistant", "content": "hi there"},
     ]
 
@@ -328,7 +328,7 @@ async def test_a_provider_crash_keeps_memory_in_sync_with_the_store(
     with pytest.raises(RuntimeError):
         await session.run_turn("hello", noop_delta)
 
-    expected = [{"role": "user", "content": "hello"}]
+    expected = [{"role": "user", "content": "hello", "sender": "owner"}]
     assert session._messages == expected
     assert await store.load("cli:t") == expected
 
@@ -391,7 +391,11 @@ async def test_run_turn_commits_but_does_not_fire_restart(
     # is only requested, never fired here.
     assert events and "restart" not in events
     saved = await store.load("cli:t")
-    assert saved[0] == {"role": "user", "content": "install imessage"}
+    assert saved[0] == {
+        "role": "user",
+        "content": "install imessage",
+        "sender": "owner",
+    }
     assert saved[-1] == {"role": "assistant", "content": "done, back soon"}
     # The pending restart fires once the boundary owner calls it — strictly
     # after every commit above, never interleaved with them.

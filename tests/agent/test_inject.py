@@ -116,8 +116,8 @@ async def test_inbox_take_drains_in_order_and_close_requeues_the_rest() -> None:
     inbox, log = open_inbox("a", "b")
     assert inbox.pending()
     assert await inbox.take() == [
-        {"role": "user", "content": "a"},
-        {"role": "user", "content": "b"},
+        {"role": "user", "content": "a", "sender": "owner"},
+        {"role": "user", "content": "b", "sender": "owner"},
     ]
     assert not inbox.pending()
     inbox.offer(item("c", log))
@@ -177,7 +177,7 @@ async def test_loop_appends_injected_text_before_the_next_model_call() -> None:
         "assistant",
     ]
     assert provider.calls[1][-1] == injected
-    assert injected in committed
+    assert {**injected, "sender": "owner"} in committed
 
 
 async def test_a_text_answer_overtaken_by_an_injection_goes_out_then_continues() -> (
@@ -249,7 +249,7 @@ async def test_session_injects_into_a_running_turn(store: MessageStore) -> None:
     assert {"role": "user", "content": "change course"} in provider.calls[1]
     assert log == ["consumed:change course"]
     stored = await store.load("cli:t")
-    assert {"role": "user", "content": "change course"} in stored
+    assert {"role": "user", "content": "change course", "sender": "owner"} in stored
 
 
 async def test_session_requeues_an_injection_when_the_turn_fails(

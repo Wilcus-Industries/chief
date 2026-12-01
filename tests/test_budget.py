@@ -71,7 +71,7 @@ async def test_exhausted_without_downgrade_refuses_turn(
     assert "budget exhausted" in result.text
     assert provider.calls == []
     saved = await store.load("cli:t")
-    assert saved[0] == {"role": "user", "content": "hi"}
+    assert saved[0] == {"role": "user", "content": "hi", "sender": "owner"}
     assert "budget exhausted" in str(saved[1]["content"])
 
 

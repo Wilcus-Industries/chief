@@ -400,7 +400,12 @@ async def test_a_user_turn_is_stored_raw_and_sent_to_the_model_stamped(
         "content": f"{ARRIVED_STAMP} deploy it",
     }
     user, reply = await store.load("cli:t")
-    assert user == {"role": "user", "content": "deploy it", "stamp": ARRIVED_STAMP}
+    assert user == {
+        "role": "user",
+        "content": "deploy it",
+        "stamp": ARRIVED_STAMP,
+        "sender": "owner",
+    }
     assert reply == {"role": "assistant", "content": "on it"}
 
 
@@ -550,7 +555,12 @@ async def test_a_message_refused_for_budget_is_stamped_like_any_other(
 
     assert "budget exhausted" in result.text
     refused, _refusal = await store.load("cli:t")
-    assert refused == {"role": "user", "content": "hi", "stamp": ARRIVED_STAMP}
+    assert refused == {
+        "role": "user",
+        "content": "hi",
+        "stamp": ARRIVED_STAMP,
+        "sender": "owner",
+    }
 
 
 async def test_a_tool_result_filled_in_after_a_crash_is_stamped_like_any_other(
@@ -606,6 +616,7 @@ async def test_an_injected_message_is_stamped_when_it_arrived_not_at_the_tool_bo
         "role": "user",
         "content": "change course",
         "stamp": ARRIVED_STAMP,
+        "sender": "owner",
     }
 
 

@@ -206,7 +206,11 @@ async def test_a_turn_killed_mid_model_call_is_recorded_started(
     turn.cancel()  # the process going down
 
     assert leftovers(tmp_path) == [("long job", True)]
-    assert (await store.load("cli:t"))[0] == {"role": "user", "content": "long job"}
+    assert (await store.load("cli:t"))[0] == {
+        "role": "user",
+        "content": "long job",
+        "sender": "owner",
+    }
 
 
 async def test_the_imessage_backlog_behind_a_held_turn_is_recorded(

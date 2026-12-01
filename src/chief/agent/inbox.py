@@ -102,7 +102,7 @@ class Inbox:
         while self._items:
             item = self._items.pop(0)
             await item.on_consumed()
-            taken.append(user_message(item.text, item.at))
+            taken.append(user_message(item.text, item.at, sender="owner"))
         return taken
 
     def close(self) -> None:

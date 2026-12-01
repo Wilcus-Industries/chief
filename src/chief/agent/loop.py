@@ -17,6 +17,7 @@ from chief.agent.silent_tool import ACCEPTED, END_TURN_SILENT
 from chief.agent.timestamps import tool_message
 from chief.hooks.context import TurnResult
 from chief.hooks.posttool import PostTool
+from chief.hooks.pretool import TURN_MESSAGES
 from chief.provider.base import Provider, ToolCall, Usage
 from chief.tools import ToolDispatcher
 
@@ -210,7 +211,12 @@ async def _dispatch_calls(
                 "rethink the approach or ask the owner for help."
             )
         else:
-            result = await tools.dispatch(call)
+            # The gate's pre_tool hooks read the transcript from here.
+            token = TURN_MESSAGES.set(messages)
+            try:
+                result = await tools.dispatch(call)
+            finally:
+                TURN_MESSAGES.reset(token)
             silent = silent or (call.name, result) == (END_TURN_SILENT, ACCEPTED)
             if post_tool is not None:
                 result = await post_tool(call, result)

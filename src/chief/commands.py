@@ -4,6 +4,7 @@ Parsed before agent dispatch, so they work even when a session is wedged or
 burning money. No model call is ever involved.
 """
 
+import logging
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import replace
 
@@ -17,6 +18,8 @@ from chief.provider.model_names import UnknownModelError, validate_model_name
 from chief.provider.sampling import MEDIUM
 from chief.skills import SkillLibrary
 from chief.subagents.pool import SubagentPool
+
+logger = logging.getLogger(__name__)
 
 CommandHandler = Callable[[str, Message], Awaitable[str]]
 
@@ -79,6 +82,30 @@ class CommandSet:
             handler: Async callable taking the argument text and the message.
         """
         self._commands[name] = handler
+
+    def register_package(
+        self, package: str, name: str, handler: CommandHandler
+    ) -> bool:
+        """Add a package's command unless the name is already taken.
+
+        A package must never shadow a built-in (or another package's) command,
+        so a clash is refused and logged rather than replacing it.
+
+        Args:
+            package: The contributing package, for the log line.
+            name: Command name, without the leading slash.
+            handler: Async callable taking the argument text and the message.
+
+        Returns:
+            Whether the command was added.
+        """
+        if name in self._commands:
+            logger.error(
+                "package %r: command /%s already exists; skipped", package, name
+            )
+            return False
+        self._commands[name] = handler
+        return True
 
     def palette(self) -> list[str]:
         """List every invocable name as ``/name``, built-ins plus loadable skills.

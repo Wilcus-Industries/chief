@@ -28,7 +28,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
-from chief.provider.base import STAMP_KEY
+from chief.provider.base import SENDER_KEY, STAMP_KEY
 from chief.provider.images import IMAGES_KEY
 
 # How long a message may wait between arriving and being built into the
@@ -118,7 +118,10 @@ def stamped(
 
 
 def user_message(
-    text: str, at: float | None = None, images: tuple[str, ...] = ()
+    text: str,
+    at: float | None = None,
+    images: tuple[str, ...] = (),
+    sender: str | None = None,
 ) -> dict[str, Any]:
     """Build a user turn with ``text`` raw, stamped with when it arrived.
 
@@ -129,6 +132,7 @@ def user_message(
         text: The message text.
         at: When it arrived, in epoch seconds; now by default.
         images: Photo paths, kept as paths (``provider.images``).
+        sender: Who sent it, stored under ``SENDER_KEY`` (never shown to a model).
 
     Returns:
         The stamped user message.
@@ -138,6 +142,8 @@ def user_message(
     message: dict[str, Any] = {"role": "user", "content": text}
     if images:
         message[IMAGES_KEY] = list(images)
+    if sender is not None:
+        message[SENDER_KEY] = sender
     return stamped(message, at, now if waited else None)
 
 

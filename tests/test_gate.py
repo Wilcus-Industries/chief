@@ -19,6 +19,7 @@ from chief.gate import (
 )
 from chief.gate_surface import approval_asker, channel_announcer
 from chief.gate_text import announce_text
+from chief.hooks.pretool import PreTool, Verdict, run_pre_tool
 from chief.hub import ObserverHub
 from chief.persistence.store import MessageStore
 from chief.provider.base import ToolCall, ToolSpec
@@ -75,6 +76,7 @@ def make_gated(
     *,
     on_always: object = None,
     announced: list[str] | None = None,
+    pre_tool: PreTool | None = None,
 ) -> tuple[GatedTools, list[str]]:
     registry = ToolRegistry()
 
@@ -108,6 +110,7 @@ def make_gated(
         ask=ask,
         on_always=on_always,  # type: ignore[arg-type]
         announce=announce if announced is not None else None,
+        pre_tool=pre_tool,
     )
     return gated, questions
 
@@ -498,3 +501,107 @@ async def test_only_refusals_are_announced_on_an_imessage_thread() -> None:
     stranger = channel_announcer(_Dispatcher(), lambda channel, thread: False)  # type: ignore[arg-type]
     await stranger(ToolContext(thread_key="+15559990000", channel="imessage"), denied)
     assert len(sent) == 2
+
+
+def fixed_decider(verdict: Verdict | None, seen: list[str] | None = None) -> PreTool:
+    async def decide(
+        call: ToolCall, context: ToolContext
+    ) -> tuple[str, Verdict] | None:
+        if seen is not None:
+            seen.append(call.name)
+        return None if verdict is None else ("auto", verdict)
+
+    return decide
+
+
+async def test_pre_tool_allow_runs_a_gray_call_without_a_card(tmp_path: Path) -> None:
+    announced: list[str] = []
+    gated, questions = make_gated(
+        tmp_path,
+        Approval.DENY,
+        announced=announced,
+        pre_tool=fixed_decider(Verdict.ALLOW),
+    )
+    result = await gated.dispatch(
+        ToolCall(id="1", name="gray", arguments={"text": "x"})
+    )
+    assert result == "ran:x"
+    assert questions == []
+    assert announced == ['⚙ gray {"text": "x"}']
+    line = json.loads((tmp_path / "audit.jsonl").read_text().splitlines()[-1])
+    assert line["outcome"] == "hook:auto:allow"
+
+
+async def test_pre_tool_deny_refuses_without_a_card(tmp_path: Path) -> None:
+    announced: list[str] = []
+    gated, questions = make_gated(
+        tmp_path,
+        Approval.ONCE,
+        announced=announced,
+        pre_tool=fixed_decider(Verdict.DENY),
+    )
+    result = await gated.dispatch(ToolCall(id="1", name="echo", arguments={}))
+    assert result.startswith("error: the auto package refused tool 'echo'")
+    assert questions == []
+    # Not the gate's refusal suffix, so iMessage (which keeps only those) stays quiet.
+    assert announced == ["⚙ echo {} — denied by auto"]
+    line = json.loads((tmp_path / "audit.jsonl").read_text().splitlines()[-1])
+    assert line["outcome"] == "hook:auto:deny"
+
+
+async def test_pre_tool_ask_cards_even_an_always_approved_tool(tmp_path: Path) -> None:
+    gated, questions = make_gated(
+        tmp_path, Approval.ONCE, pre_tool=fixed_decider(Verdict.ASK)
+    )
+    assert await gated.dispatch(ToolCall(id="1", name="echo", arguments={})) == "ran:"
+    assert len(questions) == 1
+    line = json.loads((tmp_path / "audit.jsonl").read_text().splitlines()[-1])
+    assert line["outcome"] == "hook:auto:ask+card:once"
+
+
+async def test_pre_tool_abstaining_leaves_the_lists_in_charge(tmp_path: Path) -> None:
+    gated, questions = make_gated(tmp_path, Approval.ONCE, pre_tool=fixed_decider(None))
+    assert await gated.dispatch(ToolCall(id="1", name="echo", arguments={})) == "ran:"
+    assert questions == []
+    await gated.dispatch(ToolCall(id="2", name="gray", arguments={}))
+    assert len(questions) == 1
+
+
+async def test_pre_tool_is_never_asked_about_settled_calls(tmp_path: Path) -> None:
+    seen: list[str] = []
+    gated, _ = make_gated(
+        tmp_path, Approval.ONCE, pre_tool=fixed_decider(Verdict.ALLOW, seen)
+    )
+    for name in ("rm_rf", "peek", "server_login", "nope"):
+        await gated.dispatch(ToolCall(id="1", name=name, arguments={}))
+    # never, read_only, CORE_APPROVED and unknown names are decided by core alone.
+    assert seen == []
+
+
+async def test_run_pre_tool_takes_the_strictest_and_a_crash_asks() -> None:
+    import logging
+
+    async def allow(*_: object) -> Verdict:
+        return Verdict.ALLOW
+
+    async def deny(*_: object) -> Verdict:
+        return Verdict.DENY
+
+    async def boom(*_: object) -> Verdict:
+        raise RuntimeError("bug")
+
+    async def junk(*_: object) -> object:
+        return "allow"
+
+    call = ToolCall(id="1", name="x", arguments={})
+    log = logging.getLogger("test")
+    run = run_pre_tool
+    assert await run([("a", allow)], call, CONTEXT, [], 1, log) == ("a", Verdict.ALLOW)
+    assert await run([("a", allow), ("b", boom)], call, CONTEXT, [], 1, log) == (
+        "b",
+        Verdict.ASK,
+    )
+    assert await run(
+        [("a", allow), ("b", deny), ("c", boom)], call, CONTEXT, [], 1, log
+    ) == ("b", Verdict.DENY)
+    assert await run([("a", junk)], call, CONTEXT, [], 1, log) is None  # type: ignore[list-item]
