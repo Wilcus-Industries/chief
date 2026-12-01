@@ -318,7 +318,7 @@ def test_a_locked_store_raises_and_is_never_deleted(
 
     def locked(path: Path) -> Any:
         error = sqlite3.OperationalError("database is locked")
-        error.sqlite_errorcode = sqlite3.SQLITE_BUSY  # type: ignore[attr-defined]
+        error.sqlite_errorcode = sqlite3.SQLITE_BUSY
         raise error
 
     monkeypatch.setattr(store, "connect", locked)
