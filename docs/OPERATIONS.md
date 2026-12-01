@@ -352,7 +352,10 @@ down **before** starting; it is the last section here.
    tree can never be checked safely — chief could plant a link between the
    check and the `chgrp` — so run `chmod -R go-w <dir>` first and grant again,
    read or write. `chmod` does not undo a link chief planted while it could
-   write there; the hard-link rule is what catches one pointing outside. Symlinks inside are fine: no grant step
+   write there; the hard-link rule is what catches one pointing outside. When it
+   fires, look before you copy: `find ~ -samefile <path>` shows the other name,
+   and if you did not link it there, delete the name inside the grant — a copy
+   would hand chief the other file's contents. Symlinks inside are fine: no grant step
    follows a link it meets. A tree of over 100,000 entries is refused rather
    than walked; grant a smaller one. Grants may not overlap: a path equal to,
    inside or above one already granted, in either list, or chief's install

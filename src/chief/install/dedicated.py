@@ -161,6 +161,9 @@ def setup_account(
             "terminal to change that."
         )
         return Setup(REFUSED, owner, NO_SESSION, ())
+    # Resolved once: the overlap check and the account plan must name the same
+    # directory, and a symlinked checkout would hide its real ancestors.
+    tree = tree.resolve()
     answers = ask(io, home=home, tree=tree)
     if answers.choice == DECLINED:
         return Setup(DECLINED, owner, NO_SESSION, ())

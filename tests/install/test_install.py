@@ -1017,6 +1017,38 @@ def test_a_grant_overlapping_the_install_tree_is_refused(
     assert any(str(tree) in m for m in said)
 
 
+def test_a_grant_holding_a_symlinked_install_tree_is_refused(home: Path) -> None:
+    """install.sh passes the checkout as the shell spelled it; reached through a
+    symlink, its real parents are not the link's parents."""
+    real = home / "src" / "chief"
+    real.mkdir(parents=True)
+    (home / "chief-link").symlink_to(real)
+    said: list[str] = []
+    setup_account(
+        platform="linux",
+        owner="me",
+        home=home,
+        io=_grant_io(str(home / "src"), "", "n", said=said),  # n: do not run
+        interactive=True,
+        tree=home / "chief-link",
+        encrypted=False,
+        execute=RecordingRunner(),
+    )
+    assert any("install tree" in m for m in said)
+
+
+def test_the_hard_link_refusal_warns_against_copying_a_planted_file(
+    home: Path,
+) -> None:
+    notes = home / "notes"
+    notes.mkdir()
+    (home / "secret").write_text("token")
+    os.link(home / "secret", notes / "cache.bin")
+    reason = grant_reason(notes, home)
+    assert reason is not None
+    assert "-samefile" in reason and "delete" in reason
+
+
 @pytest.mark.parametrize(
     ("read", "write", "granted"),
     [

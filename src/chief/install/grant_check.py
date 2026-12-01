@@ -3,12 +3,13 @@
 The grant is root running ``chgrp`` and ``chmod`` over the whole tree, so
 anything another account can change on the way there or inside it — a swapped
 path component, a file it can already write, a hard link to some other file
-under a write grant — would hand chief's group more than the owner chose. The
+— would hand chief's group more than the owner chose. The
 check runs before the grant, interactively, over a directory the owner chose.
 """
 
 import errno
 import os
+import shlex
 import stat
 from pathlib import Path
 
@@ -127,8 +128,11 @@ def _inside_reason(top: Path) -> str | None:
     for first, links, found in names.values():
         if links > found:
             return (
-                f"{first} has another name outside {top} (a hard link) — copy "
-                "it to break the link, then grant again"
+                f"{first} has another name outside {top} (a hard link) — find "
+                f"it with `find ~ -samefile {shlex.quote(str(first))}`; if you did "
+                "not link it here, delete this name: a copy would hand chief the "
+                "other file's contents. If it is yours to share, copy it to "
+                "break the link. Then grant again"
             )
     return None
 

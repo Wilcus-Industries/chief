@@ -546,7 +546,9 @@ What the boundary buys:
   refused with `setfacl -b` advice, since chmod cannot clear one), or a file
   with a hard link to a name outside the tree, in either mode: chief could
   have linked an outside file in while it could write there, and a later read
-  grant after `chmod -R go-w` would otherwise hand it over. Symlinks inside
+  grant after `chmod -R go-w` would otherwise hand it over (and copying such a
+  file to "break the link" hands over its contents just the same — delete a
+  name you did not create). Symlinks inside
   are allowed: every grant step leaves a link it meets alone (`chgrp -R -P
   -h`, `chmod -R`, `find … ! -type l`). A write grant sets setgid while no
   directory is writable yet, then adds `g+w` deepest first, so nothing turns
