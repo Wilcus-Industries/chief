@@ -23,6 +23,7 @@ loader must not be able to break the undo too.
 """
 
 import os
+import tempfile
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -231,31 +232,29 @@ def write_private(
         mode: Its permission bits.
         scratch_dir: Where the temp file goes; default beside ``path``. It must
             be on the same filesystem as ``path``.
-        check: Runs on the temp file before the rename; when it raises, the
-            temp file is removed and ``path`` is left as it was.
+        check: Runs on the temp file before the rename; when it raises,
+            ``path`` is left as it was.
 
     Raises:
         OSError: The write or the rename failed.
-        Exception: Whatever ``check`` raised, once the temp file is gone.
+        Exception: Whatever ``check`` raised. Either way the temp file is gone.
     """
-    # Created at 0600 rather than chmod'd after the write: these files hold
-    # ``owner_handles``, and a plain write would sit at the umask default for
-    # the breath in between. A leftover temp file is removed first, since
-    # O_CREAT on an existing file keeps its old (possibly looser) mode.
+    # mkstemp creates it 0600 — not chmod'd after the write, as these files
+    # hold ``owner_handles`` — under a name no other writer holds, so a second
+    # write landing meanwhile cannot delete or overwrite it.
     scratch = scratch_dir if scratch_dir is not None else path.parent
     scratch.mkdir(parents=True, exist_ok=True)
-    tmp = scratch / f".{path.name}.tmp"
-    tmp.unlink(missing_ok=True)
-    fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    with os.fdopen(fd, "wb") as handle:
-        handle.write(data)
-        handle.flush()
-        os.fsync(handle.fileno())
-    if check is not None:
-        try:
+    fd, name = tempfile.mkstemp(dir=scratch, prefix=f".{path.name}.")
+    tmp = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if check is not None:
             check(tmp)
-        except Exception:
-            tmp.unlink(missing_ok=True)
-            raise
-    tmp.chmod(mode)
-    os.replace(tmp, path)
+        tmp.chmod(mode)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise

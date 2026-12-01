@@ -27,9 +27,9 @@ dist/
 /backups/
 
 # Install-local config (seeded from config.default.yaml by the wizard), and the
-# temp file a config write lands through.
+# temp files config writes land through (one unique name per write).
 /config.yaml
-/.config.yaml.tmp
+/.config.yaml.*
 
 # Installed skill copies — instance data chief edits about itself.
 /skills/

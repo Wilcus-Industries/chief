@@ -635,18 +635,18 @@ def test_recovery_writes_its_temp_files_under_the_repo_data_dir(
     assert good is not None
     config.write_text("bad\n")
     marker(repo, committed=False, config_snapshot=str(good))
-    sources: list[Path] = []
+    moves: list[tuple[Path, Path]] = []
     real_replace = os.replace
 
     def spy(src: Path, dst: Path) -> None:
-        sources.append(Path(src))
+        moves.append((Path(src), Path(dst)))
         real_replace(src, dst)
 
     monkeypatch.setattr("chief.config_history.os.replace", spy)
 
     rollback_if_marked(repo)
 
-    [config_tmp] = [src for src in sources if src.name == ".config.yaml.tmp"]
+    [config_tmp] = [src for src, dst in moves if dst == config]
     assert config_tmp.parent == repo / "data"
 
 
