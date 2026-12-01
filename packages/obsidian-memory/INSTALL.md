@@ -109,19 +109,72 @@ and config (steps 7–8), then build the first index and verify (steps 9–10).
      confirm the right note path comes back, tagged `[sem]`/`[kw]`/`[both]`.
    - `uv run chief-memory grep "<a rare proper noun in the vault>" --vault
      "<path>"` — confirm the literal half. This is the case semantic-only
-     recall used to miss, so it is worth checking explicitly.
+     recall used to miss, so it is worth checking explicitly. In a very
+     small vault, `search` and ambient recall ignore a literal match on a
+     word found in half or more of the indexed sections (it scores as
+     ordinary vocabulary); `grep` still shows it. That is expected.
    - `uv run chief-memory related "<topic>" --vault "<path>"` and
      `uv run chief-memory links "<note>" --vault "<path>"` — confirm the
      wikilink neighbourhood.
    - Text chief a few times as the owner; on the cadence turn it should surface
      a relevant note in its context. Nothing surfaces on a non-owner turn.
 
-## Upgrading from the chromadb index
+## Upgrading from the chromadb release
 
-Releases before the hybrid store kept a chromadb index in the same directory.
-The new code never opens it: the first search builds `vault_<hash>.db` beside
-it, so recall keeps working with no step at all. The old files are dead weight:
-`chroma.sqlite3` and the UUID-named directories under
-`data/hooks/obsidian-memory/index/` (the hook and the CLI share it). Delete
-them to reclaim disk; nothing reads them. `uv run chief-memory reindex` builds
-the new store eagerly, so the first ambient firing does not pay for the build.
+A box that already had this package needs these steps after the core update
+lands (run from the repo root). The update re-syncs dependencies itself
+(sqlite-vec in, chromadb out); everything below is what it does *not* touch.
+
+1. **Re-copy the skill.** Updates refresh only core skills, so the installed
+   copy still lacks the `grep`/`semantic` verbs and the provenance tags:
+
+   ```
+   cp packages/obsidian-memory/skills/obsidian-memory/SKILL.md \
+     skills/obsidian-memory/SKILL.md
+   ```
+
+2. **Merge the gate prompt by hand.** `install.sh` never overwrites
+   `classifiers/memory-relevance.md` (the owner may have edited it), but the
+   gate now receives `(matched by exact keyword)` and the old text still says
+   every candidate "matched the conversation by vector similarity". See what
+   differs with
+   `diff classifiers/memory-relevance.md packages/obsidian-memory/classifiers/memory-relevance.md`,
+   then, keeping any owner edits elsewhere, replace this paragraph:
+
+   ```
+   The note already matched the conversation by vector similarity, so topical
+   overlap alone is not enough — that is why it reached you.
+   ```
+
+   with these two:
+
+   ```
+   The note reached you because it matched the conversation, and the candidate line
+   says how: by **meaning** (it is topically close), by **exact keyword** (the
+   conversation used a word the note literally contains), or by **both**.
+
+   Weigh those differently. A topical match alone is cheap — plenty of notes are
+   vaguely about the same subject — so meaning-only candidates have to clear a
+   higher bar. An exact keyword match on something *specific* — a project name, a
+   person, a product, an identifier — is strong evidence on its own: it is usually
+   the very thing being discussed, even when the rest of the note reads as
+   unrelated. An exact match on ordinary shared vocabulary is worth no more than a
+   topical one.
+   ```
+
+3. **Build the new index** so the first ambient firing does not pay for it:
+   `uv run chief-memory reindex`. (Skipping this is safe: the first search
+   builds it.)
+
+4. **Optionally delete the old chromadb files.** The new store is its own
+   `vault_<hash>.db`, so chroma's files beside it are never opened; they are
+   only dead weight:
+
+   ```
+   rm -f data/hooks/obsidian-memory/index/chroma.sqlite3
+   find data/hooks/obsidian-memory/index -mindepth 1 -maxdepth 1 -type d \
+     -name '????????-????-????-????-????????????' -exec rm -r {} +
+   ```
+
+5. `restart`, so the skill list carries the new description. (The gate prompt
+   is read on every call and needs nothing.)

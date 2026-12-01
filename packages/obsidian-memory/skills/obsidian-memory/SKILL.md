@@ -56,7 +56,10 @@ you use it.
 
 If `search` returns nothing useful, try `grep` with the single most distinctive
 word before concluding the vault has nothing — the blended ranking can bury a
-lone literal hit under better-rounded matches.
+lone literal hit under better-rounded matches. In a very small vault the
+blend also ignores a word that appears in half or more of the indexed
+sections (it counts as ordinary vocabulary there); `grep` still lists those
+matches.
 
 ## Ambient recall (automatic)
 
