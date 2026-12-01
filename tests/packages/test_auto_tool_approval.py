@@ -169,6 +169,10 @@ def test_judge_input_keeps_the_whole_turn_plus_a_fixed_tail() -> None:
     ]
     text = hooks.judge_input(CALL, Turn(old + turn, len(old)))
     assert "current ask" in text and "subagent report" in text
+    # The judge can tell this turn from earlier ones.
+    assert (
+        text.index("old 29") < text.index("<current-turn>") < text.index("current ask")
+    )
     assert "old 29" in text and "old 20" in text
     assert "old 19" not in text
 

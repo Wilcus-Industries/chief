@@ -120,7 +120,12 @@ def judge_input(call: ToolCall, turn: Turn) -> str:
     """
     earlier = [b for m in turn.messages[: turn.start] if (b := _render(m))]
     current = [b for m in turn.messages[turn.start :] if (b := _render(m))]
-    blocks = earlier[-CONTEXT_MESSAGES:] + current
+    blocks = [
+        *earlier[-CONTEXT_MESSAGES:],
+        "<current-turn>",
+        *current,
+        "</current-turn>",
+    ]
     rendered = html.escape(_render_call(call))
     return "\n\n".join([*blocks, f"<call>\n{rendered}\n</call>"])
 
