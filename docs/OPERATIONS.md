@@ -341,6 +341,15 @@ down **before** starting; it is the last section here.
 7. Move the tree to its permanent home if it is not there already, and run
    `chief account` from inside it (or re-run `install.sh`). Answer the two file
    grant questions deliberately; the default is none and none is usually right.
+   A grant is refused, naming the path at fault, when anything in or above it
+   could carry it elsewhere: a directory above it that someone else owns or
+   can write (sticky ones like `/tmp` included), an entry inside it you do not
+   own, a symlink inside it pointing out of it, a file with a second hard
+   link, or a directory inside it others can write. That last one is what an
+   earlier *write* grant to chief leaves, and a re-grant of such a tree can
+   never be checked safely — chief could plant a link between the check and
+   the `chgrp` — so run `chmod -R go-w <dir>` first and grant again. A tree of
+   over 100,000 entries is refused rather than walked; grant a smaller one.
 8. Confirm `secrets/` is chief-only and the tree is group-editable by you.
 9. Set `imessage.owner_handles` to your handle, `imessage.self_handles` to
    chief's new one, and `imessage.owner_db_path` to your own `chat.db` if you

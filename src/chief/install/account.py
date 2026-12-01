@@ -9,8 +9,6 @@ The ``Step`` primitive and the account/group commands that differ by OS live
 in :mod:`.account_steps`; this module is the order they run in.
 """
 
-import os
-import stat
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,9 +30,7 @@ __all__ = [
     "Step",
     "account_plan",
     "default_home",
-    "grant_reason",
     "grant_steps",
-    "trusted_inode",
 ]
 
 
@@ -111,56 +107,6 @@ def _git_steps(tree: Path, user: str, email: str) -> tuple[Step, ...]:
             ("git", "config", "--global", "--add", "safe.directory", str(tree)),
         ),
     )
-
-
-def grant_reason(path: Path, home: Path) -> str | None:
-    """Vet a directory the owner offers to grant chief.
-
-    Only an existing directory strictly inside the owner's home may be granted,
-    judged on the resolved path.
-
-    Args:
-        path: The directory.
-        home: The owner's home directory.
-
-    Returns:
-        Why it may not be granted, or ``None`` if it may.
-    """
-    if not path.is_absolute():
-        return f"{path} is not an absolute path"
-    # Resolved, because the grant is a recursive, irreversible chgrp and `~/..`
-    # or a symlink out reaches every account on the box. Strictly inside the
-    # home also rules out every system root: `chmod -R g+rwX /etc` hands chief
-    # group-write on sudoers, the escalation docs/SECURITY.md promises against.
-    target, root = path.resolve(), home.resolve()
-    if target == root or not target.is_relative_to(root):
-        return f"{path} is not inside {root} — grant a directory of your own"
-    # A missing directory's chgrp would fail mid-plan, after the account and
-    # tree steps have already landed.
-    if not target.is_dir():
-        return f"{path} is not an existing directory"
-    # Whoever can write a directory above it can swap the rest of the path for
-    # a symlink between this check and the chgrp.
-    for directory in target.parents:
-        if not trusted_inode(os.stat(directory), sticky_ok=True):
-            return f"{directory} can be changed by another account"
-    return None
-
-
-def trusted_inode(info: os.stat_result, *, sticky_ok: bool) -> bool:
-    """Say whether only root or the caller can change this file or directory.
-
-    Args:
-        info: Its stat result.
-        sticky_ok: Accept a sticky directory others can write, like ``/tmp``:
-            they can add entries there but not replace ours.
-
-    Returns:
-        True when no other account can change it.
-    """
-    if info.st_uid not in (0, os.getuid()):
-        return False
-    return not info.st_mode & 0o022 or (sticky_ok and bool(info.st_mode & stat.S_ISVTX))
 
 
 def grant_steps(

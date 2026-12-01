@@ -13,7 +13,7 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
-from chief.install.account import trusted_inode
+from chief.install.grant_check import trusted_inode
 from chief.install.session import disk_encrypted
 from chief.install.units import Runner, default_runner
 

@@ -11,10 +11,11 @@ import json
 import os
 import plistlib
 import pwd
+import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -22,11 +23,18 @@ import pytest
 
 from chief.config.write import set_dedicated_mode
 from chief.hooks.context import TurnContext
-from chief.install import lifecycle, updatecheck, wizard_steps
-from chief.install.account import Step, account_plan, default_home, grant_reason
+from chief.install import (
+    dedicated_ask,
+    grant_check,
+    lifecycle,
+    updatecheck,
+    wizard_steps,
+)
+from chief.install.account import Step, account_plan, default_home
 from chief.install.commands import ensure_config, main
 from chief.install.dedicated import existing_home, setup_account
 from chief.install.dedicated_ask import ask
+from chief.install.grant_check import grant_reason
 from chief.install.lifecycle import uninstall
 from chief.install.posture import ON, UNKNOWN, Posture, chief_account, read_posture
 from chief.install.service import ServiceManager
@@ -912,10 +920,21 @@ def test_a_failed_step_stops_the_run_rather_than_half_building(
     assert not any("go-rwx" in c for c in ran)  # nothing after the failure
 
 
+@pytest.fixture
+def home(request: pytest.FixtureRequest) -> Iterator[Path]:
+    """An owner-only home outside /tmp, whose every ancestor is the caller's or
+    root's and closed to others: a grant is refused under anything else, and
+    /tmp is world-writable."""
+    assert request.config.cache is not None
+    base = request.config.cache.mkdir("grant-homes")
+    made = Path(tempfile.mkdtemp(dir=base)).resolve()
+    yield made
+    shutil.rmtree(made, ignore_errors=True)
+
+
 def test_granted_directories_are_group_permissions_and_never_the_home_root(
-    tmp_path: Path,
+    tmp_path: Path, home: Path
 ) -> None:
-    home = tmp_path
     (home / "notes").mkdir()
     prompts = iter(["c", "", str(home), f"{home / 'notes'}", "y"])
     secrets = iter(["hunter22", "hunter22", ""])
@@ -943,41 +962,130 @@ def test_granted_directories_are_group_permissions_and_never_the_home_root(
     assert f"sudo chgrp -R chief {home}" not in ran
 
 
-def test_a_symlinked_grant_names_the_directory_that_was_checked(
-    tmp_path: Path,
-) -> None:
-    """chgrp -R and chmod -R treat a symlink argument differently on each OS,
-    so the command run (and shown) must be the resolved path the check saw."""
-    notes = tmp_path / "notes"
-    notes.mkdir()
-    (tmp_path / "link").symlink_to(notes)
-    prompts = iter(["e", "", str(tmp_path / "link"), ""])
-    io = WizardIO(
+def _grant_io(*answers: str) -> WizardIO:
+    prompts = iter(["e", "", *answers])
+    return WizardIO(
         prompt=lambda _: next(prompts), prompt_secret=lambda _: "", say=lambda _: None
     )
-    assert ask(io, home=tmp_path).read == (notes,)
 
 
-def test_a_grant_under_a_directory_others_can_write_is_refused(
-    tmp_path: Path,
+def test_a_symlinked_grant_names_the_directory_that_was_checked(home: Path) -> None:
+    """chgrp -R and chmod -R treat a symlink argument differently on each OS,
+    so the command run (and shown) must be the resolved path the check saw."""
+    notes = home / "notes"
+    notes.mkdir()
+    (home / "link").symlink_to(notes)
+    assert ask(_grant_io(str(home / "link"), ""), home=home).read == (notes,)
+
+
+def test_the_path_checked_is_the_path_planned(
+    home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Resolved once: a second resolution could land somewhere the check never
+    looked if a link on the way changed in between."""
+    (home / "notes").mkdir()
+    checked: list[Path] = []
+
+    def spy(path: Path, _home: Path) -> None:
+        checked.append(path)
+
+    monkeypatch.setattr(dedicated_ask, "grant_reason", spy)
+    planned = ask(_grant_io(str(home / "notes"), ""), home=home).read
+    assert len(planned) == 1 and planned[0] is checked[0]
+
+
+def test_a_grant_under_a_directory_others_can_write_is_refused(home: Path) -> None:
     """Whoever can write a directory on the path can swap the rest of it for a
     symlink between the check and the chgrp."""
-    shared = tmp_path / "shared"
+    shared = home / "shared"
     (shared / "notes").mkdir(parents=True)
     shared.chmod(0o777)
-    assert grant_reason(shared / "notes", tmp_path) is not None
+    assert grant_reason(shared / "notes", home) is not None
 
 
-def test_a_grant_that_reaches_past_the_home_root_is_refused(
-    tmp_path: Path,
+def test_a_grant_under_a_sticky_directory_is_refused(home: Path) -> None:
+    """Sticky stops others replacing our entries, not putting their own target
+    there — and a chief-made target is chief's to fill with hard links."""
+    shared = home / "shared"
+    (shared / "notes").mkdir(parents=True)
+    shared.chmod(0o1777)
+    assert grant_reason(shared / "notes", home) is not None
+
+
+def test_a_hard_link_inside_a_grant_is_refused(home: Path) -> None:
+    """chgrp -R on a second name for some other file regroups that file too."""
+    notes = home / "notes"
+    notes.mkdir()
+    (notes / "a.txt").write_text("a")
+    os.link(notes / "a.txt", notes / "b.txt")
+    reason = grant_reason(notes, home)
+    assert reason is not None and ("a.txt" in reason or "b.txt" in reason)
+
+
+def test_a_symlink_out_of_a_grant_is_refused_and_one_inside_is_not(
+    home: Path,
 ) -> None:
+    notes, elsewhere = home / "notes", home / "elsewhere"
+    (notes / "sub").mkdir(parents=True)
+    elsewhere.mkdir()
+    (notes / "inside").symlink_to(notes / "sub")
+    assert grant_reason(notes, home) is None
+    (notes / "out").symlink_to(elsewhere)
+    reason = grant_reason(notes, home)
+    assert reason is not None and str(notes / "out") in reason
+
+
+def test_an_entry_someone_else_owns_inside_a_grant_is_refused(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A file chief made inside a tree it can write would be chief's; tests
+    cannot chown, so its owner is faked on lstat alone."""
+    notes = home / "notes"
+    notes.mkdir()
+    (notes / "planted").write_text("x")
+    real_lstat = os.lstat
+
+    def lstat(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        info = real_lstat(path, *args, **kwargs)
+        if Path(path).name != "planted":
+            return info
+        fields = list(info[:10])
+        fields[4] = os.getuid() + 1  # st_uid
+        return os.stat_result(fields)
+
+    monkeypatch.setattr(os, "lstat", lstat)
+    reason = grant_reason(notes, home)
+    assert reason is not None and str(notes / "planted") in reason
+
+
+def test_a_regrant_of_a_tree_chief_can_already_write_is_refused(home: Path) -> None:
+    """An earlier write grant leaves the tree group-writable: chief can plant a
+    link after the check and before the chgrp, so no check can clear it."""
+    notes = home / "notes"
+    (notes / "sub").mkdir(parents=True)
+    (notes / "sub").chmod(0o2775)
+    reason = grant_reason(notes, home)
+    assert reason is not None and "chmod -R go-w" in reason
+
+
+def test_a_tree_too_large_to_check_is_refused(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    notes = home / "notes"
+    notes.mkdir()
+    for n in range(3):
+        (notes / f"{n}.txt").write_text("x")
+    monkeypatch.setattr(grant_check, "MAX_GRANT_ENTRIES", 2)
+    reason = grant_reason(notes, home)
+    assert reason is not None and "smaller" in reason
+
+
+def test_a_grant_that_reaches_past_the_home_root_is_refused(home: Path) -> None:
     """`grant_reason` backs a promise made in docs/SECURITY.md, and the grant
     it gates is a recursive, irreversible chgrp. `~/..` resolves to the home's
     parent — every account on the box. A typo'd path is refused here rather
     than failing its step after the account and tree steps have landed."""
-    home = tmp_path / "home" / "owner"
-    (home / "notes").mkdir(parents=True)
+    (home / "notes").mkdir()
     refused = (
         home / "..",  # resolves to the parent of every account on the box
         home,

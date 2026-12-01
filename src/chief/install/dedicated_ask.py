@@ -8,7 +8,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from chief.install.account import DEFAULT_USER, grant_reason
+from chief.install.account import DEFAULT_USER
+from chief.install.grant_check import grant_reason
 from chief.install.session import password_conflict
 from chief.install.wizard_io import MIN_PASSWORD_LENGTH, WizardIO
 
@@ -78,13 +79,13 @@ def _dirs(io: WizardIO, verb: str, home: Path) -> tuple[Path, ...]:
     raw = io.prompt(f"  directories chief may {verb}, space-separated (empty = none): ")
     chosen: list[Path] = []
     for token in raw.split():
-        path = Path(token).expanduser()
+        # Resolved once: this exact path is checked and planned.
+        path = Path(token).expanduser().resolve()
         reason = grant_reason(path, home)
         if reason:
             io.say(f"  skipped — {reason}")
             continue
-        # The resolved path, so what runs (and is shown) is what was checked.
-        chosen.append(path.resolve())
+        chosen.append(path)
     return tuple(chosen)
 
 
