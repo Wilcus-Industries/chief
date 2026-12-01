@@ -97,8 +97,8 @@ gate on the next call. The enforcement is the list check above.
 ### read_only is a narrow promise
 
 `ToolSpec.read_only` means "a pure read — no filesystem write, network, state, or
-send". It is the **only** thing that gets auto-approved. Exactly three tools set
-it today: `load_skill`, `read_file`, `grep`. `model_tools.py` leaves it False on
+send". It is the **only** thing that gets auto-approved. Exactly four tools set
+it today: `load_skill`, `read_file`, `grep`, `end_turn_silent`. `model_tools.py` leaves it False on
 purpose and comments why — it is gray by construction, so the gate should ask.
 
 Setting `read_only=True` on a tool is a security change. Treat it as one.
