@@ -1,0 +1,209 @@
+"""The sampling policy: what effort and temperature each call sends, and how a
+provider's refusal is retried and remembered."""
+
+from collections.abc import AsyncIterator, Callable
+from typing import Any
+
+import pytest
+
+from chief.config import AliasSpec
+from chief.provider.base import (
+    DEFAULT_SAMPLING,
+    Completion,
+    ProviderError,
+    ProviderEvent,
+    Sampling,
+    TextDelta,
+    ToolSpec,
+)
+from chief.provider.sampling import HINT, SamplingPolicy
+
+Refuse = Callable[[Sampling], str | None]
+
+
+class Backend:
+    """Records what each call sent; refuses with a 400 when ``refuse`` says so."""
+
+    def __init__(self, refuse: Refuse = lambda sent: None) -> None:
+        self.sent: list[Sampling] = []
+        self._refuse = refuse
+
+    async def stream(
+        self,
+        *,
+        model: str,
+        messages: list[dict[str, Any]],
+        tools: list[ToolSpec],
+        sampling: Sampling = DEFAULT_SAMPLING,
+    ) -> AsyncIterator[ProviderEvent]:
+        self.sent.append(sampling)
+        if (body := self._refuse(sampling)) is not None:
+            raise ProviderError(f"OpenRouter HTTP 400: {body}")
+        yield TextDelta("ok")
+        yield Completion(text="ok")
+
+
+def refuse_effort_except(*taken: str) -> Refuse:
+    def refuse(sent: Sampling) -> str | None:
+        if sent.effort is None or sent.effort in taken:
+            return None
+        return '{"error": {"message": "unsupported reasoning_effort"}}'
+
+    return refuse
+
+
+def refuse_temperature(sent: Sampling) -> str | None:
+    return "`temperature` is deprecated for this model" if sent.temperature else None
+
+
+Written = list[tuple[str, str, AliasSpec]]
+
+
+def make_policy(
+    backend: Backend, aliases: dict[str, AliasSpec] | None = None, saved: bool = True
+) -> tuple[SamplingPolicy, Written]:
+    written: Written = []
+
+    def turn_off(model: str, setting: str, alias: AliasSpec) -> bool:
+        written.append((model, setting, alias))
+        return saved
+
+    return SamplingPolicy(backend, dict(aliases or {}), turn_off), written
+
+
+async def final(
+    policy: SamplingPolicy, model: str = "m", effort: str | None = None
+) -> Completion:
+    events = [
+        event
+        async for event in policy.stream(
+            model=model, messages=[], tools=[], sampling=Sampling(effort=effort)
+        )
+    ]
+    assert isinstance(events[-1], Completion)
+    return events[-1]
+
+
+OPUS = AliasSpec(backend="proxy", model="claude-opus-4-8")
+
+
+@pytest.mark.parametrize(
+    ("alias", "thread", "sent"),
+    [
+        (None, None, Sampling("medium", True)),
+        (OPUS, None, Sampling("medium", True)),
+        (AliasSpec("proxy", "x", effort="high"), None, Sampling("high", True)),
+        (AliasSpec("proxy", "x", effort="high"), "xhigh", Sampling("xhigh", True)),
+        (AliasSpec("proxy", "x", effort="off"), "xhigh", Sampling(None, True)),
+        (AliasSpec("proxy", "x", temperature=False), None, Sampling("medium", False)),
+    ],
+)
+async def test_what_a_call_sends(
+    alias: AliasSpec | None, thread: str | None, sent: Sampling
+) -> None:
+    # Config off > the thread's choice > the alias's level > medium.
+    backend = Backend()
+    policy, _ = make_policy(backend, {"m": alias} if alias else {})
+    done = await final(policy, effort=thread)
+    assert backend.sent == [sent]
+    assert (done.notes, done.rejected_effort) == ((), None)
+
+
+async def test_a_refused_thread_level_falls_back_to_medium() -> None:
+    backend = Backend(refuse_effort_except("medium"))
+    policy, written = make_policy(backend)
+    done = await final(policy, effort="xhigh")
+    assert [s.effort for s in backend.sent] == ["xhigh", "medium"]
+    assert done.text == "ok"
+    assert done.notes == ("m rejected xhigh; using medium",)
+    assert done.rejected_effort == "xhigh"
+    assert written == []
+
+
+async def test_a_refused_alias_level_falls_back_once_per_process() -> None:
+    backend = Backend(refuse_effort_except("medium"))
+    policy, _ = make_policy(backend, {"m": AliasSpec("proxy", "x", effort="max")})
+    first = await final(policy)
+    second = await final(policy)
+    assert [s.effort for s in backend.sent] == ["max", "medium", "medium"]
+    assert first.notes == ("m rejected max; using medium",)
+    assert second.notes == ()
+
+
+async def test_a_refused_medium_turns_effort_off_in_config() -> None:
+    backend = Backend(refuse_effort_except())
+    policy, written = make_policy(backend, {"opus": OPUS})
+    done = await final(policy, model="opus", effort="high")
+    assert [s.effort for s in backend.sent] == ["high", "medium", None]
+    assert done.notes == ("opus doesn't take effort; turned it off in config.yaml",)
+    assert done.rejected_effort is None  # medium failed too: nothing to reset
+    assert written == [("opus", "effort", OPUS)]
+    await final(policy, model="opus", effort="high")
+    assert backend.sent[-1].effort is None  # learned: no more failed calls
+
+
+async def test_an_unaliased_model_is_learned_on_the_default_backend() -> None:
+    policy, written = make_policy(Backend(refuse_effort_except()))
+    await final(policy, model="z/glm-4")
+    assert written == [("z/glm-4", "effort", AliasSpec("default", "z/glm-4"))]
+
+
+async def test_a_refused_temperature_is_turned_off() -> None:
+    backend = Backend(refuse_temperature)
+    policy, written = make_policy(backend, {"opus": OPUS})
+    done = await final(policy, model="opus")
+    assert [s.temperature for s in backend.sent] == [True, False]
+    assert done.notes == (
+        "opus doesn't take temperature; turned it off in config.yaml",
+    )
+    assert written == [("opus", "temperature", OPUS)]
+
+
+async def test_a_config_write_that_failed_is_not_claimed() -> None:
+    policy, _ = make_policy(Backend(refuse_temperature), saved=False)
+    done = await final(policy)
+    assert "until restart" in done.notes[0]
+    assert "turned it off in config.yaml" not in done.notes[0]
+
+
+async def test_a_400_naming_neither_setting_gets_the_hint() -> None:
+    backend = Backend(lambda sent: "context length exceeded")
+    policy, written = make_policy(backend)
+    with pytest.raises(ProviderError) as raised:
+        await final(policy)
+    assert str(raised.value).endswith(HINT)
+    assert "context length exceeded" in str(raised.value)
+    assert (len(backend.sent), written) == (1, [])
+
+
+async def test_a_non_400_error_is_neither_retried_nor_hinted() -> None:
+    class Down(Backend):
+        async def stream(
+            self, *, sampling: Sampling = DEFAULT_SAMPLING, **_: Any
+        ) -> AsyncIterator[ProviderEvent]:
+            self.sent.append(sampling)
+            raise ProviderError("OpenRouter HTTP 500: reasoning_effort upstream")
+            yield  # pragma: no cover - keeps this an async generator
+
+    backend = Down()
+    policy, written = make_policy(backend)
+    with pytest.raises(ProviderError, match="^OpenRouter HTTP 500") as raised:
+        await final(policy)
+    assert HINT not in str(raised.value)
+    assert (len(backend.sent), written) == (1, [])
+
+
+async def test_a_refusal_after_output_is_never_retried() -> None:
+    class Cut(Backend):
+        async def stream(
+            self, *, sampling: Sampling = DEFAULT_SAMPLING, **_: Any
+        ) -> AsyncIterator[ProviderEvent]:
+            self.sent.append(sampling)
+            yield TextDelta("partial")
+            raise ProviderError("OpenRouter HTTP 400: reasoning_effort")
+
+    backend = Cut()
+    policy, written = make_policy(backend)
+    with pytest.raises(ProviderError):
+        await final(policy, effort="high")
+    assert (len(backend.sent), written) == (1, [])

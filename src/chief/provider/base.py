@@ -109,8 +109,8 @@ class Completion:
         reasoning: The model's thinking, display only.
         notes: One line per sampling setting a provider refused on this call
             (``chief.provider.sampling``), for the owner.
-        rejected_effort: The caller's requested effort, when the provider
-            refused it and medium answered instead.
+        rejected_effort: The effort level a provider refused on this call,
+            when medium answered instead.
     """
 
     text: str

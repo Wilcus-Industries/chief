@@ -124,7 +124,13 @@ def build_compactor(config: Config, provider: Provider) -> Compactor:
     resolver = WindowResolver(
         windows=config.compaction_windows,
         default_window=config.compaction_default_window,
-        aliases=config.provider_aliases.keys(),
+        # An alias that only carries sampling settings for a default-backend
+        # model (the sampling policy learns these) still sizes like that model.
+        aliases=[
+            name
+            for name, alias in config.provider_aliases.items()
+            if (alias.backend, alias.model) != ("default", name)
+        ],
         base_url=config.provider_base_url,
         api_key=config.openrouter_api_key,
     )

@@ -66,9 +66,14 @@ through the adapter named on the `Message` that started it.
   pass them through `provider.base.for_model()`**: it strips `reasoning` and is
   the one place a stamp is prefixed onto `content`, which keeps each message
   byte-identical across calls (prompt caching).
+- **Model calls** — `src/chief/provider/`: `factory.py` builds the backends
+  (`openrouter.py`, `anthropic.py`, routed by `router.py`) and wraps them in
+  `sampling.py`, the policy every call goes through: it picks the reasoning
+  effort and temperature a call sends, and when a provider refuses one it
+  retries without it and turns it off in `config.yaml`.
 - **Config keys** — `src/chief/config/` (`schema.py` holds the `Config`
-  dataclass, `load.py` the loader, `write.py` the merge writer; the public
-  surface re-exports from `chief.config`). Add
+  dataclass, `load.py` the loader, `write.py` the comment-keeping writer; the
+  public surface re-exports from `chief.config`). Add
   a key here: its default is written once, on the dataclass, and `load_config`
   validates what `config.yaml` sets against it (see [CONFIG.md](./CONFIG.md)).
   `mcp_servers` in particular is a runtime value read straight from `config.yaml`.
