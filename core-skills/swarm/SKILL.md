@@ -57,8 +57,7 @@ layer is a place for work to get lost.
 3. **Ask for approvals up front.** List the tools the swarm will need that
    aren't already approved, and ask the owner to approve them before launch.
    Approval is per tool **name**, daemon-wide, and permanent until removed —
-   an approved `shell` is an approved anything, and an approved `session` lets
-   any thread change another thread's model. Say so when you ask. An "always"
+   an approved `shell` is an approved anything. Say so when you ask. An "always"
    on a card is saved to `data/gate_approved.json`; ones in config live in
    `gate.approved`. Either way, removing one means editing that file and a
    `restart`.

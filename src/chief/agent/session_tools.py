@@ -16,14 +16,14 @@ _SPEC = ToolSpec(
         "the one to forward to the owner through. "
         "action=create needs `thread_key` (plus optional `channel`, defaulting "
         "to this thread's channel); it pre-registers the thread row so it shows "
-        "up in list and the web cockpit, without starting a live session. "
-        "Optional overrides seed the thread: `policy` its live stream policy "
-        "(deltas/tools booleans, results one of lazy|inline|off, send_guard), "
-        "`model` its model (a configured alias or backend model id), `effort` "
-        "its reasoning effort (e.g. low|medium|high; off sends none, default "
-        "clears it). On a thread that already exists they update its "
-        "overrides (with none, create just reports the thread already exists). "
-        "model/effort refuse your own thread: use switch_model there. "
+        "up in list and the web cockpit. Optional overrides seed the thread: "
+        "`policy` its live stream policy (deltas/tools booleans, results one "
+        "of lazy|inline|off, send_guard), `model` its model (a configured alias "
+        "or backend model id), `effort` its reasoning effort (e.g. "
+        "low|medium|high; off sends none). model/effort only seed a NEW "
+        "thread; on an existing one they error (use switch_model there). On an "
+        "existing thread a `policy` updates its override (without one, create "
+        "just reports the thread already exists). "
         "action=delete needs `thread_key` and removes the thread entirely. "
         "action=clear needs `thread_key` and wipes its transcript, keeping the "
         "row. delete/clear refuse your own thread and any thread mid-turn."
@@ -111,9 +111,13 @@ def register_session_tools(
         model: str | None,
         effort: str | None,
     ) -> str:
-        if (model or effort) and thread_key == context.thread_key:
-            # Else an "always"-approved `session` would skip switch_model's gate.
-            return "error: set your own thread's model with switch_model (or /effort)"
+        # Seed-only: changing an existing thread's model goes through that
+        # thread's own approval-gated switch_model, never `session`'s gate.
+        if (model or effort) and await manager.channel(thread_key) is not None:
+            return (
+                f"error: model/effort only seed a new thread; '{thread_key}' "
+                "exists — change it with switch_model (or /effort) in that thread"
+            )
         stream_policy = None
         if policy is not None:
             try:
@@ -132,20 +136,14 @@ def register_session_tools(
         created = await manager.create(
             thread_key, requested, stream_policy=stream_policy
         )
-        if name or effort:
-            # The row's own channel: a session built on the caller's would gate
-            # and announce on the wrong surface.
-            home = await manager.channel(thread_key) or requested
-            if name:
-                await manager.set_model(thread_key, home, name)
-            if effort:
-                level = None if effort == DEFAULT else effort
-                await manager.set_effort(thread_key, home, level)
+        if name:
+            await manager.set_model(thread_key, requested, name)
+        if effort and effort != DEFAULT:
+            await manager.set_effort(thread_key, requested, effort)
         if created:
             return f"session '{thread_key}' registered"
-        given = {"stream policy": stream_policy, "model": name, "effort": effort}
-        if updated := ", ".join(label for label, value in given.items() if value):
-            return f"session '{thread_key}' already exists — {updated} updated"
+        if stream_policy:
+            return f"session '{thread_key}' already exists — stream policy updated"
         return f"session '{thread_key}' already exists"
 
     async def _delete(context: ToolContext, thread_key: str) -> str:
