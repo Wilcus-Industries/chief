@@ -19,7 +19,6 @@ from chief.agent.loop import OnTool, OnToolResult, run_turn
 from chief.agent.model_call import OnDelta
 from chief.agent.prompt import read_soul
 from chief.agent.restart_gate import NullGate, RestartGate, TurnTicket
-from chief.agent.silent_tool import IMESSAGE_CHANNEL
 from chief.agent.timestamps import user_message
 from chief.agent.turn_budget import refuse_over_budget, settle_budget
 from chief.budget import Budget, BudgetState
@@ -315,7 +314,7 @@ class Session:
                 f"{prompt}\n\nYou are talking with the owner over "
                 f"the '{self._origin_channel}' channel."
             )
-            if self._origin_channel == IMESSAGE_CHANNEL:
+            if self._origin_channel == "imessage":
                 prompt = f"{prompt}\n\n{IMESSAGE_STYLE_NOTE}"
         return prompt
 

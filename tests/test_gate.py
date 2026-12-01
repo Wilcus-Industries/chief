@@ -474,7 +474,7 @@ def test_approved_store_round_trips(tmp_path: Path) -> None:
     assert json.loads(path.read_text()) == ["self_edit", "send"]
 
 
-async def test_tool_calls_are_never_announced_on_an_imessage_thread() -> None:
+async def test_only_refusals_are_announced_on_an_imessage_thread() -> None:
     """A "⚙ tool args" text per call is noise on a phone; other owner surfaces
     still get it."""
     sent: list[tuple[str, str]] = []
@@ -494,3 +494,7 @@ async def test_tool_calls_are_never_announced_on_an_imessage_thread() -> None:
     denied = announce_text(ToolCall(id="1", name="rm_rf", arguments={}), denied=True)
     await announce(ToolContext(thread_key="+15550001111", channel="imessage"), denied)
     assert sent == [("web:main", "⚙ y"), ("+15550001111", denied)]
+    # Never to a non-owner thread, refusal or not.
+    stranger = channel_announcer(_Dispatcher(), lambda channel, thread: False)  # type: ignore[arg-type]
+    await stranger(ToolContext(thread_key="+15559990000", channel="imessage"), denied)
+    assert len(sent) == 2
