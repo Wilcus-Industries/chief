@@ -28,7 +28,7 @@ comes as packages. Linux gets the same core, just without the macOS defaults.
    approval cards) is code-enforced. Everything behavioral — how to treat strangers,
    group etiquette, when to escalate — is prompt/policy the agent applies.
 4. **The agent edits itself.** Config, prompts, skills, and its own source — through a
-   guarded pipeline (branch → done-check green → restart → healthcheck → rollback).
+   guarded pipeline (done-check green → commit → restart → healthcheck → rollback on a failed boot).
 
 ## Language & stack
 
@@ -214,13 +214,13 @@ auto-rolls back. Same seatbelt as source self-edit.
 The agent edits its own config, system prompt, skills, and source code. It reads
 first with the read-only `read_file` / `grep` tools (package discovery is the
 `chief-pkg` CLI run through the `shell` tool), then writes with `write_file` /
-`edit_file`. Writes to source are inert until a `restart`: the change goes branch
-→ done-check green → restart into new code → healthcheck → auto-rollback on
-failure (`revert_edits` backs a bad edit out before it ships). No human review
+`edit_file`. Writes to source are inert until a `restart`: the change goes
+done-check green → commit → restart into new code → healthcheck → auto-rollback
+if it fails to boot (`revert_edits` backs a bad edit out before it ships). No human review
 required; the audit log records everything.
 
 The default native tool set is deliberately small — `read_file`, `grep`,
-`write_file`, `edit_file`, `shell`, `restart`, `load_skill`, `session`,
+`write_file`, `edit_file`, `shell`, `restart`, `revert_edits`, `load_skill`, `session`,
 `switch_model`, `end_turn_silent`, `monitor`, `schedule`, `spawn_agent`,
 `send_msg` — with the
 create/list/delete verbs folded into one action argument on
