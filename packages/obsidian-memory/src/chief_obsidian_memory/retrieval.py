@@ -31,7 +31,9 @@ _TERM = re.compile(r"\w+")
 
 # FTS5's cost grows with the term count (measured: seconds past the hook's
 # timeout for a pasted essay), and the hook holds the store lock meanwhile.
-# The distinctive words of a real query fit well inside this.
+# ponytail: keeps the FIRST 64 distinct words, so a rare word late in a long
+# message (a name in a pasted email's signature) never reaches FTS5. Upgrade
+# path: pick the 64 rarest terms by doc count from an fts5vocab table.
 _MAX_TERMS = 64
 
 
