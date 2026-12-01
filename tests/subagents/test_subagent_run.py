@@ -115,3 +115,45 @@ async def test_an_exhausted_budget_stops_a_run_or_downgrades_it(
     )
     assert provider.models == ["cheap"]
     assert reports[1] == "cheap answer"
+
+
+async def test_a_run_that_spends_the_rest_mid_turn_moves_to_the_downgrade(
+    engine: AsyncEngine,
+) -> None:
+    budget = Budget(make_session_factory(engine), cap_usd=1.0)
+    reports: list[str] = []
+    provider = FakeProvider(
+        [costed_call(0.6), costed_call(0.6), text_turn("cheap answer")]
+    )
+    run = make_run()
+    deps = RunDeps(
+        provider, "m", asyncio.Semaphore(1), budget=budget, downgrade_model="cheap"
+    )
+    await drive(
+        run,
+        RunTools(ToolRegistry(), run),
+        deps,
+        lambda _r, text: reports.append(text),
+        lambda: 60,
+    )
+    # Two calls spend $1.20 of $1.00; the run carries on, on the downgrade.
+    assert provider.models == ["m", "m", "cheap"]
+    assert reports == ["cheap answer"]
+
+
+async def test_a_final_answer_that_spends_the_rest_is_still_delivered(
+    engine: AsyncEngine,
+) -> None:
+    budget = Budget(make_session_factory(engine), cap_usd=1.0)
+    reports: list[str] = []
+    provider = FakeProvider([[Completion(text="the answer", usage=Usage(cost=1.5))]])
+    run = make_run()
+    deps = RunDeps(provider, "m", asyncio.Semaphore(1), budget=budget)
+    await drive(
+        run,
+        RunTools(ToolRegistry(), run),
+        deps,
+        lambda _r, text: reports.append(text),
+        lambda: 60,
+    )
+    assert reports == ["the answer"]

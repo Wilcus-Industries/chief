@@ -21,6 +21,7 @@ GIT_TIMEOUT_SECONDS = 30.0
 
 _TAG_PATTERN = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 _PYPROJECT_VERSION = re.compile(r'^version\s*=\s*"\d+\.\d+\.\d+"', re.MULTILINE)
+_LOCK_VERSION = re.compile(r'^(name = "chief"\nversion = ")[^"]*"', re.MULTILINE)
 
 
 @dataclass(frozen=True, order=True)
@@ -164,6 +165,22 @@ def write_project_version(pyproject: Path, version: Version) -> None:
     if count != 1:
         raise ValueError(f'no version = "X.Y.Z" line in {pyproject}')
     pyproject.write_text(replaced)
+
+
+def write_lock_version(lock: Path, version: Version) -> None:
+    """Match ``uv.lock``'s copy of chief's version to ``version``, if present.
+
+    A lock naming an older version is stale, so every ``uv run`` rewrites it,
+    and a box's update then refuses the dirty tree (#157).
+
+    Args:
+        lock: Path to ``uv.lock``; absent is a no-op.
+        version: The version to write.
+    """
+    if lock.exists():
+        lock.write_text(
+            _LOCK_VERSION.sub(rf'\g<1>{version.number}"', lock.read_text(), count=1)
+        )
 
 
 def _git(repo_dir: Path, *args: str) -> str | None:

@@ -361,13 +361,18 @@ States: `EXHAUSTED` at `spent >= cap`, `WARN` at `spent >= cap * warn_ratio`, el
 `OK`. **`cap <= 0` means unlimited**, and the default `budget_cap_usd` is `0.0` —
 so the budget is **off by default**.
 
-Enforcement happens once, at the top of `_one_turn`, before the provider call:
+Enforcement happens at the top of `_one_turn`, before the provider call:
 
 - `EXHAUSTED` and no `downgrade_model` → `refuse_over_budget` commits the user
   message and a refusal to the transcript and **never reaches the provider**.
 - `EXHAUSTED` with a `downgrade` role model configured → the turn still runs, on
   the cheaper model. With downgrade set, the cap is a *degradation* trigger, not a
   hard stop.
+
+Mid-turn, `SpendStop` (`agent/turn_budget.py`) counts the turn's own spend and
+ends its tool loop after the batch that uses up what the cycle had left; an
+empty reply becomes "stopped: the budget ran out mid-task". A turn that began
+already exhausted (so is on the downgrade model) is left to finish.
 
 Post-turn, `settle_budget` records cost and attaches a `notice` **only on a
 transition into a non-OK state** — so the owner is warned at the OK→WARN and
@@ -378,8 +383,8 @@ Two real limits worth knowing:
 - **An OAuth-proxy backend reports no dollar cost, so `budget_cap_usd` is inert
   against it.** Zero cost means spend never accrues and the cap never trips. The
   budget only constrains metered (OpenRouter) traffic.
-- The check is per-turn, never mid-turn. One turn with a long tool loop can
-  overshoot the cap arbitrarily; enforcement re-evaluates only at the next turn.
+- The mid-turn stop is checked after each tool batch, so a turn overshoots the
+  cap by at most one model call.
 
 ## Single-instance lock — `instance_lock.py`
 
@@ -530,7 +535,10 @@ What the boundary buys:
   owned by chief and shared with the group so the owner can still *edit the
   code*; `secrets/` is carved back out (`chmod -R go-rwx`) and is chief-only.
   The carve-out runs **after** the group sweep — reversed, it re-opens what it
-  just closed (`install/account.py`).
+  just closed (`install/account.py`). The sweep runs only while the tree is
+  still the owner's: on a re-run where chief already owns it there is nothing
+  to hand over, and chief could have planted a hard link or symlink for root's
+  recursive pass to follow, so it is skipped.
 - **The owner picks what chief may reach.** The wizard asks two questions —
   directories to read, directories to write — defaulting to **none**, applied
   as group permissions. Only existing directories strictly *inside* the

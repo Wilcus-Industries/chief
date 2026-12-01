@@ -72,6 +72,10 @@ class ScheduleRow(_Stamped, Base):
     # its own shell and never wakes the agent, so it carries no prompt.
     command: Mapped[str | None] = mapped_column(String, default=None)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # A fresh prompt schedule wipes its target session's transcript right
+    # before each fire, so every run starts clean (a daily brief). Nullable so
+    # the additive column reconcile can add it to an existing database.
+    fresh: Mapped[bool | None] = mapped_column(Boolean, default=False)
 
 
 class SpendRow(_Stamped, Base):

@@ -199,7 +199,9 @@ already-loaded label errors.
 ## Releases, and what `chief update` does
 
 Upstream cuts **releases**: `chief release [major|minor|patch]` refuses a dirty
-tree or a red done-check, bumps the version in `pyproject.toml`, commits, tags
+tree, a detached HEAD or a red done-check, bumps the version in
+`pyproject.toml` and `uv.lock` (a stale lock version makes every `uv run`
+rewrite the lock), commits, tags
 `vX.Y.Z`, pushes branch and tag, and publishes a GitHub Release whose notes are
 the subject lines since the previous tag. Boxes consume releases; never run this
 on one.
@@ -217,7 +219,8 @@ upstream's structure.
    with instructions rather than guessing.
 4. Pin equals the newest release → "already up to date", return 0.
 5. **Dirty guard** on tracked files only; untracked instance data (`skills/`,
-   `config.yaml`, `secrets/`, `data/`) never counts.
+   `config.yaml`, `secrets/`, `data/`) never counts. An uncommitted rewrite of
+   `uv.lock` is discarded first: it is `uv run` churn, not an edit.
 6. `git merge-tree --write-tree --merge-base=<pin> HEAD <tag>` — a real
    three-way merge with the pin supplied *explicitly*, so git is never asked for
    a common ancestor and unrelated histories still merge.
@@ -225,6 +228,11 @@ upstream's structure.
    result, **HEAD stays on the pre-update commit**. That is what leaves the
    update as ordinary uncommitted changes, so the self-edit seatbelt applies
    verbatim and needs no new knobs.
+   A conflicted `uv.lock` takes the release's side; the done-check's plain
+   `uv run` re-locks any dependency the box added. **One-time, for a box on
+   v0.13.1 or older:** its update code and launcher predate this (the launcher
+   re-dirties the lock on every call), so run that first update as
+   `git checkout -- uv.lock && UV_FROZEN=1 chief update`.
 8. Write `data/update_pending.json` (target commit, version, pre-update HEAD).
 9. Print `clean:` or `conflicts:` with the file list, and stop. Exit `0` clean,
    `2` conflicted, `1` could not run.

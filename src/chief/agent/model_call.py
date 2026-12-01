@@ -10,6 +10,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from chief.provider.base import (
+    EMPTY_TURN,
     Completion,
     Provider,
     ProviderError,
@@ -110,10 +111,13 @@ def assistant_message(completion: Completion) -> dict[str, Any]:
         An assistant message; non-blank reasoning rides along under
         ``reasoning`` for display.
     """
-    message: dict[str, Any] = {
-        "role": "assistant",
-        "content": completion.text or None,
-    }
+    content = completion.text if completion.text.strip() else None
+    if content is None and not completion.tool_calls:
+        # An empty completion (no text, no calls) persisted as content=None
+        # poisons the thread: Anthropic rejects every later turn with
+        # "Assistant message must have either content, tool_calls".
+        content = EMPTY_TURN
+    message: dict[str, Any] = {"role": "assistant", "content": content}
     if completion.reasoning.strip():
         message["reasoning"] = completion.reasoning
     if completion.tool_calls:

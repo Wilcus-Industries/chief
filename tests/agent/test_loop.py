@@ -216,6 +216,18 @@ async def test_iteration_cap_stops_a_tool_loop_runaway() -> None:
     assert len(provider.calls) == 3
 
 
+async def test_empty_completion_never_persists_null_content() -> None:
+    """A completion with no text and no tool calls must not commit an
+    assistant message with content=None: Anthropic rejects every later turn
+    of that thread with "must have either content, tool_calls"."""
+    from chief.agent.model_call import assistant_message
+    from chief.provider.base import EMPTY_TURN
+
+    for text in ("", "  \n"):
+        message = assistant_message(Completion(text=text))
+        assert message == {"role": "assistant", "content": EMPTY_TURN}
+
+
 async def test_reasoning_streams_to_its_callback_and_is_kept_for_display() -> None:
     provider = FakeProvider(
         [

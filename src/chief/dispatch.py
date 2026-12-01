@@ -112,6 +112,7 @@ logger = logging.getLogger(__name__)
 
 WEB_CHANNEL = "web"
 PREVIEW_CHARS = 120
+COMPACT_NOTICE = "Compacting before getting back to you\u2026"
 
 
 class Dispatcher:
@@ -474,6 +475,9 @@ class Dispatcher:
             if frame := result_frame(policy, tk, call_id=call.id, result=result):
                 self.tapped(tk, frame)
 
+        async def on_compact() -> None:
+            await adapter.send(tk, COMPACT_NOTICE)
+
         async def on_reasoning(text: str) -> None:
             # Web turns too: the WebAdapter only carries reply text.
             if frame := thinking_frame(policy, tk, text):
@@ -486,6 +490,7 @@ class Dispatcher:
                 sender=message.sender,
                 on_tool=on_tool,
                 on_tool_result=on_tool_result,
+                on_compact=on_compact if message.sender == OWNER else None,
                 on_begin=on_begin,
                 on_interim=on_interim,
                 on_reasoning=on_reasoning,

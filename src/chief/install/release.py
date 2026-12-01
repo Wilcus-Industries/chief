@@ -54,6 +54,9 @@ def cut_release(
             f"{_dirty(repo_dir)}"
         )
         return 1
+    if _git(repo_dir, "rev-parse", "--abbrev-ref", "HEAD").strip() == "HEAD":
+        say("error: check out the branch to release from; HEAD is detached.")
+        return 1
     if _tag_exists(repo_dir, str(next_version)):
         say(f"error: {next_version} already exists.")
         return 1
@@ -82,8 +85,11 @@ def _publish(
 ) -> int:
     tag = str(version)
     releases.write_project_version(repo_dir / "pyproject.toml", version)
+    releases.write_lock_version(repo_dir / "uv.lock", version)
     branch = _git(repo_dir, "rev-parse", "--abbrev-ref", "HEAD").strip()
-    _git(repo_dir, "commit", "-q", "-m", f"chore(release): {tag}", "pyproject.toml")
+    versioned = [n for n in ("pyproject.toml", "uv.lock") if (repo_dir / n).exists()]
+    _git(repo_dir, "add", *versioned)
+    _git(repo_dir, "commit", "-q", "-m", f"chore(release): {tag}")
     _git(repo_dir, "tag", "-a", tag, "-m", tag)
     _git(repo_dir, "push", "-q", "origin", branch)
     _git(repo_dir, "push", "-q", "origin", tag)

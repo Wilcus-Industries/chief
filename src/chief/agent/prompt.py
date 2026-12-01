@@ -34,6 +34,9 @@ SYSTEM_PROMPT_PATH = Path("data/system.md")
 # The soul package seeds this; absent until it is installed.
 SOUL_PATH = Path("data/memory/Soul.md")
 
+# Persistent operational instructions — how to work, not who I am.
+INSTRUCTIONS_PATH = Path("data/memory/Instructions.md")
+
 # Appended on a fresh install: the first conversation *is* onboarding.
 ONBOARDING_SUFFIX = (
     "\n\nThis is a fresh install and this first conversation is onboarding: "
@@ -78,22 +81,31 @@ async def boot_prompt(store: MessageStore, extras: str) -> str:
     return prompt
 
 
-def read_soul(soul_path: Path = SOUL_PATH) -> str:
-    """Read the owner's ``Soul.md`` character text fresh, never raising.
+def read_soul(
+    soul_path: Path = SOUL_PATH,
+    instructions_path: Path = INSTRUCTIONS_PATH,
+) -> str:
+    """Read the owner's ``Soul.md`` and ``Instructions.md`` fresh, never raising.
 
     The session calls it per turn and inlines the text at the top of the
-    prompt, so soul edits take effect next turn with no restart. An absent,
-    unreadable, or non-UTF-8 file is a no-op, so a hand-edited soul can never
-    crash the daemon.
+    prompt, so edits to either file take effect next turn with no restart. An
+    absent, unreadable, or non-UTF-8 file is skipped, so a hand-edited file can
+    never crash the daemon.
 
     Args:
         soul_path: Soul file to read.
+        instructions_path: Instructions file, appended after the soul.
 
     Returns:
-        The stripped text, or an empty string when the file can't be read
-        (including when the soul package isn't installed).
+        The stripped texts joined by a blank line, or an empty string when
+        neither can be read (including when the soul package isn't installed).
     """
-    try:
-        return soul_path.read_text().strip()
-    except (OSError, UnicodeDecodeError):
-        return ""
+    parts: list[str] = []
+    for path in (soul_path, instructions_path):
+        try:
+            text = path.read_text().strip()
+            if text:
+                parts.append(text)
+        except (OSError, UnicodeDecodeError):
+            pass
+    return "\n\n".join(parts)

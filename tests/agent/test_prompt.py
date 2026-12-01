@@ -40,30 +40,52 @@ def test_system_prompt_never_includes_soul(tmp_path: Path) -> None:
 def test_read_soul_returns_stripped_text(tmp_path: Path) -> None:
     soul = tmp_path / "Soul.md"
     soul.write_text("\n# Soul\n\nI am candid.\n")
-    assert read_soul(soul_path=soul) == "# Soul\n\nI am candid."
+    instr = tmp_path / "Instructions.md"
+    expected = "# Soul\n\nI am candid."
+    assert read_soul(soul_path=soul, instructions_path=instr) == expected
 
 
 def test_read_soul_absent_is_empty(tmp_path: Path) -> None:
-    assert read_soul(soul_path=tmp_path / "Soul.md") == ""
+    instr = tmp_path / "Instructions.md"
+    assert read_soul(soul_path=tmp_path / "Soul.md", instructions_path=instr) == ""
 
 
 def test_read_soul_empty_file_is_empty(tmp_path: Path) -> None:
     soul = tmp_path / "Soul.md"
     soul.write_text("   \n")
-    assert read_soul(soul_path=soul) == ""
+    instr = tmp_path / "Instructions.md"
+    assert read_soul(soul_path=soul, instructions_path=instr) == ""
 
 
 def test_read_soul_non_utf8_is_empty_not_crash(tmp_path: Path) -> None:
     # A hand-edited soul with odd bytes must never crash the daemon at read.
     soul = tmp_path / "Soul.md"
     soul.write_bytes(b"\xff\xfe not valid utf-8 \x80")
-    assert read_soul(soul_path=soul) == ""
+    instr = tmp_path / "Instructions.md"
+    assert read_soul(soul_path=soul, instructions_path=instr) == ""
 
 
 def test_read_soul_directory_is_empty_not_crash(tmp_path: Path) -> None:
     soul = tmp_path / "Soul.md"
     soul.mkdir()
-    assert read_soul(soul_path=soul) == ""
+    instr = tmp_path / "Instructions.md"
+    assert read_soul(soul_path=soul, instructions_path=instr) == ""
+
+
+def test_read_soul_includes_instructions_when_present(tmp_path: Path) -> None:
+    soul = tmp_path / "Soul.md"
+    soul.write_text("# Soul\n\nI am candid.")
+    instructions = tmp_path / "Instructions.md"
+    instructions.write_text("# Instructions\n\nNo em dashes.")
+    result = read_soul(soul_path=soul, instructions_path=instructions)
+    assert result == "# Soul\n\nI am candid.\n\n# Instructions\n\nNo em dashes."
+
+
+def test_read_soul_instructions_only_when_soul_absent(tmp_path: Path) -> None:
+    instructions = tmp_path / "Instructions.md"
+    instructions.write_text("# Instructions\n\nNo em dashes.")
+    result = read_soul(soul_path=tmp_path / "Soul.md", instructions_path=instructions)
+    assert result == "# Instructions\n\nNo em dashes."
 
 
 def test_default_prompt_teaches_verify_before_explain() -> None:

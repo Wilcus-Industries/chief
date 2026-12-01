@@ -12,6 +12,7 @@ from chief.provider.base import ToolSpec
 from chief.tools import Tool, ToolContext, ToolRegistry
 from chief.wake_target import (
     COMMAND_TARGET_ERROR,
+    FRESH_SELF_ERROR,
     delete_reply,
     retarget_reply,
     unknown_session,
@@ -31,7 +32,10 @@ _SPEC = ToolSpec(
         "session's thread_key; which session it wakes, default this thread). "
         "action=list takes nothing. action=delete needs `schedule_id`. "
         "action=retarget needs `schedule_id` and re-points a prompt "
-        "schedule's wake to `target_session` (default this thread)."
+        "schedule's wake to `target_session` (default this thread). "
+        "A `prompt` schedule may set `fresh`=true to wipe its target session's "
+        "transcript before every fire (a clean slate each run); fresh needs an "
+        "explicit `target_session` other than this thread."
     ),
     parameters={
         "type": "object",
@@ -61,6 +65,13 @@ _SPEC = ToolSpec(
                 ),
             },
             "schedule_id": {"type": "integer"},
+            "fresh": {
+                "type": "boolean",
+                "description": (
+                    "prompt schedules only: clear the target session's "
+                    "transcript before each fire"
+                ),
+            },
         },
         "required": ["action"],
     },
@@ -69,6 +80,8 @@ _SPEC = ToolSpec(
 
 def _row_line(row: ScheduleRow) -> str:
     target = f"runs `{row.command}`" if row.command else f"wakes {row.wake_thread}"
+    if row.fresh and not row.command:
+        target += " (fresh)"
     return f"#{row.id} [{row.spec}] {row.description} -> {target}"
 
 
@@ -103,6 +116,7 @@ async def _create(
     prompt: str | None,
     command: str | None,
     target_session: str | None,
+    fresh: bool = False,
 ) -> str:
     """Validate, approve when needed, and persist one schedule."""
     if context is None:
@@ -114,6 +128,8 @@ async def _create(
         )
     if command and target_session:
         return COMMAND_TARGET_ERROR
+    if fresh and command:
+        return "error: fresh applies to prompt schedules only"
     try:
         validate_spec(spec)
     except ValueError as exc:
@@ -130,6 +146,8 @@ async def _create(
     if resolved is None:
         return unknown_session(target_session)
     wake_channel, wake_thread = resolved
+    if fresh and wake_thread == context.thread_key:
+        return FRESH_SELF_ERROR
     schedule_id = await service.create(
         description=description,
         spec=spec,
@@ -137,6 +155,7 @@ async def _create(
         wake_thread=wake_thread,
         prompt=prompt or "",
         command=command,
+        fresh=fresh,
     )
     return f"schedule #{schedule_id} created"
 
@@ -162,10 +181,11 @@ def register_cron_tools(
         command: str | None = None,
         schedule_id: Any = None,
         target_session: str | None = None,
+        fresh: bool = False,
     ) -> str:
         if action == "create":
             create_args = (description, spec, prompt, command, target_session)
-            return await _create(service, ask, context, *create_args)
+            return await _create(service, ask, context, *create_args, fresh is True)
         if action == "retarget":
             return await retarget_reply(
                 "schedule", context, schedule_id, target_session, service.retarget

@@ -19,6 +19,12 @@ class ProviderError(RuntimeError):
     """A model call failed (HTTP error, malformed stream, refused request)."""
 
 
+#: Stands in for an empty assistant turn, stored or sent: providers reject an
+#: assistant message with neither content nor tool calls, and one empty reply
+#: would otherwise fail every later turn of its thread.
+EMPTY_TURN = "(no reply)"
+
+
 @dataclass(frozen=True)
 class ToolSpec:
     """Declaration of a callable tool: name, description, JSON-schema params.

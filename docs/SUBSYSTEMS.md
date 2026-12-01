@@ -430,6 +430,9 @@ and `stop` once `finish` was called. Cost is recorded under `subagent:<name>`
 per model call (`on_usage`), so a cancelled or failed turn's spend still counts.
 Before each turn the budget is checked: once exhausted the run switches to the
 `downgrade` model role, or stops (`stopped: budget exhausted`) without one. A
+turn that spends the rest mid-way is cut off after its tool batch
+(`SpendStop`) and goes back through that check; a final answer that crossed
+the cap is still delivered. A
 kill or cancel notice's "last progress" is the run's latest assistant text, read
 off the live transcript, so a run killed mid-turn reports where it got to.
 A run that never messaged its parent auto-finishes with its last text; once it

@@ -41,8 +41,10 @@ OnCommit = Callable[[dict[str, Any]], Awaitable[None]]
 OnUsage = Callable[[Usage], Awaitable[None]]
 
 # Backstop against a model that never stops calling tools; generous because
-# real multi-step work legitimately chains many calls.
-MAX_ITERATIONS = 25
+# real multi-step work legitimately chains many calls. REPEAT_LIMIT catches
+# identical repeats and the session's SpendStop a spent budget; this catches
+# the rest.
+MAX_ITERATIONS = 100
 
 # Perseveration breaker: the same tool call with identical arguments ran this
 # many times in one turn — a fourth run cannot yield new information, only
@@ -102,6 +104,7 @@ async def run_turn(
         The final text and summed usage; an error text on hitting the cap.
     """
     usage = Usage()
+    last_prompt = 0
     seen_calls: dict[tuple[str, str], int] = {}
     last_text = ""
     for iteration in range(max_iterations):
@@ -109,6 +112,7 @@ async def run_turn(
             provider, model, messages, tools, on_delta, on_reasoning
         )
         usage = usage + completion.usage
+        last_prompt = completion.usage.prompt_tokens
         if on_usage is not None:
             await on_usage(completion.usage)
         last_text = completion.text or last_text
@@ -121,7 +125,11 @@ async def run_turn(
         inbox = injections if iteration < max_iterations - 1 else None
         if not completion.tool_calls:
             if inbox is None or not inbox.pending():
-                return TurnResult(text=completion.text, usage=usage)
+                return TurnResult(
+                    text=completion.text,
+                    usage=usage,
+                    last_prompt_tokens=last_prompt,
+                )
             if on_interim is not None and completion.text:
                 await on_interim(completion.text)
         elif await _dispatch_calls(

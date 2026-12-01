@@ -27,6 +27,11 @@ class TurnResult:
         usage: Usage summed over the turn's model calls.
         notice: Out-of-band owner message (e.g. a budget warning) the adapter
             should deliver after the reply.
+        last_prompt_tokens: The last model call's reported prompt size: what
+            the provider actually counted for the transcript it was sent plus
+            the system prompt and tool specs (``usage`` sums every tool-loop
+            call, and completion tokens include reasoning the transcript
+            never keeps).
         silent: The model ended the turn with ``end_turn_silent``: there is
             no reply to send.
     """
@@ -34,6 +39,7 @@ class TurnResult:
     text: str
     usage: Usage = Usage()
     notice: str | None = None
+    last_prompt_tokens: int = 0
     silent: bool = False
 
 

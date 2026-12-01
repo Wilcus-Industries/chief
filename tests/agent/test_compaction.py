@@ -6,7 +6,7 @@ from typing import Any
 from chief.agent.compaction import NOTE_PREFIX, Compactor, estimate_tokens
 from chief.agent.session import Session
 from chief.persistence.store import MessageStore
-from chief.provider.base import STAMP_KEY
+from chief.provider.base import STAMP_KEY, Completion, Usage
 from chief.tools import ToolRegistry
 from tests.fakes import FakeProvider, text_turn
 
@@ -246,3 +246,55 @@ async def test_session_force_compact_reports_nothing_to_compact(
     )
     assert await session.compact() == "nothing to compact"
     assert provider.calls == []
+
+
+async def test_overhead_counts_toward_the_threshold_and_announces_the_run() -> None:
+    messages = chat(10)
+    used = estimate_tokens(messages)
+    compactor = Compactor(
+        FakeProvider([text_turn("note")]), "m", FixedWindow(used * 2), keep_recent=4
+    )
+    started: list[bool] = []
+
+    async def on_start() -> None:
+        started.append(True)
+
+    # The transcript alone sits at half the window: not due.
+    assert await compactor.compact(messages, on_start=on_start) is None
+    assert started == []
+    # The system prompt and tool specs are sent too, and tip it over.
+    compacted = await compactor.compact(messages, on_start=on_start, overhead=used)
+    assert compacted is not None and started == [True]
+
+
+async def test_usage_reports_transcript_plus_overhead_against_the_threshold() -> None:
+    messages = chat(2)
+    compactor = Compactor(FakeProvider([]), "m", FixedWindow(1000), ratio=0.5)
+    used, threshold, window = await compactor.usage(messages, overhead=7)
+    assert (used, threshold, window) == (estimate_tokens(messages) + 7, 500, 1000)
+
+
+async def test_session_learns_its_overhead_from_the_reported_prompt_size(
+    store: MessageStore,
+) -> None:
+    await store.ensure_session("t", "cli")
+    reported = Usage(prompt_tokens=50_000, completion_tokens=10)
+    provider = FakeProvider([[Completion(text="hi", usage=reported)]])
+    session = Session(
+        thread_key="t",
+        provider=provider,
+        tools=ToolRegistry(),
+        store=store,
+        model="m",
+        system_prompt="s",
+        history=[],
+        turn_semaphore=asyncio.Semaphore(1),
+        compactor=Compactor(provider, "m", FixedWindow(1_000_000)),
+    )
+    await session.run_turn("q", lambda _: asyncio.sleep(0))
+    # Whatever the provider counted beyond the transcript is overhead now.
+    expected = 50_000 - estimate_tokens(session._messages[:-1])
+    assert session._overhead == expected
+    assert f"~{(estimate_tokens(session._messages) + expected) // 1000}k" in (
+        await session.context()
+    )

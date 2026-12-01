@@ -96,6 +96,7 @@ def _update(*, repo_dir: Path, say: Callable[[str], None]) -> int:
     if base == release.commit:
         say(f"already up to date ({release.tag}).")
         return 0
+    layer.discard_lock_drift(repo_dir)
     dirty = layer.dirty_tracked(repo_dir)
     if dirty:
         say(
@@ -118,6 +119,9 @@ def _apply(
         repo_dir, base=base, ours="HEAD", theirs=release.tag
     )
     layer.checkout_tree(repo_dir, tree)
+    if layer.LOCKFILE in conflicts:
+        layer.take_release_lock(repo_dir, release.tag)
+        conflicts = [path for path in conflicts if path != layer.LOCKFILE]
     # Written before the outcome is reported so the record exists however the
     # caller reacts. It only advances the pin once a commit has landed AND the
     # box has come back healthy, so recording it here cannot pin a failure.
