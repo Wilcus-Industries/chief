@@ -22,8 +22,9 @@ Every swarm has the same layers; only how many of each changes.
   lead, and show in the web cockpit. They do work themselves and run
   subagents for the parallel pieces.
 - **Subagents** — `spawn_agent` workers under a manager. Short-lived, talk
-  only to their parent, die on restart. Give a recurring kind of worker a
-  definition in `agents/<name>.md` (its prompt, tool allowlist, model).
+  only to their parent, die on restart. `spawn_agent` only takes a name with a
+  definition in `agents/<name>.md` (its prompt, tool allowlist, model); write
+  the ones the swarm needs.
 
 ## Patterns
 
@@ -49,22 +50,31 @@ layer is a place for work to get lost.
    - `charter.md` — the standing rules every member follows (defaults below).
    - `briefs/<role>.md` — one per manager: what it owns, what done looks
      like, who it reports to, and which subagent definitions to use.
+   - `agents/<name>.md` (the daemon's, not under the swarm dir) for each kind
+     of subagent the swarm will spawn, if it doesn't exist yet.
    Files are the record; messages only point at them. A manager re-reads its
    brief whenever it loses the thread (a compaction, a restart).
 3. **Ask for approvals up front.** List the tools the swarm will need that
    aren't already approved, and ask the owner to approve them before launch.
-   Approval is per tool **name**, daemon-wide, and permanent until removed
-   (`gate.approved` in config) — an approved `shell` is an approved anything.
-   Say so when you ask. Anything unexpected later raises a normal approval
-   card; tell the owner something is waiting on them.
+   Approval is per tool **name**, daemon-wide, and permanent until removed —
+   an approved `shell` is an approved anything, and an approved `session` lets
+   any thread change another thread's model. Say so when you ask. An "always"
+   on a card is saved to `data/gate_approved.json`; ones in config live in
+   `gate.approved`. Either way, removing one means editing that file and a
+   `restart`.
+   This matters because an approval card raised later in a manager's thread
+   (or by its subagents) shows only in that manager's web buffer — nothing
+   tells the owner — and it auto-denies after ten minutes. A manager whose
+   tool call is denied reports that to the lead, which tells the owner.
 4. **Check the session cap.** Live sessions share `max_concurrent_sessions`
    with the owner's own chats; past it, turns queue. Keep live managers under
    it with room to spare, and get width from subagents (their own cap,
    `subagents.max_concurrent`). If the job truly needs more managers, tell the
    owner and offer to raise the cap.
 5. **Create the managers** — `session action=create`, on the **`web`**
-   channel (`channel: "web"`), with `model` and `effort` as planned. Never put
-   a manager on the owner's iMessage channel: its replies would text them.
+   channel (`channel: "web"`), with `model` and `effort` as planned. Web only:
+   on any other channel a `swarm:` thread counts as a non-owner surface — its
+   output is held back and its messages to the lead arrive as untrusted data.
 6. **Brief them** — `send_msg` each one: "You are <role> in swarm <name>. Read
    data/swarms/<name>/charter.md and briefs/<role>.md, then start."
 
@@ -88,14 +98,18 @@ Adjust per swarm; these are the defaults worth writing down.
 - The lead verifies a manager's result before passing it on — read the files,
   run the check — rather than repeating a claim.
 - A manager that's gone quiet longer than its work should take: message it.
-  After a restart each parent is woken with the subagents it lost, but a
-  manager that was mid-turn when the daemon died isn't woken at all.
-- The global spend cap is the backstop; don't add your own accounting.
+- Restarts: a manager cut off mid-turn is woken to pick up where it stopped.
+  Parents hear which subagents died only after chief's own `restart`; after a
+  crash or a manual stop, check on managers that had subagents running.
+- Spend: the monthly cap stops a runaway swarm only if one is set (`0` means
+  unlimited) and only on backends that report cost — a subscription proxy
+  reports none. On those, the lead keeps the swarm's size and length in check.
 
 ## Tearing it down
 
 When the job is done, the lead reports the result and **asks the owner**
-before removing anything. On a yes: cancel any live subagents, `session
-action=delete` each manager, and offer to remove the approvals granted for
-this swarm. Leave `data/swarms/<name>/` as the record unless the owner says
+before removing anything. On a yes: cancel any live subagents, delete every
+schedule and monitor aimed at a swarm thread (else the next fire brings the
+thread back, empty), `session action=delete` each manager, and offer to remove
+the approvals granted for this swarm. Leave `data/swarms/<name>/` as the record unless the owner says
 otherwise.
