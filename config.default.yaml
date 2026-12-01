@@ -41,9 +41,10 @@ provider_base_url: https://openrouter.ai/api/v1
 # the provider as written (low, medium, high, xhigh, max, …; medium when unset)
 # or `off` to never send one — and `temperature: off`. A thread picks its own
 # level with `/effort <level>` (`/effort off` sends none, `/effort default`
-# clears it); only `effort: off` here beats that. A provider that refuses a level is retried at medium; one
-# that refuses medium, or a temperature, gets that setting turned off on its
-# alias here automatically, with a dated `# auto:` comment. Example:
+# clears it); only `effort: off` here beats that. A provider that refuses a
+# level is retried at medium; one that refuses medium, or a temperature, gets
+# that setting turned off on its alias here automatically, with a dated
+# `# auto:` comment. Example:
 #   provider_backends:
 #     anthropic: {kind: anthropic, api_key_secret: anthropic_api_key}
 #     proxy: {base_url: http://127.0.0.1:8000/v1, api_key_secret: proxy_api_key}

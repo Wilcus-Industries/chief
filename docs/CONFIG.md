@@ -144,19 +144,22 @@ Notes on specific keys:
   first match wins: the alias's `effort: off`, then the thread's `/effort
   <level>` (kept on its session row; `/effort off` sends none, `/effort default`
   clears it, bare `/effort` says what is sent), then the alias's level, then
-  `medium`. Background calls
-  (compaction, classifiers, the screen) have no thread level. Wire: the
-  `openai` kind sends a top-level `reasoning_effort`, the `anthropic` kind
-  `output_config.effort`.
-- **A refused setting turns itself off.** On an HTTP 400 whose body names
-  `effort` or `reasoning`, the same call retries at `medium`; the thread's
-  `/effort` is cleared and the owner told `<model> rejected <level>; using
-  medium`. If `medium` is refused too, it retries without effort and
-  `turn_off` writes `effort: off` on that model's alias (an unaliased model
-  gets `{backend: default, model: <id>}`): `<model> doesn't take effort; turned
-  it off in config.yaml`. A 400 naming `temperature` does the same for the
-  temperature. Any other 400 reaches the owner with a hint to set those by
-  hand.
+  `medium`. Background calls (compaction, classifiers, the screen) have no
+  thread level. Wire: the `openai` kind sends a top-level `reasoning_effort`,
+  the `anthropic` kind `output_config.effort`.
+- **A refused setting turns itself off.** On an HTTP 400 whose error message
+  names `reasoning_effort`, `output_config`, `effort` or `reasoning` as a word,
+  the same call retries at `medium`; the thread's `/effort` is cleared and the
+  owner told `<model> rejected <level>; using medium`. If `medium` is refused
+  too, it retries without effort and `turn_off` writes `effort: off` on that
+  model's alias (an unaliased model gets `{backend: default, model: <id>}`):
+  `<model> doesn't take effort; turned it off in config.yaml` (or `… until
+  restart` when the file could not be saved). A 400 naming `temperature` does
+  the same for the temperature, if one was sent (the `anthropic` kind never
+  sends it). Only the message counts (`error.message`, else the whole body when
+  it is not JSON), never OpenRouter's `metadata.raw`, and with the model's own
+  id cut out first, so an invalid-model 400 for `microsoft/phi-4-reasoning` is
+  no refusal. Any other 400 reaches the owner with a hint to set those by hand.
 - **`gate.approved` accepts `"*"`** to approve every tool; `gate.never` still wins.
 - **`imessage.enabled` also requires `sys.platform == "darwin"`.**
 - **`imessage.mode` picks which Apple ID chief speaks as** — `self` (default,
