@@ -87,6 +87,7 @@ def turn_off(
 
 def _edit(path: Path, change: Callable[[CommentedMap], None]) -> None:
     """Round-trip config.yaml through ``change``; replace it once the result loads."""
+    path = path.resolve()  # a linked config.yaml stays a link; its target changes
     load_raw(path)  # the strict loader names a duplicated key; ruamel would not
     text = path.read_text() if path.exists() else ""
     loaded = _round_trip().load(text)

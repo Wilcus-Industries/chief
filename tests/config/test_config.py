@@ -496,6 +496,18 @@ def test_merge_config_keeps_a_file_of_only_comments(tmp_path: Path) -> None:
     assert path.read_text() == "# chief config\n# nothing set yet\nweb_port: 9\n"
 
 
+def test_merge_config_writes_through_a_symlinked_config(tmp_path: Path) -> None:
+    # A config.yaml linked in from elsewhere stays a link; its target changes.
+    target = tmp_path / "dotfiles" / "chief.yaml"
+    target.parent.mkdir()
+    target.write_text("web_port: 8130  # kept\n")
+    link = tmp_path / "config.yaml"
+    link.symlink_to(target)
+    merge_config({"web_port": 9000}, link)
+    assert link.is_symlink()
+    assert target.read_text() == "web_port: 9000  # kept\n"
+
+
 def test_merge_config_refuses_a_file_that_is_not_a_mapping(tmp_path: Path) -> None:
     path = tmp_path / "config.yaml"
     path.write_text("- web_port\n")
