@@ -2,21 +2,28 @@
 provider's refusal is retried and remembered."""
 
 import asyncio
+import json
 from collections.abc import AsyncIterator, Callable
+from datetime import date
+from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 
-from chief.config import AliasSpec
+from chief.config import AliasSpec, load_config, turn_off
+from chief.provider.anthropic import AnthropicProvider
 from chief.provider.base import (
     DEFAULT_SAMPLING,
     Completion,
+    Provider,
     ProviderError,
     ProviderEvent,
     Sampling,
     TextDelta,
     ToolSpec,
 )
+from chief.provider.openrouter import OpenRouterProvider
 from chief.provider.sampling import HINT, SamplingPolicy
 
 Refuse = Callable[[Sampling], str | None]
@@ -201,6 +208,50 @@ async def test_a_non_400_error_is_neither_retried_nor_hinted() -> None:
         await final(policy)
     assert HINT not in str(raised.value)
     assert (len(backend.sent), written) == (1, [])
+
+
+@pytest.mark.parametrize(
+    ("make_backend", "field", "body"),
+    [
+        (
+            lambda client: OpenRouterProvider("k", client=client),
+            "reasoning_effort",
+            '{"error": {"message": "reasoning_effort is not supported", "code": 400}}',
+        ),
+        (
+            lambda client: AnthropicProvider("k", client=client),
+            "output_config",
+            '{"type": "error", "error": {"type": "invalid_request_error", '
+            '"message": "output_config.effort: Extra inputs are not permitted"}}',
+        ),
+    ],
+)
+async def test_a_real_backend_refusing_effort_turns_it_off_in_config(
+    tmp_path: Path,
+    make_backend: Callable[[httpx.AsyncClient], Provider],
+    field: str,
+    body: str,
+) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        if field in json.loads(request.content):
+            return httpx.Response(400, text=body)
+        return httpx.Response(500, text="the call went out without effort")
+
+    path = tmp_path / "config.yaml"
+    path.write_text("models:\n  default: m  # the only one\n")
+    backend = make_backend(httpx.AsyncClient(transport=httpx.MockTransport(handle)))
+    policy = SamplingPolicy(
+        backend,
+        {},
+        lambda model, setting, alias: turn_off(
+            path, model, setting, alias.backend, alias.model, date(2026, 12, 1)
+        ),
+    )
+    # Both effort attempts are refused; the third goes without and gets the 500.
+    with pytest.raises(ProviderError, match="without effort"):
+        await final(policy, effort="high")
+    assert load_config(path).provider_aliases["m"].effort == "off"
+    assert "# the only one" in path.read_text()
 
 
 async def test_a_refusal_after_output_is_never_retried() -> None:
