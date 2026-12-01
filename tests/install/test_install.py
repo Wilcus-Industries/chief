@@ -921,13 +921,26 @@ def test_a_failed_step_stops_the_run_rather_than_half_building(
 
 
 @pytest.fixture
-def home(request: pytest.FixtureRequest) -> Iterator[Path]:
+def home(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Path]:
     """An owner-only home outside /tmp, whose every ancestor is the caller's or
     root's and closed to others: a grant is refused under anything else, and
     /tmp is world-writable."""
     assert request.config.cache is not None
     base = request.config.cache.mkdir("grant-homes")
     made = Path(tempfile.mkdtemp(dir=base)).resolve()
+    if hasattr(os, "listxattr"):
+        # The machine's own directories above the home may carry an ACL (a CI
+        # runner's /home does), which is not what any test here is about.
+        real = os.listxattr
+
+        def listxattr(path: Any, *args: Any, **kwargs: Any) -> list[str]:
+            if Path(path) in made.parents:
+                return []
+            return real(path, *args, **kwargs)
+
+        monkeypatch.setattr(os, "listxattr", listxattr)
     yield made
     shutil.rmtree(made, ignore_errors=True)
 
