@@ -64,8 +64,8 @@ max_concurrent_sessions: 4
 # `never` always wins over it. Keep gates on until behavioral guardrails land.
 # `announce` posts a one-line "⚙ <tool> <args>" notice on the session's surface
 # for every call that does NOT raise a card — so an approved or "always
-# allow"ed tool is still visible instead of running silently. Never texted on
-# iMessage threads, whatever this is set to. Set false for quiet channels.
+# allow"ed tool is still visible instead of running silently. On iMessage
+# threads only a refusal is texted, never an ordinary call. Set false for quiet channels.
 gate:
   never: []
   approved: []

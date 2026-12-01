@@ -422,3 +422,19 @@ async def test_inject_refuses_a_lock_held_by_compact_or_wipe(
         item = Injected("hello", consumed, lambda: requeued.append("hello"))
         assert session.inject(item) is False
     assert requeued == []
+
+
+async def test_imessage_thread_is_told_to_write_plain_text(
+    store: MessageStore,
+) -> None:
+    # An iMessage reply lands on a phone as raw text, so markdown would show as
+    # literal asterisks. Only that channel gets the note.
+    provider = FakeProvider([text_turn("a"), text_turn("b")])
+    manager = make_manager(provider, store)
+    phone = await manager.get_or_create("+15550001111", "imessage")
+    await phone.run_turn("hi", noop_delta)
+    assert "no markdown" in provider.calls[0][0]["content"]
+
+    web = await manager.get_or_create("web:t", "web")
+    await web.run_turn("hi", noop_delta)
+    assert "no markdown" not in provider.calls[1][0]["content"]

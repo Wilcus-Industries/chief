@@ -16,6 +16,7 @@ from chief.agent.silent_tool import IMESSAGE_CHANNEL
 from chief.approvals import Approval, ApprovalBroker
 from chief.dispatch import WEB_CHANNEL, Dispatcher
 from chief.gate import Announce, AskApproval
+from chief.gate_text import DENIED_SUFFIX
 from chief.policy import Audience
 from chief.tools import ToolContext
 
@@ -122,8 +123,9 @@ def channel_announcer(dispatcher: Dispatcher, audience: Audience) -> Announce:
 
     async def announce(ctx: ToolContext, text: str) -> None:
         # An iMessage thread is a phone's text thread: a "⚙ tool args" text per
-        # call is noise there. The cockpit's tool ticks still show the work.
-        if ctx.channel == IMESSAGE_CHANNEL:
+        # call is noise there. The cockpit's tool ticks still show the work. A
+        # refusal still goes out: the owner wants to know chief tried.
+        if ctx.channel == IMESSAGE_CHANNEL and not text.endswith(DENIED_SUFFIX):
             return
         # Never on a non-owner surface: it would leak the agent's work to a stranger.
         if audience(ctx.channel, ctx.thread_key):
