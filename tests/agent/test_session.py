@@ -9,7 +9,7 @@ import pytest
 from chief.agent.inbox import Injected
 from chief.agent.manager import SessionManager
 from chief.persistence.store import MessageStore
-from chief.provider.base import ProviderEvent, ToolSpec
+from chief.provider.base import DEFAULT_SAMPLING, ProviderEvent, Sampling, ToolSpec
 from chief.selfedit.recovery import RestartController
 from chief.tools import Tool, ToolRegistry
 from tests.fakes import FakeProvider, text_turn, tool_turn
@@ -24,7 +24,12 @@ class _RaisingProvider:
         self.calls: list[list[dict[str, Any]]] = []
 
     async def stream(
-        self, *, model: str, messages: list[dict[str, Any]], tools: list[ToolSpec]
+        self,
+        *,
+        model: str,
+        messages: list[dict[str, Any]],
+        tools: list[ToolSpec],
+        sampling: Sampling = DEFAULT_SAMPLING,
     ) -> AsyncIterator[ProviderEvent]:
         self.calls.append([dict(m) for m in messages])
         raise RuntimeError("provider connection dropped")

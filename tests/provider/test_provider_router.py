@@ -3,15 +3,23 @@
 from collections.abc import AsyncIterator
 from typing import Any
 
-from chief.provider.base import Completion, ProviderEvent, TextDelta, ToolSpec
+from chief.provider.base import (
+    DEFAULT_SAMPLING,
+    Completion,
+    ProviderEvent,
+    Sampling,
+    TextDelta,
+    ToolSpec,
+)
 from chief.provider.router import RouterProvider
 
 
 class RecordingProvider:
-    """A backend that records the model id it was called with."""
+    """A backend that records the model id and sampling it was called with."""
 
     def __init__(self, reply: str = "ok") -> None:
         self.models: list[str] = []
+        self.samplings: list[Sampling] = []
         self._reply = reply
 
     async def stream(
@@ -20,8 +28,10 @@ class RecordingProvider:
         model: str,
         messages: list[dict[str, Any]],
         tools: list[ToolSpec],
+        sampling: Sampling = DEFAULT_SAMPLING,
     ) -> AsyncIterator[ProviderEvent]:
         self.models.append(model)
+        self.samplings.append(sampling)
         yield TextDelta(self._reply)
         yield Completion(text=self._reply)
 
@@ -60,6 +70,19 @@ async def test_unlisted_model_delegates_to_default_unchanged() -> None:
     assert default.models == ["qwen/qwen3-coder"]
     assert proxy.models == []
     assert isinstance(events[-1], Completion)
+
+
+async def test_sampling_reaches_the_routed_backend() -> None:
+    proxy = RecordingProvider()
+    router = RouterProvider(
+        default=RecordingProvider(),
+        backends={"proxy": proxy},
+        aliases={"opus": ("proxy", "claude-opus-4-8")},
+    )
+    sent = Sampling(effort="high", temperature=False)
+    async for _ in router.stream(model="opus", messages=[], tools=[], sampling=sent):
+        pass
+    assert proxy.samplings == [sent]
 
 
 async def test_streamed_events_pass_through_unbuffered() -> None:

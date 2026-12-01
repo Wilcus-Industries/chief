@@ -62,14 +62,19 @@ def to_anthropic_request(
     tools: list[ToolSpec],
     *,
     max_tokens: int,
+    effort: str | None = None,
 ) -> dict[str, Any]:
     """Build a streaming ``/v1/messages`` body from a chief transcript.
+
+    Never carries a temperature: newer Claude models refuse one.
 
     Args:
         model: Model id to request.
         messages: Transcript in the OpenAI dict shape.
         tools: Tools the model may call.
         max_tokens: Output token cap for the request.
+        effort: Reasoning effort level, sent as ``output_config.effort``;
+            None omits it.
 
     Returns:
         The request body.
@@ -83,6 +88,8 @@ def to_anthropic_request(
     }
     if system:
         body["system"] = "\n\n".join(system)
+    if effort is not None:
+        body["output_config"] = {"effort": effort}
     if tools:
         body["tools"] = [
             {"name": t.name, "description": t.description, "input_schema": t.parameters}

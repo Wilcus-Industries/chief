@@ -81,13 +81,44 @@ class Usage:
 
 
 @dataclass(frozen=True)
+class Sampling:
+    """What a call sends besides the transcript.
+
+    Attributes:
+        effort: Reasoning effort level, passed through unvalidated; None omits
+            it. (To the sampling policy, None means the model's default.)
+        temperature: False omits the temperature.
+    """
+
+    effort: str | None = None
+    temperature: bool = True
+
+
+#: The sampling of a call that asks for nothing in particular.
+DEFAULT_SAMPLING = Sampling()
+
+
+@dataclass(frozen=True)
 class Completion:
-    """Terminal stream event: the fully assembled assistant turn."""
+    """Terminal stream event: the fully assembled assistant turn.
+
+    Attributes:
+        text: The assistant text.
+        tool_calls: Tools the model asked to run.
+        usage: What the call cost.
+        reasoning: The model's thinking, display only.
+        notes: One line per sampling setting a provider refused on this call
+            (``chief.provider.sampling``), for the owner.
+        rejected_effort: The caller's requested effort, when the provider
+            refused it and medium answered instead.
+    """
 
     text: str
     tool_calls: tuple[ToolCall, ...] = ()
     usage: Usage = Usage()
     reasoning: str = ""
+    notes: tuple[str, ...] = ()
+    rejected_effort: str | None = None
 
 
 ProviderEvent = TextDelta | ReasoningDelta | Completion
@@ -167,6 +198,7 @@ class Provider(Protocol):
         model: str,
         messages: list[dict[str, Any]],
         tools: list[ToolSpec],
+        sampling: Sampling = DEFAULT_SAMPLING,
     ) -> AsyncIterator[ProviderEvent]:
         """Stream one model turn; yield TextDeltas, end with one Completion.
 
@@ -174,5 +206,6 @@ class Provider(Protocol):
             model: Model id to request.
             messages: Transcript in the OpenAI dict shape.
             tools: Tools the model may call.
+            sampling: The effort and temperature to send.
         """
         ...

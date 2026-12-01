@@ -12,7 +12,13 @@ never silently swaps to a different backend.
 from collections.abc import AsyncIterator
 from typing import Any
 
-from chief.provider.base import Provider, ProviderEvent, ToolSpec
+from chief.provider.base import (
+    DEFAULT_SAMPLING,
+    Provider,
+    ProviderEvent,
+    Sampling,
+    ToolSpec,
+)
 
 
 class RouterProvider:
@@ -42,6 +48,7 @@ class RouterProvider:
         model: str,
         messages: list[dict[str, Any]],
         tools: list[ToolSpec],
+        sampling: Sampling = DEFAULT_SAMPLING,
     ) -> AsyncIterator[ProviderEvent]:
         """Route by model name, rewriting the model id for aliased backends.
 
@@ -49,10 +56,11 @@ class RouterProvider:
             model: Model id to request.
             messages: Transcript in the OpenAI dict shape.
             tools: Tools the model may call.
+            sampling: The effort and temperature to send.
         """
         provider, real_model = self._route(model)
         async for event in provider.stream(
-            model=real_model, messages=messages, tools=tools
+            model=real_model, messages=messages, tools=tools, sampling=sampling
         ):
             yield event
 

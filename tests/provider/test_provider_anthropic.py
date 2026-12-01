@@ -12,6 +12,7 @@ from chief.provider.base import (
     EMPTY_TURN,
     Completion,
     ProviderError,
+    Sampling,
     TextDelta,
     ToolCall,
     ToolSpec,
@@ -131,6 +132,22 @@ async def test_sends_auth_headers_and_streaming_body() -> None:
     assert body["model"] == "claude-haiku-5-5"
     assert body["stream"] is True
     assert body["max_tokens"] > 0
+    assert "output_config" not in body
+
+
+async def test_effort_rides_in_output_config_and_temperature_never_goes() -> None:
+    requests: list[httpx.Request] = []
+    provider = make_provider(text_events("ok"), requests)
+    async for _ in provider.stream(
+        model="claude-opus-5-5",
+        messages=[{"role": "user", "content": "hi"}],
+        tools=[],
+        sampling=Sampling(effort="xhigh", temperature=True),
+    ):
+        pass
+    body = json.loads(requests[0].content)
+    assert body["output_config"] == {"effort": "xhigh"}
+    assert "temperature" not in body
 
 
 async def test_assembles_streamed_tool_call() -> None:

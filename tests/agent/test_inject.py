@@ -13,7 +13,13 @@ from chief.bus import Event, EventBus
 from chief.dispatch import Dispatcher
 from chief.hub import ObserverHub
 from chief.persistence.store import MessageStore
-from chief.provider.base import ProviderError, ProviderEvent, ToolSpec
+from chief.provider.base import (
+    DEFAULT_SAMPLING,
+    ProviderError,
+    ProviderEvent,
+    Sampling,
+    ToolSpec,
+)
 from chief.tools import Tool, ToolRegistry
 from tests.fakes import FakeProvider, text_turn, tool_turn
 from tests.test_dispatch import RecordingAdapter, _WebAdapter
@@ -48,7 +54,12 @@ class FailingProvider(FakeProvider):
     """Parks at the gate like FakeProvider, then the model call fails."""
 
     async def stream(
-        self, *, model: str, messages: list[dict[str, Any]], tools: list[ToolSpec]
+        self,
+        *,
+        model: str,
+        messages: list[dict[str, Any]],
+        tools: list[ToolSpec],
+        sampling: Sampling = DEFAULT_SAMPLING,
     ) -> AsyncIterator[ProviderEvent]:
         self.calls.append([dict(m) for m in messages])
         self.entered.set()

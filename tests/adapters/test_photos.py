@@ -24,7 +24,13 @@ from chief.bus import EventBus
 from chief.monitors.imessage_history import HistoryStore, IMessageHistory
 from chief.persistence.store import MessageStore
 from chief.provider.anthropic_wire import to_anthropic_request
-from chief.provider.base import Completion, ProviderError, for_model
+from chief.provider.base import (
+    DEFAULT_SAMPLING,
+    Completion,
+    ProviderError,
+    Sampling,
+    for_model,
+)
 from chief.provider.images import (
     IMAGE_TOKENS,
     IMAGES_KEY,
@@ -345,7 +351,12 @@ class RefusesImages:
         self.calls: list[list[dict[str, Any]]] = []
 
     async def stream(
-        self, *, model: str, messages: list[dict[str, Any]], tools: list[Any]
+        self,
+        *,
+        model: str,
+        messages: list[dict[str, Any]],
+        tools: list[Any],
+        sampling: Sampling = DEFAULT_SAMPLING,
     ) -> AsyncIterator[Any]:
         self.calls.append(messages)
         if any(isinstance(m.get("content"), list) for m in messages):
