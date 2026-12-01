@@ -67,7 +67,7 @@ def register_native_tools(
         root: Repo root the file tools resolve relative paths against.
         shell_guards: Guards the ``shell`` tool consults.
         model_aliases: Configured ``provider_aliases`` keys that
-            ``switch_model`` validates against.
+            ``switch_model`` and ``session`` create validate against.
         ask: Approval-card path the ``schedule`` tool raises for command
             schedules; without it, creating one is refused.
         router: Backs ``send_msg``; absent in unit wiring with no messaging.
@@ -78,7 +78,11 @@ def register_native_tools(
             ``session list``.
     """
     register_session_tools(
-        registry, manager, owner_handles=owner_handles, primary=primary
+        registry,
+        manager,
+        owner_handles=owner_handles,
+        primary=primary,
+        model_aliases=model_aliases,
     )
     register_switch_model_tool(registry, manager, model_aliases=model_aliases)
     register_end_turn_silent_tool(registry)

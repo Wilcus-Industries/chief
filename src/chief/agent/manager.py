@@ -179,6 +179,10 @@ class SessionManager:
         """Return a thread's stored stream policy override, or None."""
         return await self._store.stream_policy(thread_key)
 
+    async def channel(self, thread_key: str) -> str | None:
+        """Return a thread's origin channel, or None for an unknown thread."""
+        return await self._store.channel(thread_key)
+
     async def list_sessions(self) -> list[dict[str, Any]]:
         """List every known thread (the agent's own `session` list tool)."""
         return await self._store.list_sessions()

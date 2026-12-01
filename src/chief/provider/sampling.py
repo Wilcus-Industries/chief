@@ -38,6 +38,8 @@ from chief.provider.base import (
 logger = logging.getLogger(__name__)
 
 MEDIUM = "medium"
+#: The thread effort word that clears its level back to the model's own.
+DEFAULT = "default"
 _EFFORT = "effort"
 _TEMPERATURE = "temperature"
 #: Appended to a refused request the policy could not act on.

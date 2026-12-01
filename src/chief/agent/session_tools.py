@@ -3,6 +3,8 @@
 from chief.agent.manager import SessionManager
 from chief.policy import RESULT_MODES, StreamPolicy, owner_audience
 from chief.provider.base import ToolSpec
+from chief.provider.model_names import UnknownModelError, validate_model_name
+from chief.provider.sampling import DEFAULT
 from chief.tools import Tool, ToolContext, ToolRegistry
 
 _SPEC = ToolSpec(
@@ -14,11 +16,14 @@ _SPEC = ToolSpec(
         "the one to forward to the owner through. "
         "action=create needs `thread_key` (plus optional `channel`, defaulting "
         "to this thread's channel); it pre-registers the thread row so it shows "
-        "up in list and the web cockpit, without starting a live session. An "
-        "optional `policy` object seeds the thread's live stream policy "
-        "(deltas/tools booleans, results one of lazy|inline|off, send_guard); "
-        "on a thread that already exists a `policy` updates its override "
-        "(without one, create just reports the thread already exists). "
+        "up in list and the web cockpit. Optional overrides seed the thread: "
+        "`policy` its live stream policy (deltas/tools booleans, results one "
+        "of lazy|inline|off, send_guard), `model` its model (a configured alias "
+        "or backend model id), `effort` its reasoning effort (e.g. "
+        "low|medium|high; off sends none). model/effort only seed a NEW "
+        "thread; on an existing one they error (use switch_model there). On an "
+        "existing thread a `policy` updates its override (without one, create "
+        "just reports the thread already exists). "
         "action=delete needs `thread_key` and removes the thread entirely. "
         "action=clear needs `thread_key` and wipes its transcript, keeping the "
         "row. delete/clear refuse your own thread and any thread mid-turn."
@@ -45,6 +50,14 @@ _SPEC = ToolSpec(
                     "send_guard": {"type": "boolean"},
                 },
             },
+            "model": {
+                "type": "string",
+                "description": "create-only: alias or model id the thread runs on",
+            },
+            "effort": {
+                "type": "string",
+                "description": "create-only: reasoning effort, or off",
+            },
         },
         "required": ["action"],
     },
@@ -62,6 +75,7 @@ def register_session_tools(
     *,
     owner_handles: tuple[str, ...] = (),
     primary: tuple[str, str] | None = None,
+    model_aliases: frozenset[str] = frozenset(),
 ) -> None:
     """Register the session tool (list/create/delete/clear) backed by the manager.
 
@@ -71,6 +85,7 @@ def register_session_tools(
         owner_handles: Handles whose threads are tagged ``(owner)`` in ``list``.
         primary: The ``(channel, thread)`` from ``owner.primary_target``, tagged
             ``(owner, primary)``: the one thread a forward to the owner goes to.
+        model_aliases: Configured model aliases ``create``'s ``model`` accepts.
     """
 
     def _tag(channel: str, thread: str) -> str:
@@ -93,19 +108,45 @@ def register_session_tools(
         thread_key: str,
         channel: str | None,
         policy: dict[str, object] | None,
+        model: str | None,
+        effort: str | None,
     ) -> str:
+        # Seed-only: changing an existing thread's model goes through that
+        # thread's own approval-gated switch_model, never `session`'s gate.
+        seeding = bool(model or effort)
+        exists_error = (
+            f"error: model/effort only seed a new thread; '{thread_key}' "
+            "exists — change it with switch_model (or /effort) in that thread"
+        )
+        if seeding and await manager.channel(thread_key) is not None:
+            return exists_error
         stream_policy = None
         if policy is not None:
             try:
                 stream_policy = StreamPolicy.from_dict(policy).to_dict()
             except ValueError as exc:
                 return f"error: invalid stream policy: {exc}"
+        name = None
+        if model:
+            try:
+                name = validate_model_name(
+                    model, aliases=model_aliases, default_model=manager.default_model
+                )
+            except UnknownModelError as exc:
+                return f"error: {exc}"
+        requested = channel or context.channel
         created = await manager.create(
-            thread_key, channel or context.channel, stream_policy=stream_policy
+            thread_key, requested, stream_policy=stream_policy
         )
+        if seeding and not created:  # the row appeared after the check
+            return exists_error
+        if name:
+            await manager.set_model(thread_key, requested, name)
+        if effort and effort != DEFAULT:
+            await manager.set_effort(thread_key, requested, effort)
         if created:
             return f"session '{thread_key}' registered"
-        if stream_policy is not None:
+        if stream_policy:
             return f"session '{thread_key}' already exists — stream policy updated"
         return f"session '{thread_key}' already exists"
 
@@ -137,6 +178,8 @@ def register_session_tools(
         thread_key: str | None = None,
         channel: str | None = None,
         policy: dict[str, object] | None = None,
+        model: str | None = None,
+        effort: str | None = None,
     ) -> str:
         if context is None:
             return "error: session needs a session context"
@@ -147,7 +190,7 @@ def register_session_tools(
         if not thread_key:
             return f"error: {action} needs thread_key"
         if action == "create":
-            return await _create(context, thread_key, channel, policy)
+            return await _create(context, thread_key, channel, policy, model, effort)
         if action == "delete":
             return await _delete(context, thread_key)
         return await _clear(context, thread_key)

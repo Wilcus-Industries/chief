@@ -2,7 +2,7 @@
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from chief.agent.manager import SessionManager
+from chief.agent.manager import SessionManager, ToolsFactory
 from chief.agent.session_tools import register_session_tools
 from chief.persistence.store import MessageStore
 from chief.provider.base import ToolCall
@@ -14,10 +14,11 @@ def make_registry(
     store: MessageStore,
     owner_handles: tuple[str, ...] = (),
     primary: tuple[str, str] | None = None,
+    tools_factory: ToolsFactory = lambda thread, channel: ToolRegistry(),
 ) -> tuple[ToolRegistry, SessionManager]:
     manager = SessionManager(
         provider=FakeProvider([]),
-        tools_factory=lambda thread, channel: ToolRegistry(),
+        tools_factory=tools_factory,
         store=store,
         default_model="default-model",
         system_prompt="s",
@@ -25,7 +26,11 @@ def make_registry(
     )
     registry = ToolRegistry()
     register_session_tools(
-        registry, manager, owner_handles=owner_handles, primary=primary
+        registry,
+        manager,
+        owner_handles=owner_handles,
+        primary=primary,
+        model_aliases=frozenset({"opus"}),
     )
     return registry, manager
 
@@ -173,6 +178,88 @@ async def test_create_with_a_bad_policy_errors_and_creates_no_override(
     )
     assert result.startswith("error: invalid stream policy")
     assert await store.channel("cli:new") is None  # no row created
+
+
+async def test_create_seeds_a_new_threads_model_and_effort(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    """A lead starts a manager thread already on its model and effort."""
+    registry, _ = make_registry(store)
+    result = await registry.dispatch(
+        call("create", thread_key="cli:new", model="opus", effort="high"),
+        context=CTX,
+    )
+    assert "registered" in result
+    assert await store.model_override("cli:new") == "opus"
+    assert await store.effort_override("cli:new") == "high"
+
+
+async def test_create_refuses_model_or_effort_on_an_existing_thread(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    """Seed-only: an existing thread changes model via its own `switch_model`."""
+    await store.ensure_session("cli:other", "cli")
+    await store.ensure_session("cli:self", "cli")
+    registry, manager = make_registry(store)
+    session = await manager.get_or_create("cli:other", "cli")
+    for key in ("cli:other", "cli:self"):  # another thread, and your own
+        for kwargs in ({"model": "opus"}, {"effort": "high"}):
+            result = await registry.dispatch(
+                call("create", thread_key=key, **kwargs), context=CTX
+            )
+            assert result.startswith("error:") and "switch_model" in result
+    assert (session.model, session.effort) != ("opus", "high")
+    assert await store.model_override("cli:other") is None
+
+
+async def test_create_with_an_unknown_model_errors_and_writes_nothing(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    """Same check as `switch_model`, made before anything is written."""
+    registry, _ = make_registry(store)
+    result = await registry.dispatch(
+        call("create", thread_key="cli:new", model="sonnet", effort="high"),
+        context=CTX,
+    )
+    assert result.startswith("error:")
+    assert "opus" in result  # names the known models
+    assert await store.channel("cli:new") is None  # no row created
+
+
+async def test_create_seeds_nothing_when_the_row_appeared_after_the_check(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    """A row created between the existence check and create isn't re-modelled."""
+    await store.ensure_session("cli:other", "cli")
+    registry, manager = make_registry(store)
+
+    async def no_row(thread_key: str) -> None:  # the check ran before the row
+        return None
+
+    manager.channel = no_row  # type: ignore[method-assign]
+    result = await registry.dispatch(
+        call("create", thread_key="cli:other", model="opus"), context=CTX
+    )
+    assert result.startswith("error:")
+    assert await store.model_override("cli:other") is None
+
+
+async def test_create_builds_a_new_threads_session_on_its_own_channel(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    """Seeding from another channel must not gate the new thread there."""
+    channels: list[str] = []
+
+    def tools_factory(thread: str, channel: str) -> ToolRegistry:
+        channels.append(channel)
+        return ToolRegistry()
+
+    registry, _ = make_registry(store, tools_factory=tools_factory)
+    await registry.dispatch(
+        call("create", thread_key="swarm:x", channel="web", model="opus"),
+        context=CTX,
+    )
+    assert channels == ["web"]
 
 
 async def test_delete_removes_a_thread(
