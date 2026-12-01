@@ -285,3 +285,24 @@ async def test_a_message_is_closed_by_its_own_id_and_a_non_owner_body_is_untrust
         assert plain == (
             f"[message {plain_id} from session cli:a]\nplain\n[end message {plain_id}]"
         )
+
+
+def test_a_peer_message_injected_mid_turn_is_tagged_system() -> None:
+    from chief.peers.router import PeerRouter
+
+    offered: list[Any] = []
+
+    class Session:
+        def inject(self, item: Any) -> bool:
+            offered.append(item)
+            return True
+
+    class Manager:
+        def peek(self, thread: str) -> Session:
+            return Session()
+
+    router = PeerRouter.__new__(PeerRouter)
+    router._manager = Manager()  # type: ignore[assignment]
+    router.deliver("cli:t", "cli", "a peer says hi")
+    (item,) = offered
+    assert item.sender == "system"

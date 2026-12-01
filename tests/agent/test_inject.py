@@ -244,7 +244,7 @@ async def test_session_injects_into_a_running_turn(store: MessageStore) -> None:
     session = await manager.get_or_create("cli:t", "cli")
     log: list[str] = []
     assert session.inject(item("early", log)) is False  # idle: caller queues
-    turn = asyncio.create_task(session.run_turn("start", noop_delta))
+    turn = asyncio.create_task(session.run_turn("start", noop_delta, sender="owner"))
     await gate.entered.wait()
     assert session.inject(item("change course", log)) is True
     gate.release.set()
@@ -263,7 +263,7 @@ async def test_session_requeues_an_injection_when_the_turn_fails(
     provider.gate = asyncio.Event()
     session = await manager_for(provider, store).get_or_create("cli:t", "cli")
     log: list[str] = []
-    turn = asyncio.create_task(session.run_turn("start", noop_delta))
+    turn = asyncio.create_task(session.run_turn("start", noop_delta, sender="owner"))
     await provider.entered.wait()
     assert session.inject(item("still there?", log)) is True
     provider.gate.set()
@@ -288,8 +288,8 @@ async def test_on_begin_fires_once_the_turn_holds_the_lock(
         return on_begin
 
     await asyncio.gather(
-        session.run_turn("a", noop_delta, on_begin=begin("a")),
-        session.run_turn("b", noop_delta, on_begin=begin("b")),
+        session.run_turn("a", noop_delta, on_begin=begin("a"), sender="owner"),
+        session.run_turn("b", noop_delta, on_begin=begin("b"), sender="owner"),
     )
     assert began == ["a", "b"]
 

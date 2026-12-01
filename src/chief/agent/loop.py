@@ -17,7 +17,7 @@ from chief.agent.silent_tool import ACCEPTED, END_TURN_SILENT
 from chief.agent.timestamps import tool_message
 from chief.hooks.context import TurnResult
 from chief.hooks.posttool import PostTool
-from chief.hooks.pretool import TURN_MESSAGES
+from chief.hooks.pretool import CURRENT_TURN, Turn
 from chief.provider.base import Provider, ToolCall, Usage
 from chief.tools import ToolDispatcher
 
@@ -111,6 +111,8 @@ async def run_turn(
     usage = Usage()
     last_prompt = 0
     seen_calls: dict[tuple[str, str], int] = {}
+    # The caller appended this turn's message last; injections land after it.
+    turn = Turn(messages, max(0, len(messages) - 1))
     last_text = ""
     notes: list[str] = []
     rejected: str | None = None
@@ -155,7 +157,7 @@ async def run_turn(
         elif await _dispatch_calls(
             completion.tool_calls,
             tools,
-            messages,
+            turn,
             seen_calls,
             post_tool,
             on_commit,
@@ -177,7 +179,7 @@ async def run_turn(
 async def _dispatch_calls(
     calls: tuple[ToolCall, ...],
     tools: ToolDispatcher,
-    messages: list[dict[str, Any]],
+    turn: Turn,
     seen_calls: dict[tuple[str, str], int],
     post_tool: PostTool | None,
     on_commit: OnCommit | None,
@@ -212,16 +214,16 @@ async def _dispatch_calls(
             )
         else:
             # The gate's pre_tool hooks read the transcript from here.
-            token = TURN_MESSAGES.set(messages)
+            token = CURRENT_TURN.set(turn)
             try:
                 result = await tools.dispatch(call)
             finally:
-                TURN_MESSAGES.reset(token)
+                CURRENT_TURN.reset(token)
             silent = silent or (call.name, result) == (END_TURN_SILENT, ACCEPTED)
             if post_tool is not None:
                 result = await post_tool(call, result)
         message = tool_message(call.id, result)
-        messages.append(message)
+        turn.messages.append(message)
         if on_commit is not None:
             await on_commit(message)
         if on_tool_result is not None:

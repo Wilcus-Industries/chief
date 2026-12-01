@@ -154,7 +154,7 @@ class Session:
         self,
         user_text: str,
         on_delta: OnDelta,
-        sender: str = "owner",
+        sender: str,
         on_tool: OnTool | None = None,
         on_tool_result: OnToolResult | None = None,
         on_compact: Callable[[], Awaitable[None]] | None = None,
@@ -172,7 +172,8 @@ class Session:
             on_delta: Receives streamed answer text.
             sender: Who is speaking (``"owner"``, ``"system"``, or a stranger
                 id), carried to the context hooks so private-data hooks can
-                gate on it.
+                gate on it, and stored on the message (``SENDER_KEY``). No
+                default: the most trusted value must never be the implicit one.
             on_tool: Fires as each tool call starts.
             on_tool_result: Fires after each tool result lands.
             on_compact: Awaited once just before a compaction actually runs.

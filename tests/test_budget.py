@@ -67,7 +67,7 @@ async def test_exhausted_without_downgrade_refuses_turn(
     provider = FakeProvider([])
     manager = make_manager(provider, store, budget)
     session = await manager.get_or_create("cli:t", "cli")
-    result = await session.run_turn("hi", noop_delta)
+    result = await session.run_turn("hi", noop_delta, sender="owner")
     assert "budget exhausted" in result.text
     assert provider.calls == []
     saved = await store.load("cli:t")
@@ -83,7 +83,7 @@ async def test_exhausted_with_downgrade_switches_model(
     provider = FakeProvider([costed_turn("cheap reply", 0.001)])
     manager = make_manager(provider, store, budget, downgrade="small-model")
     session = await manager.get_or_create("cli:t", "cli")
-    result = await session.run_turn("hi", noop_delta)
+    result = await session.run_turn("hi", noop_delta, sender="owner")
     assert result.text == "cheap reply"
     assert len(provider.calls) == 1
 
@@ -95,7 +95,7 @@ async def test_crossing_warn_threshold_sets_notice(
     provider = FakeProvider([costed_turn("pricey", 0.9)])
     manager = make_manager(provider, store, budget)
     session = await manager.get_or_create("cli:t", "cli")
-    result = await session.run_turn("hi", noop_delta)
+    result = await session.run_turn("hi", noop_delta, sender="owner")
     assert result.notice is not None
     assert "warn" in result.notice
 
@@ -109,7 +109,7 @@ async def test_a_sampling_note_follows_the_budget_notice(
         [[Completion(text="pricey", usage=Usage(cost=0.9), notes=(note,))]]
     )
     session = await make_manager(provider, store, budget).get_or_create("cli:t", "cli")
-    result = await session.run_turn("hi", noop_delta)
+    result = await session.run_turn("hi", noop_delta, sender="owner")
     assert result.notice is not None
     warning, told = result.notice.split("\n")
     assert "warn" in warning
@@ -121,7 +121,7 @@ async def test_turn_cost_is_recorded(engine: AsyncEngine, store: MessageStore) -
     provider = FakeProvider([costed_turn("ok", 0.25)])
     manager = make_manager(provider, store, budget)
     session = await manager.get_or_create("cli:t", "cli")
-    await session.run_turn("hi", noop_delta)
+    await session.run_turn("hi", noop_delta, sender="owner")
     assert (await budget.status()).spent == 0.25
 
 
@@ -136,7 +136,7 @@ async def test_a_turn_stops_calling_tools_once_it_spends_the_rest(
     provider = FakeProvider([costed_call(1), costed_call(2), costed_call(3)])
     manager = make_manager(provider, store, budget)
     session = await manager.get_or_create("cli:t", "cli")
-    result = await session.run_turn("hi", noop_delta)
+    result = await session.run_turn("hi", noop_delta, sender="owner")
     # $1.20 spent against $1.00 left: no third call.
     assert len(provider.calls) == 2
     assert result.text == BUDGET_STOP_TEXT  # never an empty reply

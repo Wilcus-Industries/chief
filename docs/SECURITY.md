@@ -56,10 +56,11 @@ non-owner thread, it goes to the primary surface, naming the thread.
 
 ## The gate — `gate.py` (decides), `gate_text.py` (what it says)
 
-**Gating is by tool name only.** Arguments are never inspected for the decision;
-they are only rendered into announcement and card text. A tool approved once with
-"always" is approved for every argument it will ever receive — an approved `shell`
-is an approved *anything*.
+**Core gates by tool name only.** Its lists never inspect arguments; they are
+only rendered into announcement and card text. Without a `pre_tool` hook, a tool
+approved once with "always" is approved for every argument it will ever receive
+— an approved `shell` is an approved *anything*. A `pre_tool` hook (step 3
+below) is the one place arguments can decide, and it sees approved tools too.
 
 `GatedTools.dispatch` decides in strict order:
 
@@ -87,7 +88,8 @@ is an approved *anything*.
 
 `ASK` is never terminal; it always resolves to NEVER or APPROVED.
 
-**Two denial strings, not one** (`gate_text.py`). A never-list hit and a declined
+**Separate denial strings** (`gate_text.py`; `hook_denied`, for a `pre_tool`
+DENY, reads like a card decline — the owner can overrule it). A never-list hit and a declined
 card both land on NEVER, so the string is the only thing that tells them apart —
 and the right next move differs. Both forbid reaching the same effect another
 way, which is the failure this replaced: a bare "denied" reliably had the model

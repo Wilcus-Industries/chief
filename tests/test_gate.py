@@ -19,7 +19,7 @@ from chief.gate import (
 )
 from chief.gate_surface import approval_asker, channel_announcer
 from chief.gate_text import announce_text
-from chief.hooks.pretool import PreTool, Verdict, run_pre_tool
+from chief.hooks.pretool import PreTool, Turn, Verdict, run_pre_tool
 from chief.hub import ObserverHub
 from chief.persistence.store import MessageStore
 from chief.provider.base import ToolCall, ToolSpec
@@ -27,6 +27,7 @@ from chief.tools import Tool, ToolContext, ToolRegistry
 from tests.fakes import FakeProvider
 
 CONTEXT = ToolContext(thread_key="cli:t", channel="cli")
+NO_TURN = Turn([], 0)
 
 
 def make_policy() -> GatePolicy:
@@ -596,12 +597,20 @@ async def test_run_pre_tool_takes_the_strictest_and_a_crash_asks() -> None:
     call = ToolCall(id="1", name="x", arguments={})
     log = logging.getLogger("test")
     run = run_pre_tool
-    assert await run([("a", allow)], call, CONTEXT, [], 1, log) == ("a", Verdict.ALLOW)
-    assert await run([("a", allow), ("b", boom)], call, CONTEXT, [], 1, log) == (
+    assert await run([("a", allow)], call, CONTEXT, NO_TURN, 1, log) == (
+        "a",
+        Verdict.ALLOW,
+    )
+    assert await run([("a", allow), ("b", boom)], call, CONTEXT, NO_TURN, 1, log) == (
         "b",
         Verdict.ASK,
     )
     assert await run(
-        [("a", allow), ("b", deny), ("c", boom)], call, CONTEXT, [], 1, log
+        [("a", allow), ("b", deny), ("c", boom)], call, CONTEXT, NO_TURN, 1, log
     ) == ("b", Verdict.DENY)
-    assert await run([("a", junk)], call, CONTEXT, [], 1, log) is None  # type: ignore[list-item]
+    # Junk is not "no opinion": it fails toward the card.
+    junk_entry = [("a", junk)]
+    assert await run(junk_entry, call, CONTEXT, NO_TURN, 1, log) == (  # type: ignore[arg-type]
+        "a",
+        Verdict.ASK,
+    )

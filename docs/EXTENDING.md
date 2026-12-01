@@ -255,7 +255,7 @@ PreTurnHook      = Callable[[TurnContext], Awaitable[str | None]]
 SessionStartHook = Callable[[TurnContext], Awaitable[str | None]]
 PostTurnHook     = Callable[[TurnResult, list[dict[str, Any]]], Awaitable[None]]
 PostToolHook     = Callable[[ToolCall, str], Awaitable[Annotate | Veto | None]]
-PreToolHook      = Callable[[ToolCall, ToolContext, list[dict]], Awaitable[Verdict | None]]
+PreToolHook      = Callable[[ToolCall, ToolContext, Turn], Awaitable[Verdict | None]]
 ```
 
 A package can also add owner slash commands: `@hooks.command("name")` on an
@@ -305,8 +305,10 @@ Rules that matter:
   on the approved list ("always" / `"*"`) — never a `never`, `read_only`, or
   `CORE_APPROVED` one. Return `Verdict.ALLOW` (run, no card), `DENY` (refuse,
   no card), `ASK` (card, even for an approved tool), or None (no opinion: the
-  lists decide). The strictest verdict across packages wins; a raise or timeout
-  counts as `ASK`. `messages` is the live turn transcript; a user message's
+  lists decide). The strictest verdict across packages wins; a raise, timeout,
+  or any other return counts as `ASK`. `turn.messages` is the live transcript
+  and `turn.start` the index of the message that began the turn (messages
+  injected mid-turn come after it); a user message's
   `sender` key (`owner`, `system`, `agent`; absent on old rows) is set by code
   and is the only trustworthy authorship signal. `auto-tool-approval` is the
   worked example.

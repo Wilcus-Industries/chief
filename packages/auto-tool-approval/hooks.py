@@ -11,9 +11,9 @@ dir and set only by owner slash commands (commands never reach strangers). A
 subagent's calls follow its parent thread's mode, judged on its own transcript.
 
 The classifier sees user and assistant messages, never tool results: those are
-the text an attacker writes. Every block's ``from`` label comes from the
-message's stored sender (``SENDER_KEY``), and every body is HTML-escaped, so no
-text can forge an owner block.
+the text an attacker writes. A call too long to show whole gets a card. Every
+block's ``from`` label comes from the message's stored sender (``SENDER_KEY``),
+and every body is HTML-escaped, so no text can forge an owner block.
 """
 
 import html
@@ -23,14 +23,17 @@ from typing import Any
 
 from chief.classifiers import ClassifierError
 from chief.hooks import HookContext, PackageHookRegistrar, Verdict
+from chief.hooks.pretool import Turn
 from chief.provider.base import SENDER_KEY, ToolCall
 from chief.tools import ToolContext
 
 CLASSIFIER = "tool-approval"
 # Messages before the current turn the judge also reads, for owner intent.
 CONTEXT_MESSAGES = 10
-# Per-message and per-call caps, so a file body cannot flood the judge.
+# Per-message cap (head and tail kept), so a pasted file cannot flood the judge.
 MESSAGE_CHARS = 1_000
+# A call longer than this is never judged: the owner gets a card. Clipping it
+# would let the judge ALLOW arguments it never saw (the model picks key order).
 CALL_CHARS = 4_000
 KNOWN_SENDERS = ("owner", "system", "agent")
 
@@ -66,12 +69,16 @@ def _label(on: bool) -> str:
     return "auto" if on else "manual"
 
 
-def _clip(text: str, limit: int) -> str:
-    return text if len(text) <= limit else text[:limit] + "…"
+def _clip(text: str) -> str:
+    # Head and tail: a long owner message usually ends with the actual ask.
+    if len(text) <= MESSAGE_CHARS:
+        return text
+    half = MESSAGE_CHARS // 2
+    return f"{text[:half]}\n[… {len(text) - MESSAGE_CHARS} chars cut …]\n{text[-half:]}"
 
 
 def _block(sender: str, text: str) -> str:
-    body = html.escape(_clip(text, MESSAGE_CHARS))
+    body = html.escape(_clip(text))
     return f'<message from="{sender}">\n{body}\n</message>'
 
 
@@ -96,25 +103,31 @@ def _render(message: dict[str, Any]) -> str | None:
     return None  # system prompt and tool results: never shown to the judge
 
 
-def judge_input(call: ToolCall, messages: list[dict[str, Any]]) -> str:
+def judge_input(call: ToolCall, turn: Turn) -> str:
     """Build the classifier input: the recent conversation, then the call.
 
-    The window is the current turn (from its last user message on) plus the
-    ``CONTEXT_MESSAGES`` messages before it.
+    The window is the whole current turn (from ``turn.start``, so a message
+    injected mid-turn never cuts it short) plus up to ``CONTEXT_MESSAGES``
+    user/assistant messages before it.
 
     Args:
-        call: The call to judge.
-        messages: The turn's transcript so far.
+        call: The call to judge; at most ``CALL_CHARS`` rendered (the caller
+            checks, see :func:`judgeable`).
+        turn: The turn so far.
 
     Returns:
         The escaped, sender-labelled text the classifier reads.
     """
-    shown = [m for m in messages if m.get("role") in ("user", "assistant")]
-    users = [i for i, m in enumerate(shown) if m.get("role") == "user"]
-    start = max(0, (users[-1] if users else 0) - CONTEXT_MESSAGES)
-    blocks = [b for m in shown[start:] if (b := _render(m)) is not None]
-    rendered = html.escape(_clip(_render_call(call), CALL_CHARS))
+    earlier = [b for m in turn.messages[: turn.start] if (b := _render(m))]
+    current = [b for m in turn.messages[turn.start :] if (b := _render(m))]
+    blocks = earlier[-CONTEXT_MESSAGES:] + current
+    rendered = html.escape(_render_call(call))
     return "\n\n".join([*blocks, f"<call>\n{rendered}\n</call>"])
+
+
+def judgeable(call: ToolCall) -> bool:
+    """Report whether a call is short enough for the judge to see whole."""
+    return len(_render_call(call)) <= CALL_CHARS
 
 
 def register(context: HookContext, hooks: PackageHookRegistrar) -> None:
@@ -129,13 +142,15 @@ def register(context: HookContext, hooks: PackageHookRegistrar) -> None:
 
     @hooks.pre_tool
     async def judge(
-        call: ToolCall, tool_context: ToolContext, messages: list[dict[str, Any]]
+        call: ToolCall, tool_context: ToolContext, turn: Turn
     ) -> Verdict | None:
         if not modes.on(tool_context.thread_key):
             return None
+        if not judgeable(call):
+            return Verdict.ASK
         try:
             label = await context.classifier.classify(
-                CLASSIFIER, judge_input(call, messages), model=model
+                CLASSIFIER, judge_input(call, turn), model=model
             )
         except ClassifierError:
             context.logger.warning("tool-approval judge failed; asking the owner")
