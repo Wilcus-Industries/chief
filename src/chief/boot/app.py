@@ -173,7 +173,12 @@ async def build_app(config: Config, provider: Provider | None = None) -> App:
     Returns:
         The wired application.
     """
-    provider = provider or build_provider(config)
+    # The live alias table: the sampling policy writes a setting a provider
+    # refused into it, and /effort reads it.
+    alias_settings = dict(config.provider_aliases)
+    provider = provider or build_provider(
+        config, Path.cwd() / "config.yaml", alias_settings
+    )
     engine, factory, store = await build_persistence(config)
     gate = build_gate(config)
     skills = SkillLibrary(config.skills_dir)
@@ -229,6 +234,7 @@ async def build_app(config: Config, provider: Provider | None = None) -> App:
         skills=skills,
         model_aliases=model_aliases,
         pool=peers.pool,
+        alias_settings=alias_settings,
     )
     core.dispatcher.set_commands(commands)
     mcp_manager, mcp_configs, broker = build_mcp(config, core, commands, gate.audit)

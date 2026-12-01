@@ -7,10 +7,12 @@ from typing import Any
 import httpx
 
 from chief.provider.base import (
+    DEFAULT_SAMPLING,
     Completion,
     ProviderError,
     ProviderEvent,
     ReasoningDelta,
+    Sampling,
     TextDelta,
     ToolCall,
     ToolSpec,
@@ -60,6 +62,7 @@ class OpenRouterProvider:
         model: str,
         messages: list[dict[str, Any]],
         tools: list[ToolSpec],
+        sampling: Sampling = DEFAULT_SAMPLING,
     ) -> AsyncIterator[ProviderEvent]:
         """Yield TextDeltas as tokens arrive; end with one Completion.
 
@@ -70,8 +73,10 @@ class OpenRouterProvider:
             model: Model id to request.
             messages: Transcript in the OpenAI dict shape.
             tools: Tools the model may call.
+            sampling: ``reasoning_effort`` to send, and whether to send the
+                temperature.
         """
-        payload = self._build_payload(model, messages, tools)
+        payload = self._build_payload(model, messages, tools, sampling)
         async for event in stream_with_retry(
             lambda progressed: self._attempt(payload, progressed),
             max_retries=self._max_retries,
@@ -81,16 +86,23 @@ class OpenRouterProvider:
             yield event
 
     def _build_payload(
-        self, model: str, messages: list[dict[str, Any]], tools: list[ToolSpec]
+        self,
+        model: str,
+        messages: list[dict[str, Any]],
+        tools: list[ToolSpec],
+        sampling: Sampling,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "model": model,
             "messages": messages,
             "stream": True,
-            "temperature": self._temperature,
             # Ask OpenRouter to report dollar cost in the final usage chunk.
             "usage": {"include": True},
         }
+        if sampling.temperature:
+            payload["temperature"] = self._temperature
+        if sampling.effort is not None:
+            payload["reasoning_effort"] = sampling.effort
         if tools:
             payload["tools"] = [
                 {
@@ -145,8 +157,8 @@ class _StreamAccumulator:
 
     def feed(self, chunk: dict[str, Any]) -> list[ProviderEvent]:
         """Consume one parsed SSE chunk; return its new reasoning/text deltas."""
-        # Reasoning is whatever the model already emits as ``delta.reasoning``;
-        # the request does not ask for it, so enabling it changes nothing.
+        # Reasoning arrives as ``delta.reasoning``, as much as the request's
+        # ``reasoning_effort`` asked for (the model's own default when unsent).
         if usage := chunk.get("usage"):
             self._usage = Usage(
                 prompt_tokens=usage.get("prompt_tokens", 0),

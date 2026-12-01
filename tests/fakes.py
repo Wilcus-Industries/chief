@@ -14,8 +14,10 @@ import httpx
 
 from chief.adapters.base import Adapter
 from chief.provider.base import (
+    DEFAULT_SAMPLING,
     Completion,
     ProviderEvent,
+    Sampling,
     TextDelta,
     ToolCall,
     ToolSpec,
@@ -34,7 +36,8 @@ class FakeProvider:
     """Plays back scripted event streams, one script entry per model call.
 
     ``tool_specs`` holds the tool specs offered on each call, so a boot test
-    can prove which tools actually reached the model.
+    can prove which tools actually reached the model; ``samplings`` the
+    effort and temperature each call asked for.
     """
 
     def __init__(self, script: list[list[ProviderEvent]]) -> None:
@@ -42,6 +45,7 @@ class FakeProvider:
         self.calls: list[list[dict[str, Any]]] = []
         self.models: list[str] = []
         self.tool_specs: list[list[ToolSpec]] = []
+        self.samplings: list[Sampling] = []
         # Optional handshake for concurrency tests: when set, each call waits
         # here after recording itself, so tests control interleaving.
         self.gate: asyncio.Event | None = None
@@ -73,10 +77,12 @@ class FakeProvider:
         model: str,
         messages: list[dict[str, Any]],
         tools: list[ToolSpec],
+        sampling: Sampling = DEFAULT_SAMPLING,
     ) -> AsyncIterator[ProviderEvent]:
         self.models.append(model)
         self.calls.append([dict(m) for m in messages])
         self.tool_specs.append(list(tools))
+        self.samplings.append(sampling)
         self.entered.set()
         if self.gate is not None:
             await self.gate.wait()

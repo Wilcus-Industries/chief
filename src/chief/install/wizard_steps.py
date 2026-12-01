@@ -3,9 +3,9 @@
 Each one is idempotent and reports ``set`` / ``kept`` / ``skipped``. Split from
 :mod:`.wizard`, which owns the IO surface and the order they run in.
 
-Config writes are surgical regex edits rather than a re-dump: ``config.yaml``
-is seeded from the commented template, and a round-trip through the YAML
-writer would strip every comment explaining the keys.
+Config writes are surgical regex edits of the one line each step sets:
+``config.yaml`` is still the commented template here, and nothing else in it
+may change.
 """
 
 import re

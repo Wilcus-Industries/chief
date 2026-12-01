@@ -1,22 +1,34 @@
 """Assemble the LLM provider from config: one backend or a routed set."""
 
-from chief.config import BackendSpec, Config
+from datetime import date
+from pathlib import Path
+
+from chief.config import AliasSpec, BackendSpec, Config, turn_off
 from chief.provider.anthropic import AnthropicProvider
 from chief.provider.base import Provider
 from chief.provider.openrouter import OpenRouterProvider
 from chief.provider.router import RouterProvider
+from chief.provider.sampling import SamplingPolicy
 
 
-def build_provider(config: Config) -> Provider:
-    """Build the LLM provider from ``config``.
+def build_provider(
+    config: Config,
+    config_path: Path = Path("config.yaml"),
+    aliases: dict[str, AliasSpec] | None = None,
+) -> Provider:
+    """Build the LLM provider from ``config``, behind the sampling policy.
 
-    A ``RouterProvider`` over the named backends when any are configured, else
-    the single legacy OpenRouter/default backend. Each backend is an
-    ``OpenRouterProvider`` (``kind: openai``, any OpenAI-compatible endpoint) or
-    an ``AnthropicProvider`` (``kind: anthropic``), with its own base_url + key.
+    Calls go to a ``RouterProvider`` over the named backends when any are
+    configured, else to the single legacy OpenRouter/default backend. Each
+    backend is an ``OpenRouterProvider`` (``kind: openai``, any
+    OpenAI-compatible endpoint) or an ``AnthropicProvider`` (``kind:
+    anthropic``), with its own base_url + key.
 
     Args:
         config: Daemon config holding the backends, aliases and keys.
+        config_path: Where a setting a provider refuses is turned off.
+        aliases: The live alias table the policy learns into; a copy of
+            ``config.provider_aliases`` when omitted.
 
     Returns:
         The provider to run turns on.
@@ -24,6 +36,22 @@ def build_provider(config: Config) -> Provider:
     Raises:
         ValueError: At boot, if an alias names a backend that was never assembled.
     """
+    table = dict(config.provider_aliases) if aliases is None else aliases
+
+    def save_off(model: str, setting: str, alias: AliasSpec) -> bool:
+        return turn_off(
+            config_path, model, setting, alias.backend, alias.model, date.today()
+        )
+
+    anthropic = {
+        name
+        for name, spec in config.provider_backends.items()
+        if spec.kind == "anthropic"
+    }
+    return SamplingPolicy(_routed(config), table, save_off, anthropic)
+
+
+def _routed(config: Config) -> Provider:
     backends = {
         name: _backend(spec, config.temperature)
         for name, spec in config.provider_backends.items()

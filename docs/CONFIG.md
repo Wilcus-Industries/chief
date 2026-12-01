@@ -133,7 +133,33 @@ Notes on specific keys:
   `base_url`, fails boot. The anthropic backend prices calls from a built-in
   per-model table (`chief.provider.anthropic_wire.PRICES`); an unlisted model
   is budgeted at the table's top rate (with a one-time warning), never 0. It
-  sends no `temperature` — newer Claude models fix their own sampling.
+  sends no `temperature` — newer Claude models fix their own sampling. A
+  backend's old `send_temperature` / `reasoning_effort` keys are ignored with
+  one boot warning; sampling now lives on each alias (below).
+- **`provider_aliases.<n>.effort` / `.temperature`** pick what calls to that
+  model send (`chief.provider.sampling`). `effort` is the model's default
+  reasoning effort, passed through unvalidated (`low` … `xhigh`, `max`, …);
+  unset means `medium`, and `off` never sends one. `temperature: off` stops
+  sending `models.temperature` to it. A bare `off`/`no` counts as off. Effort,
+  first match wins: the alias's `effort: off`, then the thread's `/effort
+  <level>` (kept on its session row; `/effort off` sends none, `/effort default`
+  clears it, bare `/effort` says what is sent), then the alias's level, then
+  `medium`. Background calls (compaction, classifiers, the screen) have no
+  thread level. Wire: the `openai` kind sends a top-level `reasoning_effort`,
+  the `anthropic` kind `output_config.effort`.
+- **A refused setting turns itself off.** On an HTTP 400 whose error message
+  names `reasoning_effort`, `output_config`, `effort` or `reasoning` as a word,
+  the same call retries at `medium`; the thread's `/effort` is cleared and the
+  owner told `<model> rejected <level>; using medium`. If `medium` is refused
+  too, it retries without effort and `turn_off` writes `effort: off` on that
+  model's alias (an unaliased model gets `{backend: default, model: <id>}`):
+  `<model> doesn't take effort; turned it off in config.yaml` (or `… until
+  restart` when the file could not be saved). A 400 naming `temperature` does
+  the same for the temperature, if one was sent (the `anthropic` kind never
+  sends it). Only the message counts (`error.message`, else the whole body when
+  it is not JSON), never OpenRouter's `metadata.raw`, and with the model's own
+  id cut out first, so an invalid-model 400 for `microsoft/phi-4-reasoning` is
+  no refusal. Any other 400 reaches the owner with a hint to set those by hand.
 - **`gate.approved` accepts `"*"`** to approve every tool; `gate.never` still wins.
 - **`imessage.enabled` also requires `sys.platform == "darwin"`.**
 - **`imessage.mode` picks which Apple ID chief speaks as** — `self` (default,
@@ -194,12 +220,25 @@ matters because a bare `owner_handles: +15551234567` parses as the integer
 
 ## Writing config programmatically
 
-- **`merge_config(updates, path)`** deep-merges and rewrites `config.yaml`.
-  Recurses into dict/dict, replaces everything else.
+- **`merge_config(updates, path)`** deep-merges into `config.yaml`. Recurses
+  into dict/dict, replaces everything else. It is a ruamel round-trip, so every
+  comment and the layout survive; a new nested key goes first in its block, so
+  the comments above the next section stay put. The file is replaced by an
+  atomic rename (its mode kept) only once the result loads through
+  `load_config`; otherwise it raises `ConfigError` and the file is untouched.
+  A symlinked `config.yaml` stays a link: its target is what gets replaced, by
+  this write and by the boot-failure restore alike.
+- **`turn_off(path, alias, setting, …)`** is the same write, used when a
+  provider rejects `effort` or `temperature`: it sets `<setting>: off` on that
+  alias (creating `{backend: default, model: <id>}` for an unaliased model)
+  and ends the line with `# auto: provider rejected <setting> (<date>)`. A
+  failed write is logged, never raised.
 - **`python -m chief.config_apply dotted.key=<yaml-value>`** is the CLI package
   installers must use. The RHS goes through `yaml.safe_load`, so bools, numbers,
-  and lists work. It exists so `install.sh` scripts set keys byte-exactly instead
-  of the model retyping YAML (#185).
+  and lists work. All the arguments are one write, so keys only valid together
+  (`imessage.owner_db_path` + `imessage.self_handles`) go in one call. It exists
+  so `install.sh` scripts set keys byte-exactly instead of the model retyping
+  YAML (#185).
 
 **`config.yaml` is gitignored, so git is not what rolls back a bad config
 write** — git only restores what it tracks, and tracking this file would push

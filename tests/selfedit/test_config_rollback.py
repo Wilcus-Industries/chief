@@ -623,6 +623,19 @@ def test_a_marker_snapshot_outside_the_history_is_not_restored(
     assert config.read_text() == "current\n"
 
 
+def renames(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Path, Path]]:
+    """Record each (temp file, destination) rename config_history makes."""
+    moves: list[tuple[Path, Path]] = []
+    real_replace = os.replace
+
+    def spy(src: Path, dst: Path) -> None:
+        moves.append((Path(src), Path(dst)))
+        real_replace(src, dst)
+
+    monkeypatch.setattr("chief.config_history.os.replace", spy)
+    return moves
+
+
 def test_recovery_writes_its_temp_files_under_the_repo_data_dir(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -635,19 +648,38 @@ def test_recovery_writes_its_temp_files_under_the_repo_data_dir(
     assert good is not None
     config.write_text("bad\n")
     marker(repo, committed=False, config_snapshot=str(good))
-    sources: list[Path] = []
-    real_replace = os.replace
-
-    def spy(src: Path, dst: Path) -> None:
-        sources.append(Path(src))
-        real_replace(src, dst)
-
-    monkeypatch.setattr("chief.config_history.os.replace", spy)
+    moves = renames(monkeypatch)
 
     rollback_if_marked(repo)
 
-    [config_tmp] = [src for src in sources if src.name == ".config.yaml.tmp"]
+    [config_tmp] = [src for src, dst in moves if dst == config.resolve()]
     assert config_tmp.parent == repo / "data"
+
+
+def test_recovery_writes_through_a_config_linked_from_outside_the_repo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The link stays and its target gets the snapshot back, by a temp file
+    beside the target: the repo's ``data/`` may be another filesystem, and a
+    rename cannot cross one."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (tmp_path / "dotfiles").mkdir()
+    target = write_config(tmp_path / "dotfiles", "good\n").resolve()
+    config = repo / "config.yaml"
+    config.symlink_to(target)
+    good = snapshot(config, tmp_path / "elsewhere" / "config-history", at(1))
+    assert good is not None
+    target.write_text("bad\n")
+    marker(repo, committed=False, config_snapshot=str(good))
+    moves = renames(monkeypatch)
+
+    rollback_if_marked(repo)
+
+    assert config.is_symlink()
+    assert target.read_text() == "good\n"
+    [config_tmp] = [src for src, dst in moves if dst == target]
+    assert config_tmp.parent == target.parent
 
 
 def test_the_history_only_holds_configs_that_booted(tmp_path: Path) -> None:

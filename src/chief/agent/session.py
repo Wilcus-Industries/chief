@@ -76,6 +76,7 @@ class Session:
         soul_reader: Callable[[], str] | None = None,
         hooks: HookRegistry | None = None,
         hooks_timeout_seconds: float = 10.0,
+        effort: str | None = None,
     ) -> None:
         """Build a session over an already-loaded history.
 
@@ -85,6 +86,8 @@ class Session:
             tools: Dispatcher that runs tool calls.
             store: Persisted transcripts.
             model: Model the thread runs on; settable later via ``model``.
+            effort: The thread's ``/effort`` level, None for the model's
+                default; settable later via ``effort``.
             system_prompt: Base system prompt, injected at call time.
             history: Loaded transcript; extended in place.
             turn_semaphore: Shared cap on turns running at once.
@@ -100,6 +103,7 @@ class Session:
         """
         self.thread_key = thread_key
         self.model = model
+        self.effort = effort
         self._provider = provider
         self._tools = tools
         self._store = store
@@ -278,6 +282,7 @@ class Session:
                 on_reasoning=on_reasoning,
                 stop=spend.stop,
                 on_usage=spend.on_usage,
+                effort=self.effort,
             )
         except BaseException:
             # A provider/network raise mid-turn must not orphan the turn: the
@@ -304,7 +309,20 @@ class Session:
                 self._hooks_timeout_seconds,
                 logger,
             )
-        return await settle_budget(self._budget, self.thread_key, result, status)
+        result = await settle_budget(self._budget, self.thread_key, result, status)
+        return await self._settle_sampling(result)
+
+    async def _settle_sampling(self, result: TurnResult) -> TurnResult:
+        """Drop a thread level the provider refused; tell the owner what changed."""
+        if self.effort is not None and result.rejected_effort == self.effort:
+            # Medium answered instead; keeping the level would cost every
+            # later turn a refused call.
+            self.effort = None
+            await self._store.set_effort_override(self.thread_key, None)
+        if not result.notes:
+            return result
+        notice = "\n".join(filter(None, (result.notice, *result.notes)))
+        return replace(result, notice=notice)
 
     async def _assemble_system(self, user_text: str, sender: str) -> str:
         """Compose the system prompt fresh each turn, never persisting it."""

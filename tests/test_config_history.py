@@ -8,7 +8,9 @@ path that replaces it.
 from datetime import UTC, datetime
 from pathlib import Path
 
-from chief.config_history import KEEP, snapshot, snapshots
+import pytest
+
+from chief.config_history import KEEP, snapshot, snapshots, write_private
 
 MOMENT = datetime(2026, 8, 18, 14, 22, 1, tzinfo=UTC)
 
@@ -197,3 +199,29 @@ def test_snapshots_are_returned_oldest_first(tmp_path: Path) -> None:
         "two\n",
         "three\n",
     ]
+
+
+def test_two_writers_never_share_a_temp_file(tmp_path: Path) -> None:
+    # A second write landing mid-way through the first (here, while its check
+    # runs) must not delete or overwrite the first one's temp file.
+    path = tmp_path / "config.yaml"
+
+    def second_writer(tmp: Path) -> None:
+        write_private(path, b"second\n", 0o600)
+
+    write_private(path, b"first\n", 0o600, check=second_writer)
+    assert path.read_bytes() == b"first\n"
+    assert [entry.name for entry in tmp_path.iterdir()] == ["config.yaml"]
+
+
+def test_a_failed_write_leaves_no_temp_file(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_bytes(b"old\n")
+
+    def refuse(tmp: Path) -> None:
+        raise ValueError("bad config")
+
+    with pytest.raises(ValueError, match="bad config"):
+        write_private(path, b"new\n", 0o600, check=refuse)
+    assert path.read_bytes() == b"old\n"
+    assert [entry.name for entry in tmp_path.iterdir()] == ["config.yaml"]

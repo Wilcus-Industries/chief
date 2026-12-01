@@ -70,6 +70,7 @@ async def run_turn(
     stop: Callable[[], bool] | None = None,
     on_usage: OnUsage | None = None,
     max_iterations: int = MAX_ITERATIONS,
+    effort: str | None = None,
 ) -> TurnResult:
     """Drive the model until it answers with text and no tool calls.
 
@@ -99,18 +100,40 @@ async def run_turn(
             further model call).
         on_usage: Sees each model call's usage as it lands.
         max_iterations: Cap on model calls in the turn.
+        effort: Reasoning effort each call asks for; None leaves it to the
+            model's default.
 
     Returns:
-        The final text and summed usage; an error text on hitting the cap.
+        The final text and summed usage, with what providers refused along
+        the way; an error text on hitting the cap.
     """
     usage = Usage()
     last_prompt = 0
     seen_calls: dict[tuple[str, str], int] = {}
     last_text = ""
+    notes: list[str] = []
+    rejected: str | None = None
+
+    def finish(
+        text: str, *, silent: bool = False, prompt_tokens: int = 0
+    ) -> TurnResult:
+        return TurnResult(
+            text=text,
+            usage=usage,
+            last_prompt_tokens=prompt_tokens,
+            silent=silent,
+            notes=tuple(notes),
+            rejected_effort=rejected,
+        )
+
     for iteration in range(max_iterations):
         completion = await stream_once(
-            provider, model, messages, tools, on_delta, on_reasoning
+            provider, model, messages, tools, on_delta, on_reasoning, effort
         )
+        notes.extend(completion.notes)
+        if completion.rejected_effort is not None:
+            # Refused once: the rest of the turn asks for the model's default.
+            rejected, effort = completion.rejected_effort, None
         usage = usage + completion.usage
         last_prompt = completion.usage.prompt_tokens
         if on_usage is not None:
@@ -125,11 +148,7 @@ async def run_turn(
         inbox = injections if iteration < max_iterations - 1 else None
         if not completion.tool_calls:
             if inbox is None or not inbox.pending():
-                return TurnResult(
-                    text=completion.text,
-                    usage=usage,
-                    last_prompt_tokens=last_prompt,
-                )
+                return finish(completion.text, prompt_tokens=last_prompt)
             if on_interim is not None and completion.text:
                 await on_interim(completion.text)
         elif await _dispatch_calls(
@@ -144,16 +163,14 @@ async def run_turn(
         ):
             # Before the inbox is read: an owner message still waiting is
             # handed back for its own turn rather than swallowed in silence.
-            return TurnResult(text="", usage=usage, silent=True)
+            return finish("", silent=True)
         for user_message in await inbox.take() if inbox is not None else []:
             messages.append(user_message)
             if on_commit is not None:
                 await on_commit(user_message)
         if stop is not None and stop():
-            return TurnResult(text=last_text, usage=usage)
-    return TurnResult(
-        text="error: turn exceeded the tool-call iteration limit", usage=usage
-    )
+            return finish(last_text)
+    return finish("error: turn exceeded the tool-call iteration limit")
 
 
 async def _dispatch_calls(

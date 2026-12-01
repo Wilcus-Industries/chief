@@ -14,9 +14,11 @@ import httpx
 
 from chief.provider.anthropic_wire import cost_usd, to_anthropic_request
 from chief.provider.base import (
+    DEFAULT_SAMPLING,
     Completion,
     ProviderError,
     ProviderEvent,
+    Sampling,
     TextDelta,
     ToolCall,
     ToolSpec,
@@ -67,6 +69,7 @@ class AnthropicProvider:
         model: str,
         messages: list[dict[str, Any]],
         tools: list[ToolSpec],
+        sampling: Sampling = DEFAULT_SAMPLING,
     ) -> AsyncIterator[ProviderEvent]:
         """Yield TextDeltas as tokens arrive; end with one priced Completion.
 
@@ -74,8 +77,15 @@ class AnthropicProvider:
             model: Model id to request.
             messages: Transcript in the OpenAI dict shape.
             tools: Tools the model may call.
+            sampling: The effort to send; the temperature never is.
         """
-        body = to_anthropic_request(model, messages, tools, max_tokens=self._max_tokens)
+        body = to_anthropic_request(
+            model,
+            messages,
+            tools,
+            max_tokens=self._max_tokens,
+            effort=sampling.effort,
+        )
         async for event in stream_with_retry(
             lambda progressed: self._attempt(body, progressed),
             max_retries=self._max_retries,

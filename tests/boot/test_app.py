@@ -13,19 +13,22 @@ import httpx
 import pytest
 
 from chief.adapters.base import Message
+from chief.agent.windows import WindowResolver
 from chief.boot.app import App, build_app
 from chief.boot.mcp import build_mcp_configs
-from chief.boot.wiring import build_provider
+from chief.boot.wiring import build_compactor, build_provider
 from chief.bus import Event
-from chief.config import AliasSpec, BackendSpec, Config
+from chief.config import AliasSpec, BackendSpec, Config, load_config
 from chief.mcpclient.manager import ServerConfig
 from chief.policy import RICH, StreamPolicy
 from chief.provider.anthropic import AnthropicProvider
-from chief.provider.base import Completion, ToolCall
+from chief.provider.base import Completion, Provider, ToolCall
 from chief.provider.openrouter import OpenRouterProvider
 from chief.provider.router import RouterProvider
+from chief.provider.sampling import SamplingPolicy
 from chief.tools.shell.service import GUARD_REFUSED_EXIT_CODE
 from tests.fakes import CapturingAdapter, FakeProvider, text_turn
+from tests.provider.test_sampling import Backend, refuse_effort_except
 
 Streams = tuple[asyncio.StreamReader, asyncio.StreamWriter]
 
@@ -87,9 +90,15 @@ async def test_boot_answers_a_turn_when_no_packages_declare_hooks(
         await shutdown(app, streams)
 
 
+def routed(provider: Provider) -> Provider:
+    """The provider the sampling policy hands each call to."""
+    assert isinstance(provider, SamplingPolicy)
+    return provider._inner
+
+
 def test_build_provider_empty_config_is_plain_openrouter() -> None:
     provider = build_provider(Config(openrouter_api_key="k"))
-    assert isinstance(provider, OpenRouterProvider)
+    assert isinstance(routed(provider), OpenRouterProvider)
 
 
 def test_build_provider_assembles_a_router_when_backends_configured() -> None:
@@ -99,7 +108,35 @@ def test_build_provider_assembles_a_router_when_backends_configured() -> None:
         },
         provider_aliases={"opus": AliasSpec(backend="proxy", model="claude-opus-4-8")},
     )
-    assert isinstance(build_provider(config), RouterProvider)
+    assert isinstance(routed(build_provider(config)), RouterProvider)
+
+
+def test_a_learned_alias_still_sizes_its_window_like_the_bare_model() -> None:
+    # Only an alias onto a named backend skips the OpenRouter window lookup;
+    # one the sampling policy learned is still the bare default-backend model.
+    config = Config(
+        provider_aliases={
+            "z/glm-4": AliasSpec(backend="default", model="z/glm-4", effort="off"),
+            "opus": AliasSpec(backend="proxy", model="claude-opus-4-8"),
+        }
+    )
+    resolver = build_compactor(config, FakeProvider([]))._resolver
+    assert isinstance(resolver, WindowResolver)
+    assert resolver._aliases == {"opus"}
+
+
+async def test_build_provider_writes_a_learned_off_to_its_config(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("models:\n  default: z/glm-4  # the cheap one\n")
+    policy = build_provider(Config(), path)
+    assert isinstance(policy, SamplingPolicy)
+    policy._inner = Backend(refuse_effort_except())
+    async for _ in policy.stream(model="z/glm-4", messages=[], tools=[]):
+        pass
+    assert "# the cheap one" in path.read_text()
+    assert load_config(path).provider_aliases["z/glm-4"].effort == "off"
 
 
 def test_build_provider_builds_an_anthropic_backend_by_kind() -> None:
@@ -113,11 +150,31 @@ def test_build_provider_builds_an_anthropic_backend_by_kind() -> None:
             "haiku": AliasSpec(backend="anthropic", model="claude-haiku-5-5")
         },
     )
-    provider = build_provider(config)
-    assert isinstance(provider, RouterProvider)
-    routed, real_model = provider._route("haiku")
-    assert isinstance(routed, AnthropicProvider)
+    router = routed(build_provider(config))
+    assert isinstance(router, RouterProvider)
+    backend, real_model = router._route("haiku")
+    assert isinstance(backend, AnthropicProvider)
     assert real_model == "claude-haiku-5-5"
+
+
+async def test_build_provider_sends_no_temperature_to_an_anthropic_backend() -> None:
+    config = Config(
+        provider_backends={
+            "anthropic": BackendSpec(
+                base_url="https://api.anthropic.com/v1", api_key="k", kind="anthropic"
+            )
+        },
+        provider_aliases={
+            "haiku": AliasSpec(backend="anthropic", model="claude-haiku-5-5")
+        },
+    )
+    policy = build_provider(config)
+    assert isinstance(policy, SamplingPolicy)
+    policy._inner = backend = Backend()
+    for model in ("haiku", "z/glm-4"):
+        async for _ in policy.stream(model=model, messages=[], tools=[]):
+            pass
+    assert [sent.temperature for sent in backend.sent] == [False, True]
 
 
 def test_build_provider_rejects_an_alias_to_an_unknown_backend() -> None:

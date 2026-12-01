@@ -21,16 +21,11 @@ import yaml
 from chief.config import merge_config
 
 
-def _nest(dotted: str, value: Any) -> dict[str, Any]:
-    parts = dotted.split(".")
-    node: dict[str, Any] = {parts[-1]: value}
-    for key in reversed(parts[:-1]):
-        node = {key: node}
-    return node
-
-
 def main(argv: list[str]) -> None:
-    """Merge each ``dotted.key=value`` argument into config.yaml.
+    """Merge every ``dotted.key=value`` argument into config.yaml in one write.
+
+    One write, so settings only valid together (dedicated mode's
+    ``imessage.owner_db_path`` and ``imessage.self_handles``) pass together.
 
     Args:
         argv: Settings whose value parses as YAML.
@@ -38,11 +33,17 @@ def main(argv: list[str]) -> None:
     Raises:
         SystemExit: If an argument has no ``=``.
     """
+    updates: dict[str, Any] = {}
     for arg in argv:
         if "=" not in arg:
             raise SystemExit(f"bad setting (need dotted.key=value): {arg}")
         dotted, raw = arg.split("=", 1)
-        merge_config(_nest(dotted, yaml.safe_load(raw)))
+        *parents, leaf = dotted.split(".")
+        node = updates
+        for key in parents:
+            node = node.setdefault(key, {})
+        node[leaf] = yaml.safe_load(raw)
+    merge_config(updates)
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -10,6 +10,7 @@ from chief.provider.base import (
     Completion,
     ProviderError,
     ReasoningDelta,
+    Sampling,
     TextDelta,
     ToolSpec,
 )
@@ -290,6 +291,26 @@ async def test_request_payload_carries_tools_auth_and_usage() -> None:
     assert payload["stream"] is True
     assert payload["usage"] == {"include": True}
     assert payload["tools"][0]["function"]["name"] == "echo"
+
+
+@pytest.mark.parametrize(
+    ("sampling", "effort", "temperature"),
+    [
+        (Sampling(), None, 0.0),
+        (Sampling(effort="high"), "high", 0.0),
+        (Sampling(effort=None, temperature=False), None, None),
+    ],
+)
+async def test_payload_carries_effort_and_temperature_only_when_sent(
+    sampling: Sampling, effort: str | None, temperature: float | None
+) -> None:
+    requests: list[httpx.Request] = []
+    provider = make_provider([delta_chunk({"content": "ok"})], requests)
+    async for _ in provider.stream(model="m", messages=[], tools=[], sampling=sampling):
+        pass
+    payload = json.loads(requests[0].content)
+    assert payload.get("reasoning_effort") == effort
+    assert payload.get("temperature") == temperature
 
 
 async def test_streams_reasoning_deltas_apart_from_the_reply_text() -> None:

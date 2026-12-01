@@ -229,7 +229,10 @@ one busy thread can't starve every concurrency slot.
    before the exception propagates: whatever `_live_append` already
    committed stays in sync between the store and `self._messages` rather than
    orphaning the turn on disk with the in-memory copy never learning of it.
-6. Runs `post_turn` hooks, then `settle_budget` (which may attach `result.notice`).
+6. Runs `post_turn` hooks, then `settle_budget` (which may attach `result.notice`),
+   then appends to that notice a line per setting a provider refused during
+   the turn (`chief.provider.sampling`), clearing the thread's `/effort` if
+   that level was the one refused.
 
 **The system prompt is never persisted.** It is assembled fresh each turn, so
 prompt, soul, and package edits take effect on existing threads immediately.
@@ -249,9 +252,12 @@ source attribute — contributed text may be attacker-influenced.
 `run_turn` loops up to `MAX_ITERATIONS`:
 
 1. `stream_once` (`agent/model_call.py`) iterates `provider.stream(...)` over
-   `for_model(messages)`; each `TextDelta` is awaited straight out to the
-   adapter, each `ReasoningDelta` to `on_reasoning`. The terminal `Completion`
-   is captured; a stream ending without one raises.
+   `for_model(messages)`, asking for the thread's `/effort` level (the
+   sampling policy decides what is actually sent); each `TextDelta` is
+   awaited straight out to the adapter, each `ReasoningDelta` to
+   `on_reasoning`. The terminal `Completion` is captured; a stream ending
+   without one raises. A level a provider refused is not asked for again
+   in the same turn.
 2. Appends the assistant message — with its `reasoning`, display-only, when
    the model sent any.
 3. **No tool calls, and no owner message injected mid-turn waiting → return

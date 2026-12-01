@@ -9,10 +9,18 @@ import pytest
 from chief.agent.inbox import Injected
 from chief.agent.manager import SessionManager
 from chief.persistence.store import MessageStore
-from chief.provider.base import ProviderEvent, ToolSpec
+from chief.provider.base import (
+    DEFAULT_SAMPLING,
+    Provider,
+    ProviderEvent,
+    Sampling,
+    ToolSpec,
+)
+from chief.provider.sampling import SamplingPolicy
 from chief.selfedit.recovery import RestartController
 from chief.tools import Tool, ToolRegistry
 from tests.fakes import FakeProvider, text_turn, tool_turn
+from tests.provider.test_sampling import Backend, refuse_effort_except
 
 
 class _RaisingProvider:
@@ -24,7 +32,12 @@ class _RaisingProvider:
         self.calls: list[list[dict[str, Any]]] = []
 
     async def stream(
-        self, *, model: str, messages: list[dict[str, Any]], tools: list[ToolSpec]
+        self,
+        *,
+        model: str,
+        messages: list[dict[str, Any]],
+        tools: list[ToolSpec],
+        sampling: Sampling = DEFAULT_SAMPLING,
     ) -> AsyncIterator[ProviderEvent]:
         self.calls.append([dict(m) for m in messages])
         raise RuntimeError("provider connection dropped")
@@ -36,7 +49,7 @@ async def noop_delta(text: str) -> None:
 
 
 def make_manager(
-    provider: FakeProvider,
+    provider: Provider,
     store: MessageStore,
     max_concurrent: int = 4,
     soul_reader: Any = None,
@@ -93,6 +106,36 @@ async def test_soul_leads_the_prompt_and_is_read_each_turn(
     await session.run_turn("two", noop_delta)
     second = provider.calls[1][0]["content"]
     assert second.startswith("I am v2.\n\ntest system prompt")
+
+
+async def test_a_threads_effort_reaches_its_calls_and_survives_restart(
+    store: MessageStore,
+) -> None:
+    provider = FakeProvider([text_turn("a")])
+    manager = make_manager(provider, store)
+    await manager.set_effort("cli:t", "cli", "high")
+    session = await manager.get_or_create("cli:t", "cli")
+    await session.run_turn("hi", noop_delta)
+    assert provider.samplings[0].effort == "high"
+    resumed = await make_manager(FakeProvider([]), store).get_or_create("cli:t", "cli")
+    assert resumed.effort == "high"
+
+
+async def test_a_refused_thread_level_is_cleared_and_the_owner_told(
+    store: MessageStore,
+) -> None:
+    backend = Backend(refuse_effort_except("medium"))
+    policy = SamplingPolicy(backend, {}, lambda model, setting, alias: True)
+    manager = make_manager(policy, store)
+    await manager.set_effort("cli:t", "cli", "xhigh")
+    session = await manager.get_or_create("cli:t", "cli")
+    result = await session.run_turn("hi", noop_delta)
+    assert result.text == "ok"
+    assert result.notice == "test-model rejected xhigh; using medium"
+    assert session.effort is None
+    assert await store.effort_override("cli:t") is None
+    await session.run_turn("again", noop_delta)
+    assert [sent.effort for sent in backend.sent] == ["xhigh", "medium", "medium"]
 
 
 async def test_restart_resumes_history_from_disk(store: MessageStore) -> None:
@@ -279,7 +322,7 @@ async def test_a_provider_crash_keeps_memory_in_sync_with_the_store(
     in-memory history must still learn about it (and anything `_live_append`
     already committed) instead of silently orphaning the turn (#261)."""
     provider = _RaisingProvider()
-    manager = make_manager(provider, store)  # type: ignore[arg-type]
+    manager = make_manager(provider, store)
     session = await manager.get_or_create("cli:t", "cli")
 
     with pytest.raises(RuntimeError):

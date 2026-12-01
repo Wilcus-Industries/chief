@@ -26,8 +26,10 @@ dist/
 # Local backups — memory dumps + .claude credential backups, never publish
 /backups/
 
-# Install-local config (seeded from config.default.yaml by the wizard).
+# Install-local config (seeded from config.default.yaml by the wizard), and the
+# temp files config writes land through (one unique name per write).
 /config.yaml
+/.config.yaml.*
 
 # Installed skill copies — instance data chief edits about itself.
 /skills/
