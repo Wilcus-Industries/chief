@@ -547,7 +547,9 @@ What the boundary buys:
   are allowed: every grant step leaves a link it meets alone (`chgrp -R -P
   -h`, `chmod -R`, `find … ! -type l`). A write grant sets setgid while no
   directory is writable yet, then adds `g+w` deepest first, so nothing turns
-  chief-writable while root still has paths under it to visit. A tree chief
+  chief-writable while root still has paths under it to visit; that order
+  only holds inside one tree, so overlapping grants (equal, nested, or across
+  the read and write lists) are refused. A tree chief
   already has write access to can never be re-granted as is — chief could
   plant a link after the check — so the owner revokes the group write first
   (`install/grant_check.py`, `grant_reason`). **Gap:** macOS ACLs are not

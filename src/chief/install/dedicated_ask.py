@@ -75,18 +75,36 @@ def _name(io: WizardIO) -> str:
         io.say("  lowercase letters, digits, _ and - only — try again.")
 
 
-def _dirs(io: WizardIO, verb: str, home: Path) -> tuple[Path, ...]:
+def _dirs(
+    io: WizardIO, verb: str, home: Path, taken: tuple[Path, ...] = ()
+) -> tuple[Path, ...]:
     raw = io.prompt(f"  directories chief may {verb}, space-separated (empty = none): ")
     chosen: list[Path] = []
     for token in raw.split():
         # Resolved once: this exact path is checked and planned.
         path = Path(token).expanduser().resolve()
-        reason = grant_reason(path, home, write=verb != "read")
+        reason = _overlap(path, (*taken, *chosen)) or grant_reason(
+            path, home, write=verb != "read"
+        )
         if reason:
             io.say(f"  skipped — {reason}")
             continue
         chosen.append(path)
     return tuple(chosen)
+
+
+def _overlap(path: Path, granted: tuple[Path, ...]) -> str | None:
+    """Say which granted path this one is, sits in, or holds, if any."""
+    # Each grant's step order only holds inside its own tree: another grant's
+    # g+w pass over the same directories would open them to chief before this
+    # one's chgrp and setgid walk them.
+    for other in granted:
+        if path.is_relative_to(other) or other.is_relative_to(path):
+            return (
+                f"{path} overlaps {other}, already granted — grant only the "
+                "outer one, in one mode"
+            )
+    return None
 
 
 def ask(io: WizardIO, *, home: Path) -> Answers:
@@ -117,10 +135,11 @@ def ask(io: WizardIO, *, home: Path) -> Answers:
     choice = EXISTING if answer in ("e", "existing") else CREATE
     password = _password(io, user) if choice == CREATE else ""
     io.say("Which of your directories may chief reach? Default is none.")
+    read = _dirs(io, "read", home)
     return Answers(
         choice=choice,
         user=user,
         password=password,
-        read=_dirs(io, "read", home),
-        write=_dirs(io, "read and write", home),
+        read=read,
+        write=_dirs(io, "read and write", home, taken=read),
     )

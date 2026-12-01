@@ -964,11 +964,44 @@ def test_granted_directories_are_group_permissions_and_never_the_home_root(
     assert not any(c.endswith(f"chief {home}") for c in ran)
 
 
-def _grant_io(*answers: str) -> WizardIO:
+def _grant_io(*answers: str, said: list[str] | None = None) -> WizardIO:
     prompts = iter(["e", "", *answers])
     return WizardIO(
-        prompt=lambda _: next(prompts), prompt_secret=lambda _: "", say=lambda _: None
+        prompt=lambda _: next(prompts),
+        prompt_secret=lambda _: "",
+        say=(said.append if said is not None else lambda _: None),
     )
+
+
+@pytest.mark.parametrize(
+    ("read", "write", "granted"),
+    [
+        ("notes notes", "", (("notes",), ())),  # the same path twice
+        ("notes notes/sub", "", (("notes",), ())),  # nested in one list
+        ("notes/sub notes", "", (("notes/sub",), ())),  # outer one second
+        ("notes", "notes/sub", (("notes",), ())),  # nested across the lists
+        ("notes", "notes", (("notes",), ())),  # one path, both modes
+    ],
+)
+def test_overlapping_grants_are_refused_naming_both_paths(
+    home: Path, read: str, write: str, granted: tuple[tuple[str, ...], ...]
+) -> None:
+    """Each grant's ordering only holds inside its own tree: another grant's
+    g+w pass over the same directories would open them to chief before this
+    one's chgrp and setgid walk them."""
+    (home / "notes" / "sub").mkdir(parents=True)
+
+    def typed(answer: str) -> str:
+        return " ".join(str(home / p) for p in answer.split())
+
+    said: list[str] = []
+    answers = ask(_grant_io(typed(read), typed(write), said=said), home=home)
+    assert (answers.read, answers.write) == tuple(
+        tuple(home / p for p in paths) for paths in granted
+    )
+    refusals = [m for m in said if "overlaps" in m]
+    assert len(refusals) == 1
+    assert "grant only the outer one" in refusals[0]
 
 
 def test_a_symlinked_grant_names_the_directory_that_was_checked(home: Path) -> None:

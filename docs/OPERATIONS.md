@@ -351,7 +351,9 @@ down **before** starting; it is the last section here.
    plant a link between the check and the `chgrp` — so run `chmod -R go-w
    <dir>` first and grant again. Symlinks inside are fine: no grant step
    follows a link it meets. A tree of over 100,000 entries is refused rather
-   than walked; grant a smaller one. macOS ACLs are not visible to the check
+   than walked; grant a smaller one. Grants may not overlap: a path equal to,
+   inside or above one already granted, in either list, is refused — grant
+   only the outer one, in one mode. macOS ACLs are not visible to the check
    (`ls -le` shows them), so remove any on a tree before granting it.
 8. Confirm `secrets/` is chief-only and the tree is group-editable by you.
 9. Set `imessage.owner_handles` to your handle, `imessage.self_handles` to
