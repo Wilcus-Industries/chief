@@ -26,7 +26,8 @@ The core stays small on purpose:
   interval schedules cover recurring work.
 - **Tool gate**: code, not prompt. Never/approve lists, with an approval card for
   anything in between. Fails closed.
-- **Budget**: a monthly spend cap with warning and cutoff thresholds.
+- **Budget**: an optional monthly spend cap with a warning threshold; at the
+  cap it refuses turns, or drops to a `downgrade` model if you configure one.
 - **Audit log**: append-only, every tool call and approval.
 - **Web UI** at `http://127.0.0.1:8130` for chat, approvals, and monitors.
   Password protected.
@@ -52,8 +53,10 @@ work.
 **A software swarm.** Chief headless on a Linux box with one job. A lead session
 splits the work, spawns subagents or dedicated sessions for each piece, and they
 coordinate over `send_msg`. Monitors and schedules keep it running without you.
-The tool gate and a budget cap (if you set one) bound it; approve the tools it
-needs up front, since an approval card nobody answers denies itself.
+The tool gate bounds what it can run; approve the tools it needs up front, since
+an approval card nobody answers denies itself. A budget cap bounds spend if you
+set one and configure no `downgrade` model (with one, it switches models and
+keeps going).
 
 ## Install
 
@@ -113,8 +116,7 @@ The agent loop is Chief's own, not a vendor SDK. The default tool set is small
 register anything else, and package install itself is document-driven through
 `shell` rather than a dedicated tool.
 
-Source edits run the done-check before they take effect:
-`uv run pytest && uv run ruff format --check . && uv run ruff check . && uv run mypy .`.
+The done-check: `uv run pytest && uv run ruff format --check . && uv run ruff check . && uv run mypy .`.
 Files are capped at 300 lines so the core stays small enough to read.
 
 More detail is in [DESIGN.md](./DESIGN.md) and [docs/](./docs) (ARCHITECTURE,

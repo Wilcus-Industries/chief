@@ -220,7 +220,7 @@ if it fails to boot (`revert_edits` backs a bad edit out before it ships). No hu
 required; the audit log records everything.
 
 The default native tool set is deliberately small — `read_file`, `grep`,
-`write_file`, `edit_file`, `shell`, `restart`, `load_skill`, `session`,
+`write_file`, `edit_file`, `shell`, `restart`, `revert_edits`, `load_skill`, `session`,
 `switch_model`, `end_turn_silent`, `monitor`, `schedule`, `spawn_agent`,
 `send_msg` — with the
 create/list/delete verbs folded into one action argument on
