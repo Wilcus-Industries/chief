@@ -142,8 +142,9 @@ Notes on specific keys:
   unset means `medium`, and `off` never sends one. `temperature: off` stops
   sending `models.temperature` to it. A bare `off`/`no` counts as off. Effort,
   first match wins: the alias's `effort: off`, then the thread's `/effort
-  <level>` (kept on its session row; `/effort default` clears it, bare `/effort`
-  says what is sent), then the alias's level, then `medium`. Background calls
+  <level>` (kept on its session row; `/effort off` sends none, `/effort default`
+  clears it, bare `/effort` says what is sent), then the alias's level, then
+  `medium`. Background calls
   (compaction, classifiers, the screen) have no thread level. Wire: the
   `openai` kind sends a top-level `reasoning_effort`, the `anthropic` kind
   `output_config.effort`.

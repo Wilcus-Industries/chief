@@ -40,8 +40,8 @@ provider_base_url: https://openrouter.ai/api/v1
 # An alias may also set `effort` — the model's reasoning effort level, passed to
 # the provider as written (low, medium, high, xhigh, max, …; medium when unset)
 # or `off` to never send one — and `temperature: off`. A thread picks its own
-# level with `/effort <level>` (`/effort default` clears it); only `effort: off`
-# here beats that. A provider that refuses a level is retried at medium; one
+# level with `/effort <level>` (`/effort off` sends none, `/effort default`
+# clears it); only `effort: off` here beats that. A provider that refuses a level is retried at medium; one
 # that refuses medium, or a temperature, gets that setting turned off on its
 # alias here automatically, with a dated `# auto:` comment. Example:
 #   provider_backends:

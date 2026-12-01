@@ -191,7 +191,10 @@ class CommandSet:
         return f"model set to {name} for this thread"
 
     async def _effort(self, args: str, message: Message) -> str:
-        """Show THIS thread's reasoning effort, or set it (``default`` clears it)."""
+        """Show or set THIS thread's reasoning effort.
+
+        ``off`` sends none for this thread; ``default`` clears its level.
+        """
         tk, channel = message.thread_key, message.channel
         session = await self._manager.get_or_create(tk, channel)
         alias = self._alias_settings.get(session.model)

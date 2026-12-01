@@ -3,10 +3,10 @@
 It wraps the routed provider (:func:`chief.provider.factory.build_provider`),
 so every caller goes through it. Effort, first match wins: an alias's
 ``effort: off`` never sends one; then the level the caller asked for (a
-thread's ``/effort``); then the alias's own level; then ``medium``. Background
-calls (compaction, classifiers, the screen) ask for none. The temperature is
-sent unless the alias has ``temperature: off`` or its backend is the
-anthropic kind, which never sends one.
+thread's ``/effort``, where ``off`` sends none); then the alias's own level;
+then ``medium``. Background calls (compaction, classifiers, the screen) ask
+for none. The temperature is sent unless the alias has ``temperature: off`` or
+its backend is the anthropic kind, which never sends one.
 
 A setting a provider rejects is retried within the same call, before anything
 was yielded: a refused level falls back to ``medium``; a refused ``medium``
@@ -102,9 +102,8 @@ class SamplingPolicy:
                 model's default); ``temperature`` False never sends it.
         """
         alias = self._alias(model)
-        chosen = (
-            None if alias.effort == OFF else sampling.effort or alias.effort or MEDIUM
-        )
+        requested = sampling.effort or alias.effort or MEDIUM
+        chosen = None if OFF in (alias.effort, requested.lower()) else requested
         temperature = alias.temperature and alias.backend not in self._no_temperature
         sent = Sampling(chosen, sampling.temperature and temperature)
         notes: list[str] = []

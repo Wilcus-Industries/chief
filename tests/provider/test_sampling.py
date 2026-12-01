@@ -104,13 +104,15 @@ OPUS = AliasSpec(backend="proxy", model="claude-opus-4-8")
         (AliasSpec("proxy", "x", effort="high"), None, Sampling("high", True)),
         (AliasSpec("proxy", "x", effort="high"), "xhigh", Sampling("xhigh", True)),
         (AliasSpec("proxy", "x", effort="off"), "xhigh", Sampling(None, True)),
+        (None, "off", Sampling(None, True)),
+        (AliasSpec("proxy", "x", effort="high"), "Off", Sampling(None, True)),
         (AliasSpec("proxy", "x", temperature=False), None, Sampling("medium", False)),
     ],
 )
 async def test_what_a_call_sends(
     alias: AliasSpec | None, thread: str | None, sent: Sampling
 ) -> None:
-    # Config off > the thread's choice > the alias's level > medium.
+    # Config off > the thread's choice (off sends none) > the alias's level > medium.
     backend = Backend()
     policy, _ = make_policy(backend, {"m": alias} if alias else {})
     done = await final(policy, effort=thread)
