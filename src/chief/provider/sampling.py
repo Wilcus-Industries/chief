@@ -5,18 +5,22 @@ so every caller goes through it. Effort, first match wins: an alias's
 ``effort: off`` never sends one; then the level the caller asked for (a
 thread's ``/effort``); then the alias's own level; then ``medium``. Background
 calls (compaction, classifiers, the screen) ask for none. The temperature is
-sent unless the alias has ``temperature: off``.
+sent unless the alias has ``temperature: off`` or its backend is the
+anthropic kind, which never sends one.
 
 A setting a provider rejects is retried within the same call, before anything
 was yielded: a refused level falls back to ``medium``; a refused ``medium``
 drops effort and turns it off for that model, here and in config.yaml, as a
-refused temperature does. What changed rides out on the final
+refused temperature does. A refusal is a 400 whose error message names the
+setting; an echoed model id (``phi-4-reasoning``) and OpenRouter's
+``metadata.raw`` are not read. What changed rides out on the final
 :class:`~chief.provider.base.Completion`.
 """
 
+import json
 import logging
 import re
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Set
 from dataclasses import replace
 from typing import Any
 
@@ -43,6 +47,10 @@ HINT = (
 )
 # Both backends raise "<Name> HTTP <status>: <body>" for a refused request.
 _BAD_REQUEST = re.compile(r"\bHTTP 400: (.*)", re.DOTALL)
+_NAMES_TEMPERATURE = re.compile(r"\btemperature\b", re.IGNORECASE)
+_NAMES_EFFORT = re.compile(
+    r"\b(?:reasoning_effort|output_config|effort|reasoning)\b", re.IGNORECASE
+)
 
 #: Saves ``<setting>: off`` for a model in config.yaml, given the model, the
 #: setting and its alias before the change; True once the file says so.
@@ -53,7 +61,11 @@ class SamplingPolicy:
     """A provider that picks each call's effort and temperature (module doc)."""
 
     def __init__(
-        self, inner: Provider, aliases: dict[str, AliasSpec], turn_off: TurnOff
+        self,
+        inner: Provider,
+        aliases: dict[str, AliasSpec],
+        turn_off: TurnOff,
+        no_temperature: Set[str] = frozenset(),
     ) -> None:
         """Wrap a provider.
 
@@ -62,10 +74,13 @@ class SamplingPolicy:
             aliases: Each model's alias settings. A learned refusal is written
                 into it, so whoever shares it (``/effort``) sees it too.
             turn_off: Saves a learned refusal to config.yaml.
+            no_temperature: Backends that never send a temperature (the
+                anthropic kind), so none of their 400s refuses one.
         """
         self._inner = inner
         self._aliases = aliases
         self._turn_off = turn_off
+        self._no_temperature = no_temperature
 
     async def stream(
         self,
@@ -84,12 +99,12 @@ class SamplingPolicy:
             sampling: ``effort`` is the level the caller asks for (None: the
                 model's default); ``temperature`` False never sends it.
         """
-        alias = self._aliases.get(model)
-        configured = alias.effort if alias else None
-        chosen = None if configured == OFF else sampling.effort or configured or MEDIUM
-        sent = Sampling(
-            chosen, sampling.temperature and (not alias or alias.temperature)
+        alias = self._alias(model)
+        chosen = (
+            None if alias.effort == OFF else sampling.effort or alias.effort or MEDIUM
         )
+        temperature = alias.temperature and alias.backend not in self._no_temperature
+        sent = Sampling(chosen, sampling.temperature and temperature)
         notes: list[str] = []
         while True:
             yielded = False
@@ -111,7 +126,7 @@ class SamplingPolicy:
         self, model: str, error: ProviderError, sent: Sampling, notes: list[str]
     ) -> Sampling:
         """Return what to send after ``error``; re-raise it when no retry helps."""
-        refused = _refused(error, sent)
+        refused = _refused(error, sent, {model, self._alias(model).model})
         if refused == _TEMPERATURE:
             notes.append(self._learn(model, _TEMPERATURE, error))
             return replace(sent, temperature=False)
@@ -127,7 +142,7 @@ class SamplingPolicy:
 
     def _learn(self, model: str, setting: str, error: ProviderError) -> str:
         """Turn ``setting`` off for ``model``, here and in config; return the note."""
-        alias = self._aliases.get(model) or AliasSpec(backend="default", model=model)
+        alias = self._alias(model)
         if setting == _EFFORT:
             self._aliases[model] = replace(alias, effort=OFF)
         else:
@@ -157,25 +172,51 @@ class SamplingPolicy:
         if chosen not in (None, MEDIUM) and sent.effort == MEDIUM:
             rejected = chosen
             notes.append(f"{model} rejected {chosen}; using medium")
-            alias = self._aliases.get(model)
-            if alias is not None and alias.effort == chosen:
+            alias = self._alias(model)
+            if alias.effort == chosen:
                 # The alias's own level: later calls go to medium straight away.
                 self._aliases[model] = replace(alias, effort=MEDIUM)
         if not notes:
             return completion
         return replace(completion, notes=tuple(notes), rejected_effort=rejected)
 
+    def _alias(self, model: str) -> AliasSpec:
+        """``model``'s alias; an unaliased model is the default backend's own."""
+        return self._aliases.get(model) or AliasSpec(backend="default", model=model)
 
-def _refused(error: ProviderError, sent: Sampling) -> str | None:
-    """Name the setting this call sent that a 400 refused, if it names one."""
+
+def _refused(error: ProviderError, sent: Sampling, models: Set[str]) -> str | None:
+    """Name the setting this call sent that a 400's error message names, if any.
+
+    ``models`` are the ids the call went out under; a message echoing one
+    (``phi-4-reasoning`` is not a valid model ID) does not name a setting.
+    """
     match = _BAD_REQUEST.search(str(error))
     if match is None:
         return None
-    body = match.group(1).lower()
+    ids = models | {model.rsplit("/", 1)[-1] for model in models}
+    echoed = "|".join(map(re.escape, sorted(ids, key=len, reverse=True)))
+    message = re.sub(rf"\b(?:{echoed})\b", " ", _message(match.group(1)), flags=re.I)
     # Temperature first: "temperature is not supported with reasoning" refuses
     # the temperature, and dropping it costs the least.
-    if sent.temperature and _TEMPERATURE in body:
+    if sent.temperature and _NAMES_TEMPERATURE.search(message):
         return _TEMPERATURE
-    if sent.effort is not None and (_EFFORT in body or "reasoning" in body):
+    if sent.effort is not None and _NAMES_EFFORT.search(message):
         return _EFFORT
     return None
+
+
+def _message(body: str) -> str:
+    """The message an error body carries; all of it when it is not JSON.
+
+    ``error.message``, a top-level ``message`` or a string ``error``: never
+    OpenRouter's ``metadata.raw`` or the rest of the body.
+    """
+    try:
+        parsed = json.loads(body)
+    except ValueError:
+        return body
+    error = parsed.get("error", parsed) if isinstance(parsed, dict) else parsed
+    if isinstance(error, dict):
+        error = error.get("message")
+    return error if isinstance(error, str) else ""

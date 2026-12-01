@@ -183,13 +183,37 @@ async def test_a_config_write_that_failed_is_not_claimed() -> None:
     assert "turned it off in config.yaml" not in done.notes[0]
 
 
-async def test_a_400_naming_neither_setting_gets_the_hint() -> None:
-    backend = Backend(lambda sent: "context length exceeded")
-    policy, written = make_policy(backend)
+PHI = "microsoft/phi-4-reasoning"
+INVALID_PHI = json.dumps({"error": {"message": f"{PHI} is not a valid model ID"}})
+UPSTREAM_RAW = json.dumps(
+    {
+        "error": {
+            "message": "Provider returned error",
+            "metadata": {"raw": "temperature and reasoning_effort"},
+        }
+    }
+)
+
+
+@pytest.mark.parametrize(
+    ("model", "aliases", "body"),
+    [
+        ("m", {}, "context length exceeded"),
+        (PHI, {}, INVALID_PHI),  # the echoed id names "reasoning"
+        ("phi", {"phi": AliasSpec("default", PHI)}, INVALID_PHI),
+        (PHI, {}, "model Phi-4-reasoning not found"),  # not JSON: all of it is read
+        ("m", {}, UPSTREAM_RAW),  # only the message is read, not metadata.raw
+    ],
+)
+async def test_a_400_whose_message_names_neither_setting_gets_the_hint(
+    model: str, aliases: dict[str, AliasSpec], body: str
+) -> None:
+    backend = Backend(lambda sent: body)
+    policy, written = make_policy(backend, aliases)
     with pytest.raises(ProviderError) as raised:
-        await final(policy)
+        await final(policy, model=model)
     assert str(raised.value).endswith(HINT)
-    assert "context length exceeded" in str(raised.value)
+    assert body in str(raised.value)
     assert (len(backend.sent), written) == (1, [])
 
 

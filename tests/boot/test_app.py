@@ -157,6 +157,26 @@ def test_build_provider_builds_an_anthropic_backend_by_kind() -> None:
     assert real_model == "claude-haiku-5-5"
 
 
+async def test_build_provider_sends_no_temperature_to_an_anthropic_backend() -> None:
+    config = Config(
+        provider_backends={
+            "anthropic": BackendSpec(
+                base_url="https://api.anthropic.com/v1", api_key="k", kind="anthropic"
+            )
+        },
+        provider_aliases={
+            "haiku": AliasSpec(backend="anthropic", model="claude-haiku-5-5")
+        },
+    )
+    policy = build_provider(config)
+    assert isinstance(policy, SamplingPolicy)
+    policy._inner = backend = Backend()
+    for model in ("haiku", "z/glm-4"):
+        async for _ in policy.stream(model=model, messages=[], tools=[]):
+            pass
+    assert [sent.temperature for sent in backend.sent] == [False, True]
+
+
 def test_build_provider_rejects_an_alias_to_an_unknown_backend() -> None:
     config = Config(
         provider_backends={

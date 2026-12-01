@@ -43,7 +43,12 @@ def build_provider(
             config_path, model, setting, alias.backend, alias.model, date.today()
         )
 
-    return SamplingPolicy(_routed(config), table, save_off)
+    anthropic = {
+        name
+        for name, spec in config.provider_backends.items()
+        if spec.kind == "anthropic"
+    }
+    return SamplingPolicy(_routed(config), table, save_off, anthropic)
 
 
 def _routed(config: Config) -> Provider:
