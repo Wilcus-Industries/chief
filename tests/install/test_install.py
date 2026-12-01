@@ -924,9 +924,9 @@ def test_a_failed_step_stops_the_run_rather_than_half_building(
 def home(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[Path]:
-    """An owner-only home outside /tmp, whose every ancestor is the caller's or
-    root's and closed to others: a grant is refused under anything else, and
-    /tmp is world-writable."""
+    """An owner-only home whose ancestors are made to LOOK like the caller's
+    and closed to others (their mode, owner and ACLs are faked; a grant is
+    refused under anything else). Only the home and below are real."""
     assert request.config.cache is not None
     base = request.config.cache.mkdir("grant-homes")
     made = Path(tempfile.mkdtemp(dir=base)).resolve()
@@ -943,12 +943,18 @@ def home(
         monkeypatch.setattr(os, "listxattr", listxattr)
     # Likewise their modes: a dedicated box's checkout is group-writable, and
     # the pytest cache lives inside it.
+    # Only mode and owner: each keeps its own inode, which the overlap check
+    # compares.
     real_stat = os.stat
+    mine = real_stat(made)
 
     def stat_(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        info = real_stat(path, *args, **kwargs)
         if isinstance(path, (str, Path)) and Path(path) in made.parents:
-            path = made
-        return real_stat(path, *args, **kwargs)
+            fields = list(info[:10])
+            fields[0], fields[4] = mine.st_mode, mine.st_uid
+            return os.stat_result(fields)
+        return info
 
     monkeypatch.setattr(os, "stat", stat_)
     yield made
