@@ -540,12 +540,19 @@ What the boundary buys:
   shown and granted. A grant is refused when any directory above it is owned
   by someone other than you or root or writable by others, sticky ones
   included (that account could swap the path, or place its own target, before
-  the `chgrp`), and when anything inside it could carry root's `chgrp -R` /
-  `chmod -R` elsewhere: an entry you do not own, a symlink out of the tree, a
-  file with a second hard link, or a directory others can write. The last
-  means a tree chief already has write access to can never be re-granted as
-  is — chief could plant a link after the check — so the owner revokes the
-  group write first (`install/grant_check.py`, `grant_reason`).
+  the `chgrp`), and when anything inside it would hand chief more than the
+  tree: an entry you do not own, anything writable by others (`chmod g+rX`
+  never removes a write bit), a socket, pipe or device, a POSIX ACL (Linux),
+  or — under a write grant — a file with a second hard link. Symlinks inside
+  are allowed: every grant step leaves a link it meets alone (`chgrp -R -P
+  -h`, `chmod -R`, `find … ! -type l`). A write grant sets setgid while no
+  directory is writable yet, then adds `g+w` deepest first, so nothing turns
+  chief-writable while root still has paths under it to visit. A tree chief
+  already has write access to can never be re-granted as is — chief could
+  plant a link after the check — so the owner revokes the group write first
+  (`install/grant_check.py`, `grant_reason`). **Gap:** macOS ACLs are not
+  visible to the check (no stdlib API reads them), so the owner must not
+  grant a tree that carries one.
 - **Chief cannot choose which account uninstall deletes.** The record naming
   chief's account is sealed by root outside the tree, in a directory chief
   cannot write, and uninstall re-checks its ownership, mode, link count, every

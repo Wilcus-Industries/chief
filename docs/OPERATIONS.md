@@ -341,15 +341,18 @@ down **before** starting; it is the last section here.
 7. Move the tree to its permanent home if it is not there already, and run
    `chief account` from inside it (or re-run `install.sh`). Answer the two file
    grant questions deliberately; the default is none and none is usually right.
-   A grant is refused, naming the path at fault, when anything in or above it
-   could carry it elsewhere: a directory above it that someone else owns or
-   can write (sticky ones like `/tmp` included), an entry inside it you do not
-   own, a symlink inside it pointing out of it, a file with a second hard
-   link, or a directory inside it others can write. That last one is what an
-   earlier *write* grant to chief leaves, and a re-grant of such a tree can
-   never be checked safely — chief could plant a link between the check and
-   the `chgrp` — so run `chmod -R go-w <dir>` first and grant again. A tree of
-   over 100,000 entries is refused rather than walked; grant a smaller one.
+   A grant is refused, naming the path at fault and the next step, when a
+   directory above it is someone else's or writable by others (sticky ones
+   like `/tmp` included), or when something inside it is: not yours, writable
+   by others (`chmod go-w` it), a socket, pipe or device, unreadable to you,
+   or — for a *write* grant only — a file with a second hard link. A directory
+   inside it others can write is what an earlier write grant to chief leaves,
+   and a re-grant of such a tree can never be checked safely — chief could
+   plant a link between the check and the `chgrp` — so run `chmod -R go-w
+   <dir>` first and grant again. Symlinks inside are fine: no grant step
+   follows a link it meets. A tree of over 100,000 entries is refused rather
+   than walked; grant a smaller one. macOS ACLs are not visible to the check
+   (`ls -le` shows them), so remove any on a tree before granting it.
 8. Confirm `secrets/` is chief-only and the tree is group-editable by you.
 9. Set `imessage.owner_handles` to your handle, `imessage.self_handles` to
    chief's new one, and `imessage.owner_db_path` to your own `chat.db` if you
@@ -359,7 +362,8 @@ down **before** starting; it is the last section here.
    stopping chief from reading its own replies back out of your store.
    Reaching your store needs two grants the account plan does not make for you:
    `~/Library/Messages` is `drwx------`, so aim a read grant at it
-   (`sudo chgrp -R chief ~/Library/Messages && sudo chmod -R g+rX ~/Library/Messages`),
+   (`sudo chgrp -R chief ~/Library/Messages && sudo chmod -R g+rX ~/Library/Messages`,
+   from a terminal that has Full Disk Access itself, or macOS refuses it),
    and macOS TCC is **per user** — chief's account needs its own Full Disk
    Access grant, given from chief's own login session in step 10
    (`packages/build-imessage/INSTALL.md` walks the same screen). Without either,

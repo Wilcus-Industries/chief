@@ -81,7 +81,7 @@ def _dirs(io: WizardIO, verb: str, home: Path) -> tuple[Path, ...]:
     for token in raw.split():
         # Resolved once: this exact path is checked and planned.
         path = Path(token).expanduser().resolve()
-        reason = grant_reason(path, home)
+        reason = grant_reason(path, home, write=verb != "read")
         if reason:
             io.say(f"  skipped — {reason}")
             continue

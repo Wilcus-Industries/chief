@@ -118,7 +118,8 @@ def grant_steps(
     """Plan the group permissions for the owner directories chief may reach.
 
     Read grants stop at ``g+rX``; write grants add ``g+w`` and the setgid bit
-    so files chief creates stay in the shared group.
+    so files chief creates stay in the shared group. No step follows a link
+    met while walking.
 
     Args:
         group: The shared group to grant to.
@@ -129,33 +130,55 @@ def grant_steps(
         The steps, in order.
     """
     steps: list[Step] = []
-    for path, mode, verb in (
-        *((p, "g+rX", "read") for p in read),
-        *((p, "g+rwX", "write") for p in write),
-    ):
-        steps.append(
+    for path in read:
+        steps += [
+            _regroup(group, path, "read"),
             Step(
-                f"let chief {verb} {path}",
-                ("chgrp", "-R", group, str(path)),
+                f"apply read permissions to {path}",
+                ("chmod", "-R", "g+rX", str(path)),
                 run_as="root",
-            )
-        )
-        steps.append(
-            Step(
-                f"apply {verb} permissions to {path}",
-                ("chmod", "-R", mode, str(path)),
-                run_as="root",
-            )
-        )
+            ),
+        ]
     for path in write:
-        steps.append(
+        # chmod follows a symlink named as its argument, so nothing may turn
+        # chief-writable while root still has paths under it to visit: setgid
+        # while no directory is writable yet, then g+w bottom-up (-depth), so a
+        # directory opens only once everything inside it is done.
+        steps += [
+            _regroup(group, path, "write"),
             Step(
                 f"keep new files under {path} in the shared group",
                 ("find", str(path), "-type", "d", "-exec", "chmod", "g+s", "{}", "+"),
                 run_as="root",
-            )
-        )
+            ),
+            Step(
+                f"apply write permissions to {path}, deepest first",
+                (
+                    "find",
+                    str(path),
+                    "-depth",
+                    "!",
+                    "-type",
+                    "l",
+                    "-exec",
+                    "chmod",
+                    "g+rwX",
+                    "{}",
+                    "+",
+                ),  # fmt: skip
+                run_as="root",
+            ),
+        ]
     return tuple(steps)
+
+
+def _regroup(group: str, path: Path, verb: str) -> Step:
+    """Give the tree to the group, links themselves rather than their targets."""
+    return Step(
+        f"let chief {verb} {path}",
+        ("chgrp", "-R", "-P", "-h", group, str(path)),
+        run_as="root",
+    )
 
 
 def account_plan(
