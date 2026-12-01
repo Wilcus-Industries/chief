@@ -33,7 +33,8 @@ auto-sent there, whoever triggered the turn**: a peer message, a monitor or cron
 wake, or the owner typing into that thread from the web cockpit. The dispatcher
 runs such a turn *quiet*: no deltas, final text, notice, error reply or command
 answer reaches the adapter; the hub frames still fire, so the cockpit (always the
-owner) sees everything. Tool announcements are skipped there too
+owner) sees everything. Tool announcements are skipped there too, and on every
+iMessage thread, the owner's included: a text per tool call is noise on a phone
 (`gate_surface.channel_announcer`). Reaching a non-owner always takes a
 deliberate, gated tool call. The web cockpit's send-guard confirm still fires on
 such a thread, now to say the reply stays in the cockpit.
@@ -71,7 +72,7 @@ is an approved *anything*.
    `server_login_complete`, the MCP OAuth tools — approved by core rather than by
    config because they only hand the owner a login link or take back what the
    owner pasted (see "MCP OAuth" below)
-3. **ASK + `read_only`** → auto-approved and announced.
+3. **ASK + `read_only`** → auto-approved and announced (except on iMessage).
 4. **ASK otherwise** → approval card. Deliberately *not* announced — the card
    already shows the call, and a second line would double it.
 5. **NEVER** → returns an error *string* to the model, not an exception. The turn
@@ -96,8 +97,8 @@ gate on the next call. The enforcement is the list check above.
 ### read_only is a narrow promise
 
 `ToolSpec.read_only` means "a pure read — no filesystem write, network, state, or
-send". It is the **only** thing that gets auto-approved. Exactly three tools set
-it today: `load_skill`, `read_file`, `grep`. `model_tools.py` leaves it False on
+send". It is the **only** thing that gets auto-approved. Exactly four tools set
+it today: `load_skill`, `read_file`, `grep`, `end_turn_silent`. `model_tools.py` leaves it False on
 purpose and comments why — it is gray by construction, so the gate should ask.
 
 Setting `read_only=True` on a tool is a security change. Treat it as one.

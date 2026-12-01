@@ -4,8 +4,9 @@ NEVER and APPROVED lists decide most calls; read-only tools auto-approve; the
 remaining gray zone raises an approval card (where it lands: ``gate_surface``). From
 a card the owner can approve once or "always allow" a tool, which persists it
 to the approved set (#187). Every call that does *not* raise a card is instead
-announced on the session's surface as it starts, so an approved or "always"
-tool stays visible to the owner instead of running silently. Everything
+announced on the session's surface as it starts (never on an iMessage thread:
+``gate_surface``), so an approved or "always" tool stays visible to the owner
+instead of running silently. Everything
 behavioral lives in prompts — this file only enforces.
 """
 

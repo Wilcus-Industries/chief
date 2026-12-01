@@ -27,7 +27,7 @@ Two repo-wide constraints that shape every recipe:
 
 **`read_only=True` is a security decision**, not a convenience flag — it means the
 gate auto-approves without asking. It means "a pure read: no filesystem write, no
-network, no state, no send." Only three tools set it today. When in doubt, leave
+network, no state, no send." Only four tools set it today. When in doubt, leave
 it False and let the gate ask.
 
 ## Add an owner slash command

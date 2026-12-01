@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from chief.adapters.base import Adapter, Message
 from chief.agent.manager import SessionManager
+from chief.agent.silent_tool import register_end_turn_silent_tool
 from chief.approvals import Approval, ApprovalBroker
 from chief.bus import Event, EventBus
 from chief.dispatch import Dispatcher
@@ -21,11 +22,12 @@ from chief.provider.base import (
     ProviderEvent,
     ReasoningDelta,
     TextDelta,
+    ToolCall,
     ToolSpec,
 )
 from chief.selfedit.recovery import RestartController
 from chief.strangers import StrangerLog
-from chief.tools import Tool, ToolRegistry
+from chief.tools import Tool, ToolContext, ToolRegistry
 from tests.fakes import FakeProvider, text_turn, tool_turn
 
 
@@ -575,3 +577,37 @@ async def test_web_origin_turn_omits_the_rich_final(store: MessageStore) -> None
             "preview": "hello back",
         },
     ]
+
+
+async def test_a_silent_turn_sends_nothing(store: MessageStore) -> None:
+    class Phone(RecordingAdapter):
+        name = "imessage"
+
+    registry = ToolRegistry()
+    register_end_turn_silent_tool(registry)
+    context = ToolContext("+1555", "imessage")
+
+    class Bound(ToolRegistry):
+        def specs(self) -> list[ToolSpec]:
+            return registry.specs()
+
+        async def dispatch(
+            self, call: ToolCall, context_: ToolContext | None = None
+        ) -> str:
+            return await registry.dispatch(call, context)
+
+    manager = SessionManager(
+        provider=FakeProvider([tool_turn("end_turn_silent", {})]),
+        tools_factory=lambda thread, channel: Bound(),
+        store=store,
+        default_model="m",
+        system_prompt="s",
+        max_concurrent=4,
+    )
+    dispatcher = Dispatcher(manager)
+    adapter = Phone()
+    dispatcher.register(adapter)
+    await dispatcher.handle(
+        Message(channel="imessage", sender="owner", thread_key="+1555", text="alert")
+    )
+    assert adapter.sent == []

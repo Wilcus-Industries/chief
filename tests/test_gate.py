@@ -17,7 +17,7 @@ from chief.gate import (
     load_approved,
     save_approved,
 )
-from chief.gate_surface import approval_asker
+from chief.gate_surface import approval_asker, channel_announcer
 from chief.hub import ObserverHub
 from chief.persistence.store import MessageStore
 from chief.provider.base import ToolCall, ToolSpec
@@ -471,3 +471,22 @@ def test_approved_store_round_trips(tmp_path: Path) -> None:
     assert load_approved(path) == {"send", "self_edit"}
     # Stable, sorted on disk.
     assert json.loads(path.read_text()) == ["self_edit", "send"]
+
+
+async def test_tool_calls_are_never_announced_on_an_imessage_thread() -> None:
+    """A "⚙ tool args" text per call is noise on a phone; other owner surfaces
+    still get it."""
+    sent: list[tuple[str, str]] = []
+
+    class _Adapter:
+        async def send(self, thread_key: str, text: str) -> None:
+            sent.append((thread_key, text))
+
+    class _Dispatcher:
+        def adapter(self, channel: str) -> _Adapter:
+            return _Adapter()
+
+    announce = channel_announcer(_Dispatcher(), lambda channel, thread: True)  # type: ignore[arg-type]
+    await announce(ToolContext(thread_key="+15550001111", channel="imessage"), "⚙ x")
+    await announce(ToolContext(thread_key="web:main", channel="web"), "⚙ y")
+    assert sent == [("web:main", "⚙ y")]
