@@ -22,6 +22,8 @@ dependencies = [
     # The MCP client seam (HTTP + stdio) speaks through the official SDK.
     "mcp>=1",
     "pydantic>=2.13.4",
+    # Config writes round-trip config.yaml, keeping the owner's comments.
+    "ruamel-yaml>=0.19.1",
 ]
 
 [project.urls]

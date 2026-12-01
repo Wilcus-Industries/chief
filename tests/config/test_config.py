@@ -3,6 +3,7 @@ deterministic config-writer (``merge_config`` / ``config_apply``)."""
 
 import re
 import traceback
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -16,8 +17,10 @@ from chief.config import (
     load_raw,
     merge_config,
 )
-from chief.config.write import set_dedicated_mode
+from chief.config.write import set_dedicated_mode, turn_off
 from chief.config_apply import main as config_apply_main
+
+TEMPLATE = Path(__file__).parents[2] / "config.default.yaml"
 
 
 def test_defaults_when_no_file(tmp_path: Path) -> None:
@@ -425,6 +428,146 @@ def test_merge_config_refuses_a_duplicated_base(tmp_path: Path) -> None:
     path.write_text("block: {a: 1}\nblock: {a: 2}\n")
     with pytest.raises(ConfigError, match="duplicate key"):
         merge_config({"other": True}, path)
+
+
+def _comment_lines(text: str) -> list[str]:
+    return [line.strip() for line in text.splitlines() if line.strip().startswith("#")]
+
+
+def test_merge_config_keeps_every_comment(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text(TEMPLATE.read_text())
+    merge_config(
+        {"imessage": {"enabled": True, "self_handles": ["+15550001111"]}, "web": 9},
+        path,
+    )
+    merged = path.read_text()
+    assert _comment_lines(merged) == _comment_lines(TEMPLATE.read_text())
+    loaded = yaml.safe_load(merged)
+    assert loaded["imessage"]["enabled"] is True
+    assert loaded["imessage"]["self_handles"] == ["+15550001111"]
+    assert loaded["web"] == 9
+
+
+def test_merge_config_writes_a_string_back_as_a_string(tmp_path: Path) -> None:
+    # The loader reads YAML 1.1, where a bare off or 9:30 is a bool or an int.
+    path = tmp_path / "config.yaml"
+    merge_config({"pkg": {"mode": "off", "at": "9:30", "n": 3}}, path)
+    assert yaml.safe_load(path.read_text())["pkg"] == {
+        "mode": "off",
+        "at": "9:30",
+        "n": 3,
+    }
+
+
+def test_merge_config_refuses_a_write_that_would_not_load(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("web_port: 8130  # kept\n")
+    with pytest.raises(ConfigError, match="web_port"):
+        merge_config({"web_port": "eighty"}, path)
+    assert path.read_text() == "web_port: 8130  # kept\n"
+    assert [p.name for p in tmp_path.iterdir()] == ["config.yaml"]
+
+
+def test_merge_config_keeps_a_file_of_only_comments(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("# chief config\n# nothing set yet")
+    merge_config({"web_port": 9}, path)
+    assert path.read_text() == "# chief config\n# nothing set yet\nweb_port: 9\n"
+
+
+def test_merge_config_refuses_a_file_that_is_not_a_mapping(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("- web_port\n")
+    with pytest.raises(ConfigError, match="mapping"):
+        merge_config({"web_port": 9}, path)
+    assert path.read_text() == "- web_port\n"
+
+
+def test_merge_config_keeps_the_file_mode(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("web_port: 1\n")
+    path.chmod(0o640)
+    merge_config({"web_port": 2}, path)
+    assert path.stat().st_mode & 0o777 == 0o640
+
+
+TODAY = date(2026, 12, 1)
+
+
+def test_turn_off_marks_a_flow_alias_and_keeps_its_comments(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "provider_aliases:\n"
+        "  opus: {backend: proxy, model: claude-opus-4-8}  # via the proxy\n"
+        "  # haiku is native\n"
+        "  haiku: {backend: anthropic, model: claude-haiku-5-5}\n"
+    )
+    assert turn_off(path, "opus", "effort", "proxy", "claude-opus-4-8", TODAY)
+    text = path.read_text()
+    assert "# via the proxy; auto: provider rejected effort (2026-12-01)" in text
+    assert "\n  # haiku is native\n  haiku:" in text
+    alias = load_config(path).provider_aliases["opus"]
+    assert alias == AliasSpec(backend="proxy", model="claude-opus-4-8", effort="off")
+
+
+def test_turn_off_in_a_block_alias_leaves_the_next_comments_in_place(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "provider_aliases:\n"
+        "  opus:\n"
+        "    backend: proxy\n"
+        "    model: claude-opus-4-8\n"
+        "\n"
+        "# The database, below.\n"
+        "db_path: data/chief.db\n"
+    )
+    assert turn_off(path, "opus", "temperature", "proxy", "claude-opus-4-8", TODAY)
+    text = path.read_text()
+    assert "temperature: off  # auto: provider rejected temperature (2026-12-01)" in (
+        text
+    )
+    assert text.endswith("\n\n# The database, below.\ndb_path: data/chief.db\n")
+    assert load_config(path).provider_aliases["opus"].temperature is False
+
+
+def test_turn_off_adds_to_an_existing_comment_on_the_setting(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "provider_aliases:\n"
+        "  opus:\n"
+        "    backend: proxy\n"
+        "    effort: xhigh  # set by hand\n"
+        "    model: claude-opus-4-8\n"
+    )
+    assert turn_off(path, "opus", "effort", "proxy", "claude-opus-4-8", TODAY)
+    assert "# set by hand; auto: provider rejected effort (2026-12-01)" in (
+        path.read_text()
+    )
+    assert load_config(path).provider_aliases["opus"].effort == "off"
+
+
+def test_turn_off_creates_an_alias_for_an_unaliased_model(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    template = TEMPLATE.read_text()
+    path.write_text(template)
+    assert turn_off(path, "z/glm-4", "effort", "default", "z/glm-4", TODAY)
+    assert path.read_text().startswith(template)
+    assert load_config(path).provider_aliases["z/glm-4"] == AliasSpec(
+        backend="default", model="z/glm-4", effort="off"
+    )
+
+
+def test_turn_off_leaves_a_config_that_would_not_load_untouched(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("web_port: eighty\n")
+    assert not turn_off(path, "opus", "effort", "proxy", "m", TODAY)
+    assert path.read_text() == "web_port: eighty\n"
+    assert "web_port" in caplog.text
 
 
 def test_update_autonomy_defaults_to_asking_before_resolving(tmp_path: Path) -> None:

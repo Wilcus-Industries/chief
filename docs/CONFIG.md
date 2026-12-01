@@ -196,8 +196,17 @@ matters because a bare `owner_handles: +15551234567` parses as the integer
 
 ## Writing config programmatically
 
-- **`merge_config(updates, path)`** deep-merges and rewrites `config.yaml`.
-  Recurses into dict/dict, replaces everything else.
+- **`merge_config(updates, path)`** deep-merges into `config.yaml`. Recurses
+  into dict/dict, replaces everything else. It is a ruamel round-trip, so every
+  comment and the layout survive; a new nested key goes first in its block, so
+  the comments above the next section stay put. The file is replaced by an
+  atomic rename (its mode kept) only once the result loads through
+  `load_config`; otherwise it raises `ConfigError` and the file is untouched.
+- **`turn_off(path, alias, setting, …)`** is the same write, used when a
+  provider rejects `effort` or `temperature`: it sets `<setting>: off` on that
+  alias (creating `{backend: default, model: <id>}` for an unaliased model)
+  and ends the line with `# auto: provider rejected <setting> (<date>)`. A
+  failed write is logged, never raised.
 - **`python -m chief.config_apply dotted.key=<yaml-value>`** is the CLI package
   installers must use. The RHS goes through `yaml.safe_load`, so bools, numbers,
   and lists work. It exists so `install.sh` scripts set keys byte-exactly instead

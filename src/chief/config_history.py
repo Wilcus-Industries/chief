@@ -23,6 +23,7 @@ loader must not be able to break the undo too.
 """
 
 import os
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
@@ -213,7 +214,11 @@ def _unused_name(directory: Path, stem: str) -> Path:
 
 
 def write_private(
-    path: Path, data: bytes, mode: int, scratch_dir: Path | None = None
+    path: Path,
+    data: bytes,
+    mode: int,
+    scratch_dir: Path | None = None,
+    check: Callable[[Path], object] | None = None,
 ) -> None:
     """Write ``data`` to ``path`` at ``mode`` by an fsynced temp file and rename.
 
@@ -226,6 +231,8 @@ def write_private(
         mode: Its permission bits.
         scratch_dir: Where the temp file goes; default beside ``path``. It must
             be on the same filesystem as ``path``.
+        check: Runs on the temp file before the rename; when it raises, the
+            temp file is removed and ``path`` is left as it was.
 
     Raises:
         OSError: The write or the rename failed.
@@ -243,5 +250,11 @@ def write_private(
         handle.write(data)
         handle.flush()
         os.fsync(handle.fileno())
+    if check is not None:
+        try:
+            check(tmp)
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            raise
     tmp.chmod(mode)
     os.replace(tmp, path)
