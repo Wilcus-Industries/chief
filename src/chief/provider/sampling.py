@@ -34,8 +34,8 @@ from chief.provider.base import (
 logger = logging.getLogger(__name__)
 
 MEDIUM = "medium"
-EFFORT = "effort"
-TEMPERATURE = "temperature"
+_EFFORT = "effort"
+_TEMPERATURE = "temperature"
 #: Appended to a refused request the policy could not act on.
 HINT = (
     "if this model rejects effort or temperature, set effort: off / "
@@ -112,14 +112,14 @@ class SamplingPolicy:
     ) -> Sampling:
         """Return what to send after ``error``; re-raise it when no retry helps."""
         refused = _refused(error, sent)
-        if refused == TEMPERATURE:
-            notes.append(self._learn(model, TEMPERATURE, error))
+        if refused == _TEMPERATURE:
+            notes.append(self._learn(model, _TEMPERATURE, error))
             return replace(sent, temperature=False)
-        if refused == EFFORT and sent.effort != MEDIUM:
+        if refused == _EFFORT and sent.effort != MEDIUM:
             logger.info("%s refused effort %s; retrying at medium", model, sent.effort)
             return replace(sent, effort=MEDIUM)
-        if refused == EFFORT:
-            notes.append(self._learn(model, EFFORT, error))
+        if refused == _EFFORT:
+            notes.append(self._learn(model, _EFFORT, error))
             return replace(sent, effort=None)
         if _BAD_REQUEST.search(str(error)):
             raise ProviderError(f"{error} — {HINT}") from error
@@ -128,7 +128,7 @@ class SamplingPolicy:
     def _learn(self, model: str, setting: str, error: ProviderError) -> str:
         """Turn ``setting`` off for ``model``, here and in config; return the note."""
         alias = self._aliases.get(model) or AliasSpec(backend="default", model=model)
-        if setting == EFFORT:
+        if setting == _EFFORT:
             self._aliases[model] = replace(alias, effort=OFF)
         else:
             self._aliases[model] = replace(alias, temperature=False)
@@ -174,8 +174,8 @@ def _refused(error: ProviderError, sent: Sampling) -> str | None:
     body = match.group(1).lower()
     # Temperature first: "temperature is not supported with reasoning" refuses
     # the temperature, and dropping it costs the least.
-    if sent.temperature and TEMPERATURE in body:
-        return TEMPERATURE
-    if sent.effort is not None and (EFFORT in body or "reasoning" in body):
-        return EFFORT
+    if sent.temperature and _TEMPERATURE in body:
+        return _TEMPERATURE
+    if sent.effort is not None and (_EFFORT in body or "reasoning" in body):
+        return _EFFORT
     return None

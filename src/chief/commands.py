@@ -197,14 +197,14 @@ class CommandSet:
         alias = self._alias_settings.get(session.model)
         configured = alias.effort if alias else None
         off = f"config has {session.model} effort off"
-        if args and args != "default":
+        if args == "default":
+            await self._manager.set_effort(tk, channel, None)
+        elif args:
             await self._manager.set_effort(tk, channel, args)
             reply = f"effort set to {args} for this thread"
             if configured == OFF:
                 reply += f" — it applies after switching models: {off}"
             return reply
-        if args:
-            await self._manager.set_effort(tk, channel, None)
         if session.effort:
             line = f"effort: {session.effort} (this thread)"
         elif configured not in (None, OFF):

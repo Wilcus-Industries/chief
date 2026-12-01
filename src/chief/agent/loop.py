@@ -114,11 +114,13 @@ async def run_turn(
     notes: list[str] = []
     rejected: str | None = None
 
-    def finish(text: str, *, silent: bool = False, last_prompt: int = 0) -> TurnResult:
+    def finish(
+        text: str, *, silent: bool = False, prompt_tokens: int = 0
+    ) -> TurnResult:
         return TurnResult(
             text=text,
             usage=usage,
-            last_prompt_tokens=last_prompt,
+            last_prompt_tokens=prompt_tokens,
             silent=silent,
             notes=tuple(notes),
             rejected_effort=rejected,
@@ -146,7 +148,7 @@ async def run_turn(
         inbox = injections if iteration < max_iterations - 1 else None
         if not completion.tool_calls:
             if inbox is None or not inbox.pending():
-                return finish(completion.text, last_prompt=last_prompt)
+                return finish(completion.text, prompt_tokens=last_prompt)
             if on_interim is not None and completion.text:
                 await on_interim(completion.text)
         elif await _dispatch_calls(

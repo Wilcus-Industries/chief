@@ -236,6 +236,7 @@ def write_private(
 
     Raises:
         OSError: The write or the rename failed.
+        Exception: Whatever ``check`` raised, once the temp file is gone.
     """
     # Created at 0600 rather than chmod'd after the write: these files hold
     # ``owner_handles``, and a plain write would sit at the umask default for
