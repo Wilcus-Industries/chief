@@ -443,10 +443,81 @@ def test_a_retried_reset_never_overwrites_an_uncommitted_edit(
     repo, good = owe_a_reset(tmp_path)
     (repo / "notes.txt").write_text("owner is mid-fix\n")
 
-    rollback_if_marked(repo)
+    bad = git(repo, "rev-parse", "HEAD").strip()
+
+    assert rollback_if_marked(repo) == ""
 
     assert (repo / "notes.txt").read_text() == "owner is mid-fix\n"
-    assert not (repo / MARKER_NAME).exists()
+    # Still owed for the same HEAD: dropped only once the owner commits.
+    owed = json.loads((repo / MARKER_NAME).read_text())
+    assert owed["rollback_to"] == good and owed["head"] == bad
+
+
+def test_a_retry_while_git_is_still_locked_keeps_the_undo_owed(
+    tmp_path: Path,
+) -> None:
+    """The relaunch comes seconds later, often with the lock still there; a
+    failed retry dropping the undo would leave nothing for when it clears."""
+    repo = make_repo(tmp_path / "repo")
+    good = git(repo, "rev-parse", "HEAD").strip()
+    (repo / "notes.txt").write_text("bad code\n")
+    git(repo, "commit", "-am", "self-edit: bad")
+    bad = git(repo, "rev-parse", "HEAD").strip()
+    marker(repo, rollback_to=good, committed=True, config_snapshot=None)
+    lock = repo / ".git" / "index.lock"
+    lock.write_text("")
+    assert rollback_if_marked(repo) == ""
+
+    assert rollback_if_marked(repo) == ""
+
+    owed = json.loads((repo / MARKER_NAME).read_text())
+    assert owed["rollback_to"] == good and owed["head"] == bad
+    lock.unlink()
+    assert good in rollback_if_marked(repo)
+    assert (repo / "notes.txt").read_text() == "committed\n"
+
+
+def test_a_reset_already_done_is_not_redone_on_the_next_failed_boot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The kept marker could not be rewritten, so the next failed boot finds
+    the old one. HEAD is already on its target: reporting the code as rolled
+    back again would re-exec forever."""
+    repo = make_repo(tmp_path / "repo")
+    good = git(repo, "rev-parse", "HEAD").strip()
+    config = repo / "config.yaml"
+    config.write_text("good\n")
+    snap = snapshot(config, repo / "data" / "config-history", at(1))
+    config.write_text("bad\n")
+    (repo / "notes.txt").write_text("bad code\n")
+    git(repo, "commit", "-am", "self-edit: bad")
+    marker(repo, rollback_to=good, committed=True, config_snapshot=str(snap))
+
+    def full_disk(*args: object, **kwargs: object) -> None:
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr("chief.selfedit.rollback.restore_snapshot", full_disk)
+    monkeypatch.setattr("chief.selfedit.rollback.write_private", full_disk)
+    assert good in rollback_if_marked(repo)
+
+    assert rollback_if_marked(repo) == ""
+    assert git(repo, "rev-parse", "HEAD").strip() == good
+
+
+def test_a_git_that_cannot_run_still_lets_the_config_half_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config, history, good = booted(tmp_path)
+    config.write_text("bad\n")
+    marker(tmp_path, rollback_to="cafe1234", committed=True, config_snapshot=str(good))
+
+    def hung(*args: object, **kwargs: object) -> None:
+        raise subprocess.TimeoutExpired(["git"], 60)
+
+    monkeypatch.setattr("chief.selfedit.rollback.run_git", hung)
+
+    assert "config.yaml is back" in rollback_if_marked(tmp_path, None, lambda a: None)
+    assert config.read_text() == "good\n"
 
 
 def test_a_retried_reset_keeps_an_edit_to_an_untouched_file(tmp_path: Path) -> None:

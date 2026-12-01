@@ -39,7 +39,10 @@ def rollback_if_marked(
     """After a failed boot, undo whatever the marked restart changed.
 
     Committed repo files rewind with ``git reset --hard``, only when the marker
-    records a commit. The config is put back from the snapshot the marker
+    records a commit and HEAD is not already there. A reset that failed is kept
+    owed with the HEAD it was undoing, and retried on a later boot with
+    ``git reset --keep`` (never over a local edit) only while HEAD is still
+    that commit. The config is put back from the snapshot the marker
     names; a marker that names none (written before snapshots were recorded)
     falls back to the newest in ``config_history``. Neither half raises, so one
     failing never skips the other. The marker is removed once every owed half
@@ -126,6 +129,10 @@ def _undo_code(
         return "", {}
     retry = "head" in record
     head = _head(repo_root)
+    if head is not None and head == target:
+        # Already undone (a marker that could not be rewritten after the reset
+        # worked): counting it again would re-exec into the same failure forever.
+        return "", {}
     if retry and head != record["head"]:
         # An owed reset kept from an earlier boot: the owner has moved HEAD
         # since (fixing by hand), so resetting now would rewind their work.
@@ -135,14 +142,18 @@ def _undo_code(
     # ``--keep`` refuses rather than overwrite a local edit.
     if _reset(repo_root, str(target), run, "--keep" if retry else "--hard"):
         return f"the code is back on {target}", {}
-    if retry:
-        logger.error("the retried reset was refused; dropping the code undo")
-        return "", {}
-    return "", {"rollback_to": target, "committed": True, "head": head}
+    # Still owed for this HEAD (a lock that outlives the relaunch, or a local
+    # edit); dropped only once the owner moves HEAD.
+    owed_head = record["head"] if retry else head
+    return "", {"rollback_to": target, "committed": True, "head": owed_head}
 
 
 def _head(repo_root: Path) -> str | None:
-    result = run_git(repo_root, "rev-parse", "HEAD", timeout=RESET_TIMEOUT_SECONDS)
+    try:
+        result = run_git(repo_root, "rev-parse", "HEAD", timeout=RESET_TIMEOUT_SECONDS)
+    except (subprocess.SubprocessError, OSError):
+        logger.exception("could not read HEAD")
+        return None
     return result.stdout.strip() if result.returncode == 0 else None
 
 
