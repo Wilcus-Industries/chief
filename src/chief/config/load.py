@@ -107,6 +107,7 @@ _JUDGED = {
     "imessage_mode": coerce.imessage_mode,
     "update_autonomy": coerce.autonomy,
     "provider_backends": coerce.backends,
+    "provider_aliases": coerce.aliases,
     "stream_channel_defaults": coerce.stream_channel_defaults,
 }
 _MISSING = object()

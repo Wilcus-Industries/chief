@@ -6,15 +6,20 @@ boot" judgements. Everything here raises :class:`ConfigError` rather than
 coercing a value whose wrong reading would fail silently later.
 """
 
+import logging
 import os
 from pathlib import Path
 from typing import Any
 
-from chief.config.schema import BackendSpec, ConfigError
+from chief.config.schema import OFF, BackendSpec, ConfigError
 from chief.policy import DEFAULT_CHANNEL_DEFAULTS, StreamPolicy
+
+logger = logging.getLogger(__name__)
 
 AUTONOMY_VALUES = ("off", "clean-only", "full")
 IMESSAGE_MODES = ("self", "dedicated")
+# Backend keys from before sampling moved onto each alias.
+_LEGACY_BACKEND_KEYS = ("send_temperature", "reasoning_effort")
 
 
 def read_secret(path: Path) -> str:
@@ -155,8 +160,10 @@ def backends(raw: Any) -> dict[str, BackendSpec]:
             or no base URL.
     """
     out: dict[str, BackendSpec] = {}
+    legacy: list[str] = []
     for name, raw_spec in mapping(raw, "provider_backends").items():
         spec = mapping(raw_spec, f"provider_backends.{name}")
+        legacy += [f"{name}.{key}" for key in _LEGACY_BACKEND_KEYS if key in spec]
         kind = str(spec.get("kind", "openai"))
         if kind not in BACKEND_KINDS:
             raise ConfigError(
@@ -169,6 +176,42 @@ def backends(raw: Any) -> dict[str, BackendSpec]:
         out[name] = BackendSpec(
             base_url=str(base_url), api_key=_backend_key(spec), kind=kind
         )
+    if legacy:
+        logger.warning(
+            "provider_backends: %s no longer do anything — set effort / "
+            "temperature on each model's alias instead (docs/CONFIG.md)",
+            ", ".join(legacy),
+        )
+    return out
+
+
+def aliases(raw: Any) -> dict[str, dict[str, Any]]:
+    """Coerce ``provider_aliases``, reading an alias's YAML ``off`` effort as off.
+
+    Args:
+        raw: The raw ``provider_aliases`` mapping.
+
+    Returns:
+        Each alias's mapping with ``effort`` normalized; its shape is left to
+        the schema (``temperature: off`` is already a bool there).
+
+    Raises:
+        ConfigError: If an alias is not a mapping, or its effort is a bare
+            on/true, which names no level.
+    """
+    out: dict[str, dict[str, Any]] = {}
+    for name, raw_spec in mapping(raw, "provider_aliases").items():
+        spec = dict(mapping(raw_spec, f"provider_aliases.{name}"))
+        effort = spec.get("effort")
+        # YAML reads a bare ``off``/``no`` as False, which is what the owner meant.
+        if effort is False or (isinstance(effort, str) and effort.lower() == OFF):
+            spec["effort"] = OFF
+        elif effort is True:
+            raise ConfigError(
+                f"provider_aliases.{name}.effort: YAML read a bare on/true, which "
+                "names no level — quote the level you meant, or write off"
+            )
+        out[name] = spec
     return out
 
 

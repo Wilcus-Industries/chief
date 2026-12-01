@@ -133,7 +133,9 @@ Notes on specific keys:
   `base_url`, fails boot. The anthropic backend prices calls from a built-in
   per-model table (`chief.provider.anthropic_wire.PRICES`); an unlisted model
   is budgeted at the table's top rate (with a one-time warning), never 0. It
-  sends no `temperature` — newer Claude models fix their own sampling.
+  sends no `temperature` — newer Claude models fix their own sampling. A
+  backend's old `send_temperature` / `reasoning_effort` keys are ignored with
+  one boot warning; sampling now lives on each alias (below).
 - **`gate.approved` accepts `"*"`** to approve every tool; `gate.never` still wins.
 - **`imessage.enabled` also requires `sys.platform == "darwin"`.**
 - **`imessage.mode` picks which Apple ID chief speaks as** — `self` (default,

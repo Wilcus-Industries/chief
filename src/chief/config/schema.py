@@ -51,12 +51,23 @@ class BackendSpec:
     kind: str = "openai"
 
 
+#: An alias's ``effort`` / ``temperature`` value meaning "never send it".
+OFF = "off"
+
+
 @dataclass(frozen=True)
 class AliasSpec:
-    """A typed model name mapped onto ``(backend, real model id)`` for routing."""
+    """A typed model name mapped onto ``(backend, real model id)`` for routing.
+
+    ``effort`` is the model's default reasoning effort, passed to the provider
+    unvalidated, or :data:`OFF` to never send one; None leaves it to the
+    shipped default. ``temperature`` False never sends ``models.temperature``.
+    """
 
     backend: str
     model: str
+    effort: str | None = None
+    temperature: bool = True
 
 
 @dataclass(frozen=True)

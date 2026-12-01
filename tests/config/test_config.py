@@ -193,6 +193,69 @@ def test_openai_backend_without_base_url_fails_boot(tmp_path: Path) -> None:
         load_config(tmp_path / "config.yaml")
 
 
+def test_legacy_backend_sampling_keys_are_ignored_with_one_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A box's config still carries these from an old self-edit; sampling now
+    # lives on each alias, and an unknown key must never fail the boot.
+    (tmp_path / "config.yaml").write_text(
+        "provider_backends:\n"
+        "  proxy: {base_url: http://h/v1, send_temperature: false,"
+        " reasoning_effort: high}\n"
+        "  other: {base_url: http://o/v1, reasoning_effort: low}\n"
+    )
+    config = load_config(tmp_path / "config.yaml")
+    assert config.provider_backends["proxy"].base_url == "http://h/v1"
+    warned = [r for r in caplog.records if "no longer" in r.getMessage()]
+    assert len(warned) == 1
+    named = (
+        "proxy.send_temperature",
+        "proxy.reasoning_effort",
+        "other.reasoning_effort",
+    )
+    assert all(key in warned[0].getMessage() for key in named)
+
+
+def test_alias_effort_and_temperature_default_to_unset_and_sent(
+    tmp_path: Path,
+) -> None:
+    _write_routing_config(tmp_path / "config.yaml")
+    alias = load_config(tmp_path / "config.yaml").provider_aliases["opus"]
+    assert (alias.effort, alias.temperature) == (None, True)
+
+
+@pytest.mark.parametrize("written", ["off", "Off", "no", "false", "'off'", "'OFF'"])
+def test_alias_off_reads_as_off_however_yaml_types_it(
+    tmp_path: Path, written: str
+) -> None:
+    # YAML 1.1 reads a bare off/no as False, which is what the owner meant.
+    (tmp_path / "config.yaml").write_text(
+        "provider_aliases:\n"
+        f"  glm: {{backend: default, model: z/glm-4, effort: {written},"
+        f" temperature: {written}}}\n"
+    )
+    alias = load_config(tmp_path / "config.yaml").provider_aliases["glm"]
+    assert alias.effort == "off"
+    assert alias.temperature is False
+
+
+def test_alias_effort_level_is_passed_through_unvalidated(tmp_path: Path) -> None:
+    (tmp_path / "config.yaml").write_text(
+        "provider_aliases:\n  opus: {backend: proxy, model: m, effort: xhigh}\n"
+    )
+    assert load_config(tmp_path / "config.yaml").provider_aliases["opus"].effort == (
+        "xhigh"
+    )
+
+
+def test_alias_effort_on_names_no_level(tmp_path: Path) -> None:
+    (tmp_path / "config.yaml").write_text(
+        "provider_aliases:\n  opus: {backend: proxy, model: m, effort: on}\n"
+    )
+    with pytest.raises(ConfigError, match=r"provider_aliases\.opus\.effort"):
+        load_config(tmp_path / "config.yaml")
+
+
 def test_owner_handles_bare_numeric_scalar_raises_clear_error(
     tmp_path: Path,
 ) -> None:
