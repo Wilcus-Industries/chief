@@ -104,6 +104,7 @@ class SessionManager:
                 soul_reader=self._soul_reader,
                 hooks=self._hooks,
                 hooks_timeout_seconds=self._hooks_timeout_seconds,
+                effort=await self._store.effort_override(thread_key),
             )
             self._sessions[thread_key] = session
             return session
@@ -198,6 +199,21 @@ class SessionManager:
         session = await self.get_or_create(thread_key, channel)
         session.model = model
         await self._store.set_model_override(thread_key, model)
+
+    async def set_effort(
+        self, thread_key: str, channel: str, effort: str | None
+    ) -> None:
+        """Set or clear a thread's reasoning effort, live and persisted.
+
+        Args:
+            thread_key: Thread to set it on.
+            channel: Channel the thread belongs to.
+            effort: The level its calls ask for from now on; None returns the
+                thread to its model's default.
+        """
+        session = await self.get_or_create(thread_key, channel)
+        session.effort = effort
+        await self._store.set_effort_override(thread_key, effort)
 
     async def compact(self, thread_key: str) -> str:
         """Force-compact one thread now (``/compact`` and nightly autocompact).

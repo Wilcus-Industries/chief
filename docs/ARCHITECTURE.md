@@ -113,7 +113,8 @@ through the adapter named on the `Message` that started it.
   is `src/chief/tools/shell/service.py` over `src/chief/tools/shell/host.py` +
   `src/chief/tools/shell/frame.py`.
 - **Owner slash commands** — `CommandSet` in `src/chief/commands.py` (`/help`,
-  `/clear`, `/prune`, `/model`, `/compact`, `/context`, `/tasks`, `/cancel <id>`, …). These run *before* a turn.
+  `/clear`, `/prune`, `/model`, `/effort`, `/compact`, `/context`, `/tasks`,
+  `/cancel <id>`, …). These run *before* a turn.
 - **Packages** — bundled under `packages/`, cloned under `data/packages/`; loader
   is `src/chief/pkg/loader.py`. Discover with `chief-pkg` (`src/chief/pkg/cli.py`).
   Install/uninstall are **document-driven** — follow the package's `INSTALL.md`

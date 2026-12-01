@@ -136,6 +136,26 @@ Notes on specific keys:
   sends no `temperature` — newer Claude models fix their own sampling. A
   backend's old `send_temperature` / `reasoning_effort` keys are ignored with
   one boot warning; sampling now lives on each alias (below).
+- **`provider_aliases.<n>.effort` / `.temperature`** pick what calls to that
+  model send (`chief.provider.sampling`). `effort` is the model's default
+  reasoning effort, passed through unvalidated (`low` … `xhigh`, `max`, …);
+  unset means `medium`, and `off` never sends one. `temperature: off` stops
+  sending `models.temperature` to it. A bare `off`/`no` counts as off. Effort,
+  first match wins: the alias's `effort: off`, then the thread's `/effort
+  <level>` (kept on its session row; `/effort default` clears it, bare `/effort`
+  says what is sent), then the alias's level, then `medium`. Background calls
+  (compaction, classifiers, the screen) have no thread level. Wire: the
+  `openai` kind sends a top-level `reasoning_effort`, the `anthropic` kind
+  `output_config.effort`.
+- **A refused setting turns itself off.** On an HTTP 400 whose body names
+  `effort` or `reasoning`, the same call retries at `medium`; the thread's
+  `/effort` is cleared and the owner told `<model> rejected <level>; using
+  medium`. If `medium` is refused too, it retries without effort and
+  `turn_off` writes `effort: off` on that model's alias (an unaliased model
+  gets `{backend: default, model: <id>}`): `<model> doesn't take effort; turned
+  it off in config.yaml`. A 400 naming `temperature` does the same for the
+  temperature. Any other 400 reaches the owner with a hint to set those by
+  hand.
 - **`gate.approved` accepts `"*"`** to approve every tool; `gate.never` still wins.
 - **`imessage.enabled` also requires `sys.platform == "darwin"`.**
 - **`imessage.mode` picks which Apple ID chief speaks as** — `self` (default,

@@ -34,6 +34,9 @@ class TurnResult:
             never keeps).
         silent: The model ended the turn with ``end_turn_silent``: there is
             no reply to send.
+        notes: What the turn's model calls found a provider refusing
+            (``Completion.notes``), for the owner.
+        rejected_effort: An effort level a provider refused during the turn.
     """
 
     text: str
@@ -41,6 +44,8 @@ class TurnResult:
     notice: str | None = None
     last_prompt_tokens: int = 0
     silent: bool = False
+    notes: tuple[str, ...] = ()
+    rejected_effort: str | None = None
 
 
 @dataclass(frozen=True)

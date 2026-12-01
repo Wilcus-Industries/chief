@@ -393,3 +393,27 @@ async def test_refused_silent_calls_do_not_use_up_the_repeat_limit() -> None:
         on_delta=DeltaSink(),
     )
     assert result.silent
+
+
+async def test_sampling_notes_from_every_call_reach_the_turn_result() -> None:
+    call = ToolCall(id="c1", name="echo", arguments={"text": "x"})
+    refused = "m rejected max; using medium"
+    no_temperature = "m doesn't take temperature; turned it off in config.yaml"
+    first = Completion(
+        text="", tool_calls=(call,), notes=(refused,), rejected_effort="max"
+    )
+    provider = FakeProvider(
+        [[first], [Completion(text="done", notes=(no_temperature,))]]
+    )
+    result = await run_turn(
+        provider=provider,
+        model="m",
+        messages=[{"role": "user", "content": "go"}],
+        tools=echo_registry(),
+        on_delta=DeltaSink(),
+        effort="max",
+    )
+    assert result.notes == (refused, no_temperature)
+    assert result.rejected_effort == "max"
+    # A level the provider refused is not asked for again within the turn.
+    assert [sampling.effort for sampling in provider.samplings] == ["max", None]

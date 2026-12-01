@@ -100,6 +100,22 @@ async def test_crossing_warn_threshold_sets_notice(
     assert "warn" in result.notice
 
 
+async def test_a_sampling_note_follows_the_budget_notice(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    budget = make_budget(engine, cap=1.0)
+    note = "big-model doesn't take effort; turned it off in config.yaml"
+    provider = FakeProvider(
+        [[Completion(text="pricey", usage=Usage(cost=0.9), notes=(note,))]]
+    )
+    session = await make_manager(provider, store, budget).get_or_create("cli:t", "cli")
+    result = await session.run_turn("hi", noop_delta)
+    assert result.notice is not None
+    warning, told = result.notice.split("\n")
+    assert "warn" in warning
+    assert told == note
+
+
 async def test_turn_cost_is_recorded(engine: AsyncEngine, store: MessageStore) -> None:
     budget = make_budget(engine, cap=10.0)
     provider = FakeProvider([costed_turn("ok", 0.25)])

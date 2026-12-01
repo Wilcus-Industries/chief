@@ -10,6 +10,7 @@ from chief.agent.manager import SessionManager
 from chief.bus import EventBus
 from chief.classifiers import Classifier, ClassifierRegistry
 from chief.commands import CommandSet
+from chief.config import AliasSpec
 from chief.cron.service import CronService
 from chief.dispatch import Dispatcher
 from chief.monitors.service import MonitorService
@@ -48,7 +49,10 @@ def make_commands_with_compactor(
 
 
 def make_commands(
-    provider: FakeProvider, store: MessageStore, factory: SessionFactory
+    provider: FakeProvider,
+    store: MessageStore,
+    factory: SessionFactory,
+    alias_settings: dict[str, AliasSpec] | None = None,
 ) -> tuple[CommandSet, SessionManager, MonitorService, CronService]:
     manager = SessionManager(
         provider=provider,
@@ -66,7 +70,12 @@ def make_commands(
     )
     cron = CronService(factory, _no_wake)
     commands = CommandSet(
-        manager, monitors, cron, store=store, model_aliases=frozenset({"opus"})
+        manager,
+        monitors,
+        cron,
+        store=store,
+        model_aliases=frozenset({"opus"}),
+        alias_settings=alias_settings,
     )
     return commands, manager, monitors, cron
 
@@ -97,7 +106,7 @@ async def test_help_lists_commands(engine: AsyncEngine, store: MessageStore) -> 
     commands, *_ = make_commands(FakeProvider([]), store, make_session_factory(engine))
     reply = await commands.run(msg("/help"))
     assert isinstance(reply, str)
-    for name in ("/help", "/monitors", "/schedules", "/model", "/compact"):
+    for name in ("/help", "/monitors", "/schedules", "/model", "/effort", "/compact"):
         assert name in reply
 
 
@@ -144,6 +153,49 @@ async def test_model_command_shows_and_sets_with_persistence(
     commands2, manager2, *_ = make_commands(provider, store, factory)
     resumed = await manager2.get_or_create("cli:t", "cli")
     assert resumed.model == "big/model"
+
+
+async def test_effort_command_shows_sets_and_clears_the_thread_level(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    factory = make_session_factory(engine)
+    commands, *_ = make_commands(FakeProvider([]), store, factory)
+    assert await commands.run(msg("/effort")) == "effort: medium (default)"
+    assert await commands.run(msg("/effort xhigh")) == (
+        "effort set to xhigh for this thread"
+    )
+    assert await commands.run(msg("/effort")) == "effort: xhigh (this thread)"
+    assert await store.effort_override("cli:t") == "xhigh"
+    assert await commands.run(msg("/effort default")) == "effort: medium (default)"
+    assert await store.effort_override("cli:t") is None
+
+
+async def test_effort_command_shows_the_models_configured_level(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    aliases = {"default-model": AliasSpec("proxy", "real", effort="high")}
+    factory = make_session_factory(engine)
+    commands, *_ = make_commands(FakeProvider([]), store, factory, aliases)
+    assert await commands.run(msg("/effort")) == "effort: high (config)"
+
+
+async def test_effort_command_says_when_config_keeps_effort_off(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    aliases = {"default-model": AliasSpec("default", "default-model", effort="off")}
+    factory = make_session_factory(engine)
+    commands, *_ = make_commands(FakeProvider([]), store, factory, aliases)
+    off = "config has default-model effort off"
+    assert await commands.run(msg("/effort")) == (
+        f"effort: medium (default) — not sent: {off}"
+    )
+    assert await commands.run(msg("/effort high")) == (
+        f"effort set to high for this thread — it applies after switching models: {off}"
+    )
+    assert await commands.run(msg("/effort")) == (
+        f"effort: high (this thread) — not sent: {off}"
+    )
+    assert await store.effort_override("cli:t") == "high"
 
 
 async def test_model_command_rejects_a_name_that_routes_nowhere(

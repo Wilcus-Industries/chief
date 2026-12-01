@@ -4,15 +4,17 @@ Parsed before agent dispatch, so they work even when a session is wedged or
 burning money. No model call is ever involved.
 """
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import replace
 
 from chief.adapters.base import Message
 from chief.agent.manager import SessionManager
+from chief.config import OFF, AliasSpec
 from chief.cron.service import CronService
 from chief.monitors.service import MonitorService
 from chief.persistence.store import MessageStore
 from chief.provider.model_names import UnknownModelError, validate_model_name
+from chief.provider.sampling import MEDIUM
 from chief.skills import SkillLibrary
 from chief.subagents.pool import SubagentPool
 
@@ -31,6 +33,7 @@ class CommandSet:
         skills: SkillLibrary | None = None,
         model_aliases: frozenset[str] = frozenset(),
         pool: SubagentPool | None = None,
+        alias_settings: Mapping[str, AliasSpec] | None = None,
     ) -> None:
         """Create the command set with its built-ins registered.
 
@@ -42,6 +45,8 @@ class CommandSet:
             skills: Library whose skills double as commands.
             model_aliases: Aliases ``/model`` accepts besides full model names.
             pool: Subagent pool; ``/tasks`` and ``/cancel`` exist only with it.
+            alias_settings: Each model's live alias settings, which ``/effort``
+                reports (the sampling policy keeps them current).
         """
         self._manager = manager
         self._monitors = monitors
@@ -50,11 +55,13 @@ class CommandSet:
         self._skills = skills
         self._model_aliases = model_aliases
         self._pool = pool
+        self._alias_settings = alias_settings or {}
         self._commands: dict[str, CommandHandler] = {
             "help": self._help,
             "monitors": self._list_monitors,
             "schedules": self._list_schedules,
             "model": self._model,
+            "effort": self._effort,
             "clear": self._clear,
             "prune": self._prune,
             "compact": self._compact,
@@ -182,3 +189,26 @@ class CommandSet:
             return f"error: {exc}"
         await self._manager.set_model(message.thread_key, message.channel, name)
         return f"model set to {name} for this thread"
+
+    async def _effort(self, args: str, message: Message) -> str:
+        """Show THIS thread's reasoning effort, or set it (``default`` clears it)."""
+        tk, channel = message.thread_key, message.channel
+        session = await self._manager.get_or_create(tk, channel)
+        alias = self._alias_settings.get(session.model)
+        configured = alias.effort if alias else None
+        off = f"config has {session.model} effort off"
+        if args and args != "default":
+            await self._manager.set_effort(tk, channel, args)
+            reply = f"effort set to {args} for this thread"
+            if configured == OFF:
+                reply += f" — it applies after switching models: {off}"
+            return reply
+        if args:
+            await self._manager.set_effort(tk, channel, None)
+        if session.effort:
+            line = f"effort: {session.effort} (this thread)"
+        elif configured not in (None, OFF):
+            line = f"effort: {configured} (config)"
+        else:
+            line = f"effort: {MEDIUM} (default)"
+        return f"{line} — not sent: {off}" if configured == OFF else line

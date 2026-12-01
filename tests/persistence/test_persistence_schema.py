@@ -14,7 +14,8 @@ import pytest
 from sqlalchemy import Connection, inspect, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from chief.persistence.db import init_schema, make_engine
+from chief.persistence.db import init_schema, make_engine, make_session_factory
+from chief.persistence.store import MessageStore
 
 
 def _columns(sync_conn: Connection, table: str) -> set[str]:
@@ -75,6 +76,27 @@ async def test_init_schema_preserves_existing_rows(legacy_engine: AsyncEngine) -
         ).one()
     assert row.description == "d"
     assert row.command is None
+
+
+async def test_a_sessions_table_from_before_effort_gains_it(tmp_path: Path) -> None:
+    engine = make_engine(tmp_path / "old.db")
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "CREATE TABLE sessions (thread_key VARCHAR NOT NULL PRIMARY KEY, "
+                "channel VARCHAR NOT NULL, model_override VARCHAR, "
+                "created_at DATETIME NOT NULL)"
+            )
+        )
+        await conn.execute(
+            text("INSERT INTO sessions VALUES ('cli:t', 'cli', NULL, '2026-01-01')")
+        )
+    await init_schema(engine)
+    store = MessageStore(make_session_factory(engine))
+    assert await store.effort_override("cli:t") is None
+    await store.set_effort_override("cli:t", "high")
+    assert await store.effort_override("cli:t") == "high"
+    await engine.dispose()
 
 
 async def test_init_schema_is_idempotent(legacy_engine: AsyncEngine) -> None:

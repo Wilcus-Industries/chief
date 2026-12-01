@@ -7,6 +7,7 @@ cap); the loop owns iteration, tool dispatch, and injections.
 import json
 import logging
 from collections.abc import Awaitable, Callable
+from functools import partial
 from typing import Any
 
 from chief.provider.base import (
@@ -15,6 +16,7 @@ from chief.provider.base import (
     Provider,
     ProviderError,
     ReasoningDelta,
+    Sampling,
     TextDelta,
     ToolCall,
     for_model,
@@ -34,6 +36,7 @@ async def stream_once(
     tools: ToolDispatcher,
     on_delta: OnDelta,
     on_reasoning: OnDelta | None,
+    effort: str | None = None,
 ) -> Completion:
     """Stream one model call, sending ``messages`` minus display-only keys.
 
@@ -49,6 +52,8 @@ async def stream_once(
         tools: Dispatcher whose specs are offered to the model.
         on_delta: Receives streamed answer text.
         on_reasoning: Receives streamed reasoning text, if wanted.
+        effort: Reasoning effort to ask for; None leaves it to the model's
+            default (``chief.provider.sampling``).
 
     Returns:
         The final completion.
@@ -58,17 +63,24 @@ async def stream_once(
         RuntimeError: The stream ended without a completion.
     """
     started: list[bool] = []
+    attempt = partial(
+        _stream,
+        provider,
+        model,
+        messages,
+        tools,
+        on_delta,
+        on_reasoning,
+        started,
+        Sampling(effort=effort),
+    )
     try:
-        return await _stream(
-            provider, model, messages, tools, on_delta, on_reasoning, True, started
-        )
+        return await attempt(images=True)
     except ProviderError:
         if started or not image_count(messages):
             raise
         logger.warning("model %s refused the photos; retrying without them", model)
-        return await _stream(
-            provider, model, messages, tools, on_delta, on_reasoning, False, started
-        )
+        return await attempt(images=False)
 
 
 async def _stream(
@@ -78,14 +90,16 @@ async def _stream(
     tools: ToolDispatcher,
     on_delta: OnDelta,
     on_reasoning: OnDelta | None,
-    images: bool,
     started: list[bool],
+    sampling: Sampling,
+    images: bool,
 ) -> Completion:
     completion: Completion | None = None
     stream = provider.stream(
         model=model,
         messages=for_model(messages, images=images),
         tools=tools.specs(),
+        sampling=sampling,
     )
     async for event in stream:
         started.append(True)

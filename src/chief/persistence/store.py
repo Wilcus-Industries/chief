@@ -155,6 +155,32 @@ class MessageStore:
                 row.model_override = model
                 await db.commit()
 
+    async def effort_override(self, thread_key: str) -> str | None:
+        """Look up the owner's per-thread reasoning effort (``/effort``).
+
+        Args:
+            thread_key: The thread's key.
+
+        Returns:
+            The level, or None when the thread uses its model's default.
+        """
+        async with self._factory() as db:
+            row = await db.get(SessionRow, thread_key)
+            return row.effort_override if row else None
+
+    async def set_effort_override(self, thread_key: str, effort: str | None) -> None:
+        """Persist or clear the owner's per-thread reasoning effort.
+
+        Args:
+            thread_key: The thread's key; a thread with no row is ignored.
+            effort: The level, or None for the model's default.
+        """
+        async with self._factory() as db:
+            row = await db.get(SessionRow, thread_key)
+            if row is not None:
+                row.effort_override = effort
+                await db.commit()
+
     async def stream_policy(self, thread_key: str) -> dict[str, Any] | None:
         """Look up a thread's persisted stream-policy override.
 
