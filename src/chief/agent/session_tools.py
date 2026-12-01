@@ -56,7 +56,7 @@ _SPEC = ToolSpec(
             },
             "effort": {
                 "type": "string",
-                "description": "create-only: reasoning effort, or off / default",
+                "description": "create-only: reasoning effort, or off",
             },
         },
         "required": ["action"],

@@ -57,10 +57,10 @@ layer is a place for work to get lost.
 3. **Ask for approvals up front.** List the tools the swarm will need that
    aren't already approved, and ask the owner to approve them before launch.
    Approval is per tool **name**, daemon-wide, and permanent until removed —
-   an approved `shell` is an approved anything. Say so when you ask. An "always"
-   on a card is saved to `data/gate_approved.json`; ones in config live in
-   `gate.approved`. Either way, removing one means editing that file and a
-   `restart`.
+   an approved `shell` is an approved anything. Say so when you ask. On a yes,
+   add them to `gate.approved` in `config.yaml` and `restart`. (An "always" on
+   a card is saved to `data/gate_approved.json` instead.) Removing one means
+   editing whichever file holds it, then a `restart`.
    This matters because an approval card raised later in a manager's thread
    (or by its subagents) shows only in that manager's web buffer — nothing
    tells the owner — and it auto-denies after ten minutes. A manager whose
@@ -111,5 +111,5 @@ When the job is done, the lead reports the result and **asks the owner**
 before removing anything. On a yes: cancel any live subagents, delete every
 schedule and monitor aimed at a swarm thread (else the next fire brings the
 thread back, empty), `session action=delete` each manager, and offer to remove
-the approvals granted for this swarm. Leave `data/swarms/<name>/` as the record unless the owner says
-otherwise.
+the approvals granted for this swarm. Leave `data/swarms/<name>/` as the
+record unless the owner says otherwise.
