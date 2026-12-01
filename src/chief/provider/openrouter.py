@@ -157,8 +157,8 @@ class _StreamAccumulator:
 
     def feed(self, chunk: dict[str, Any]) -> list[ProviderEvent]:
         """Consume one parsed SSE chunk; return its new reasoning/text deltas."""
-        # Reasoning is whatever the model already emits as ``delta.reasoning``;
-        # the request does not ask for it, so enabling it changes nothing.
+        # Reasoning arrives as ``delta.reasoning``, as much as the request's
+        # ``reasoning_effort`` asked for (the model's own default when unsent).
         if usage := chunk.get("usage"):
             self._usage = Usage(
                 prompt_tokens=usage.get("prompt_tokens", 0),
