@@ -57,7 +57,16 @@ All converge on `Dispatcher.handle` (`dispatch.py`).
    it was *sent*, so a backlog polled after downtime keeps its real times (the
    stamp's source, `sent_at` in `imessage_store.py`); a missing or implausible
    date falls back to the poll time.
-6. `RecentDedup.is_duplicate()` on `(thread_key, sender, text)` within
+6. With two stores (dedicated mode), a row is skipped when the *other* store's
+   poll already read the same guid (`has_guid`, `imessage_dedup.py`): a group
+   chat both accounts are in holds each message once per store under one guid.
+   "Already read" is an inbound row (`is_from_me = 0`) above where that store's
+   cursor first started (`.base` beside the cursor file) and at or below its
+   saved position, so whichever copy is read first wins, across restarts too.
+   A saved position past the store's head was saved against another `chat.db`
+   (`data/` moved, or the db rebuilt), so the store starts over at its head.
+   Then `RecentDedup.is_duplicate()`
+   (`imessage_dedup.py`) on `(thread_key, sender, text)` within
    `DEDUP_WINDOW_SECONDS` (5s, in-memory), placed by the message's `at` rather
    than the raw `date`: a row with no usable date sits at the poll time, so a
    real repeat hours apart from an earlier one is not taken for its twin. The
@@ -75,7 +84,8 @@ All converge on `Dispatcher.handle` (`dispatch.py`).
 Steps 3, 5 and 6 above describe `imessage.mode: self` — chief on the owner's
 Apple ID. Under `mode: dedicated` (chief's own Apple ID, own user session) the
 poll runs with an **empty** self-chat scope, so only `is_from_me = 0` rows
-qualify; the `BOT_PREFIX` skip and `RecentDedup` are both bypassed, and
+qualify; the `BOT_PREFIX` skip and `RecentDedup` are both bypassed (the guid
+check in step 6 stays), and
 `send()` stamps no prefix. The scope is turned off, never repointed at the
 owner's handle: that chat is chief's real conversation with the owner, so
 scoping it would poll chief's own replies back as owner input.

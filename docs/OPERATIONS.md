@@ -134,6 +134,36 @@ asks about the **system account** separately — `--remove-account` /
 because chief's home holds its own message store and the dedicated Apple ID's
 whole conversation lives there.
 
+The question is only asked when the **sealed account record** names the
+account this install set chief up with — created *or* adopted
+(`mode=existing`) — and that account still resolves to a real passwd entry
+with the uid the record holds. The record lives outside the tree, in a
+root-owned directory chief cannot write: `/Library/Application Support/chief/account`
+on macOS, `/var/lib/chief/account` on Linux. The account step writes it as
+root (`install -o root -m 0644`) once the account exists, whether it ran from
+`install.sh` or a bare `chief account`; re-runs that skip or decline the offer
+leave it alone, and `--purge-data` never touches it. A successful account
+removal deletes it as its last root step.
+
+Uninstall believes the record only when it is a single-linked regular file
+owned by root or by you, writable by nobody else, in a directory chain with no
+symlinks that nobody else can write, and with a matching uid. It never removes
+root or the account running the uninstall, and any name other than `chief`
+must be typed back — `--yes` alone never removes a custom-named account. A
+single-user install has no record, so it is never offered the deletion and
+`--remove-account` there is a no-op rather than a `userdel` aimed at whatever
+pre-existing account happens to be named `chief`. An adopted account is
+removable the same way a created one is, so on an `existing` install
+`--remove-account` deletes a user that predates chief, home and all.
+
+**Installs from before the sealed record** kept it at `data/account-setup`,
+inside the tree chief owns. Nothing there can be trusted to pick an account
+for `userdel`, so uninstall leaves the account alone and says why. Remove it by
+hand (`sudo sysadminctl -deleteUser chief -secure` and
+`sudo dseditgroup -o delete chief` on macOS), or seal a record by re-running
+the account step. `chief status` still reads the old file, since it only
+displays it.
+
 ## The service
 
 macOS uses a launchd agent (`com.chief.daemon`, plist in `~/Library/LaunchAgents`);
@@ -311,6 +341,28 @@ down **before** starting; it is the last section here.
 7. Move the tree to its permanent home if it is not there already, and run
    `chief account` from inside it (or re-run `install.sh`). Answer the two file
    grant questions deliberately; the default is none and none is usually right.
+   A grant is refused, naming the path at fault and the next step, when a
+   directory above it is someone else's or writable by others (sticky ones
+   like `/tmp` included), or when something inside it is: not yours, writable
+   by others (`chmod go-w` it), carrying a POSIX ACL (`setfacl -b` it — chmod
+   cannot clear one), a socket, pipe or device, unreadable to you, or a file
+   with a hard link to a name outside the tree (in either mode; links between
+   two names inside the tree are fine). A directory inside it others can write
+   is what an earlier write grant to chief leaves, and a re-grant of such a
+   tree can never be checked safely — chief could plant a link between the
+   check and the `chgrp` — so run `chmod -R go-w <dir>` first and grant again,
+   read or write. `chmod` does not undo a link chief planted while it could
+   write there; the hard-link rule is what catches one pointing outside. When it
+   fires, look before you copy: `find ~ -samefile <path>` shows the other name,
+   and if you did not link it there, delete the name inside the grant — a copy
+   would hand chief the other file's contents. Symlinks inside are fine: no grant step
+   follows a link it meets. A tree of over 100,000 entries is refused rather
+   than walked; grant a smaller one. Grants may not overlap: a path equal to,
+   inside or above one already granted, in either list, or chief's install
+   tree, is refused — grant only the outer one, in one mode. Overlap is judged
+   on the directories themselves, not their spelling, since macOS's disk is
+   case-insensitive. macOS ACLs are not visible to the check
+   (`ls -le` shows them), so remove any on a tree before granting it.
 8. Confirm `secrets/` is chief-only and the tree is group-editable by you.
 9. Set `imessage.owner_handles` to your handle, `imessage.self_handles` to
    chief's new one, and `imessage.owner_db_path` to your own `chat.db` if you
@@ -320,7 +372,8 @@ down **before** starting; it is the last section here.
    stopping chief from reading its own replies back out of your store.
    Reaching your store needs two grants the account plan does not make for you:
    `~/Library/Messages` is `drwx------`, so aim a read grant at it
-   (`sudo chgrp -R chief ~/Library/Messages && sudo chmod -R g+rX ~/Library/Messages`),
+   (`sudo chgrp -R chief ~/Library/Messages && sudo chmod -R g+rX ~/Library/Messages`,
+   from a terminal that has Full Disk Access itself, or macOS refuses it),
    and macOS TCC is **per user** — chief's account needs its own Full Disk
    Access grant, given from chief's own login session in step 10
    (`packages/build-imessage/INSTALL.md` walks the same screen). Without either,

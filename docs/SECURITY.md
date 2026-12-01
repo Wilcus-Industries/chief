@@ -532,8 +532,42 @@ What the boundary buys:
   just closed (`install/account.py`).
 - **The owner picks what chief may reach.** The wizard asks two questions —
   directories to read, directories to write — defaulting to **none**, applied
-  as group permissions. The home directory root is never offered
-  (`grant_reason`).
+  as group permissions. Only existing directories strictly *inside* the
+  owner's home can be granted — judged on the resolved path, so neither `~/..`
+  nor a symlink out smuggles anything in, and the home root itself, `/`, and
+  every system root are refused along with it (`chmod -R g+rwX /etc` would
+  hand chief group-write on `sudoers`, which is the escalation the bullet above
+  rules out). The path is resolved once and that exact path is checked,
+  shown and granted. A grant is refused when any directory above it is owned
+  by someone other than you or root or writable by others, sticky ones
+  included (that account could swap the path, or place its own target, before
+  the `chgrp`), and when anything inside it would hand chief more than the
+  tree: an entry you do not own, anything writable by others (`chmod g+rX`
+  never removes a write bit), a socket, pipe or device, a POSIX ACL (Linux,
+  refused with `setfacl -b` advice, since chmod cannot clear one), or a file
+  with a hard link to a name outside the tree, in either mode: chief could
+  have linked an outside file in while it could write there, and a later read
+  grant after `chmod -R go-w` would otherwise hand it over (and copying such a
+  file to "break the link" hands over its contents just the same — delete a
+  name you did not create). Symlinks inside
+  are allowed: every grant step leaves a link it meets alone (`chgrp -R -P
+  -h`, `chmod -R`, `find … ! -type l`). A write grant sets setgid while no
+  directory is writable yet, then adds `g+w` deepest first, so nothing turns
+  chief-writable while root still has paths under it to visit; that order
+  only holds inside one tree, so overlapping grants (equal, nested, across the
+  read and write lists, or overlapping chief's install tree) are refused,
+  judged by inode so a case-insensitive disk's two spellings still match. A tree chief
+  already has write access to can never be re-granted as is — chief could
+  plant a link after the check — so the owner revokes the group write first
+  (`install/grant_check.py`, `grant_reason`). **Gap:** macOS ACLs are not
+  visible to the check (no stdlib API reads them), so the owner must not
+  grant a tree that carries one.
+- **Chief cannot choose which account uninstall deletes.** The record naming
+  chief's account is sealed by root outside the tree, in a directory chief
+  cannot write, and uninstall re-checks its ownership, mode, link count, every
+  directory above it and the recorded uid before handing a name to `sudo
+  userdel` (`install/account_steps.py`, `install/posture.py`). An older
+  install's in-tree record is never trusted (docs/OPERATIONS.md).
 
 ### What the boundary does not cover
 

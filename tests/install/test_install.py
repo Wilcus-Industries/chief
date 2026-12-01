@@ -10,10 +10,12 @@ import getpass
 import json
 import os
 import plistlib
+import pwd
+import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -21,10 +23,18 @@ import pytest
 
 from chief.config.write import set_dedicated_mode
 from chief.hooks.context import TurnContext
-from chief.install import updatecheck, wizard_steps
-from chief.install.account import Step, account_plan, default_home
+from chief.install import (
+    dedicated_ask,
+    grant_check,
+    lifecycle,
+    updatecheck,
+    wizard_steps,
+)
+from chief.install.account import Step, account_plan, default_home, grant_steps
 from chief.install.commands import ensure_config, main
 from chief.install.dedicated import existing_home, setup_account
+from chief.install.dedicated_ask import ask
+from chief.install.grant_check import grant_reason
 from chief.install.lifecycle import uninstall
 from chief.install.posture import ON, UNKNOWN, Posture, chief_account, read_posture
 from chief.install.service import ServiceManager
@@ -910,10 +920,34 @@ def test_a_failed_step_stops_the_run_rather_than_half_building(
     assert not any("go-rwx" in c for c in ran)  # nothing after the failure
 
 
+@pytest.fixture
+def home(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Path]:
+    """An owner-only home outside /tmp, whose every ancestor is the caller's or
+    root's and closed to others: a grant is refused under anything else, and
+    /tmp is world-writable."""
+    assert request.config.cache is not None
+    base = request.config.cache.mkdir("grant-homes")
+    made = Path(tempfile.mkdtemp(dir=base)).resolve()
+    if hasattr(os, "listxattr"):
+        # The machine's own directories above the home may carry an ACL (a CI
+        # runner's /home does), which is not what any test here is about.
+        real = os.listxattr
+
+        def listxattr(path: Any, *args: Any, **kwargs: Any) -> list[str]:
+            if Path(path) in made.parents:
+                return []
+            return real(path, *args, **kwargs)
+
+        monkeypatch.setattr(os, "listxattr", listxattr)
+    yield made
+    shutil.rmtree(made, ignore_errors=True)
+
+
 def test_granted_directories_are_group_permissions_and_never_the_home_root(
-    tmp_path: Path,
+    tmp_path: Path, home: Path
 ) -> None:
-    home = tmp_path
     (home / "notes").mkdir()
     prompts = iter(["c", "", str(home), f"{home / 'notes'}", "y"])
     secrets = iter(["hunter22", "hunter22", ""])
@@ -935,10 +969,381 @@ def test_granted_directories_are_group_permissions_and_never_the_home_root(
         execute=runner,
     )
     ran = [" ".join(s.command()) for s in runner.steps]
-    assert f"sudo chgrp -R chief {home / 'notes'}" in ran
-    assert f"sudo chmod -R g+rwX {home / 'notes'}" in ran
+    assert f"sudo chgrp -R -P -h chief {home / 'notes'}" in ran
+    assert (
+        f"sudo find {home / 'notes'} -depth ! -type l -exec chmod g+rwX {{}} +" in ran
+    )
     # The home root was typed at the read prompt and must have been refused.
-    assert f"sudo chgrp -R chief {home}" not in ran
+    assert not any(c.endswith(f"chief {home}") for c in ran)
+
+
+def _grant_io(*answers: str, said: list[str] | None = None) -> WizardIO:
+    prompts = iter(["e", "", *answers])
+    return WizardIO(
+        prompt=lambda _: next(prompts),
+        prompt_secret=lambda _: "",
+        say=(said.append if said is not None else lambda _: None),
+    )
+
+
+def test_grants_overlap_by_identity_not_spelling(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On macOS's case-insensitive disk `Projects` and `projects/app` are one
+    tree that resolve() leaves spelled two ways. Linux cannot spell one
+    directory two ways, so the shared inode is faked on stat alone."""
+    (home / "Projects").mkdir()
+    (home / "projects" / "app").mkdir(parents=True)
+    real_stat = os.stat
+
+    def stat_(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        if Path(path) == home / "Projects":
+            path = home / "projects"
+        return real_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", stat_)
+    read, write = str(home / "Projects"), str(home / "projects" / "app")
+    answers = ask(_grant_io(read, write), home=home)
+    assert (answers.read, answers.write) == ((home / "Projects",), ())
+
+
+def test_grants_overlap_on_a_case_insensitive_disk(home: Path) -> None:
+    (home / "Projects" / "app").mkdir(parents=True)
+    if not (home / "projects").exists():
+        pytest.skip("this filesystem tells Projects and projects apart")
+    read, write = str(home / "Projects"), str(home / "projects" / "app")
+    answers = ask(_grant_io(read, write), home=home)
+    assert (answers.read, answers.write) == ((home / "Projects",), ())
+
+
+@pytest.mark.parametrize("grant", ["code", "code/chief", "code/chief/data"])
+def test_a_grant_overlapping_the_install_tree_is_refused(
+    home: Path, grant: str
+) -> None:
+    """Root opens the tree to chief during the account steps; a grant walking
+    it after that walks a tree chief can already write."""
+    tree = home / "code" / "chief"
+    (tree / "data").mkdir(parents=True)
+    said: list[str] = []
+    answers = ask(_grant_io(str(home / grant), "", said=said), home=home, tree=tree)
+    assert answers.read == ()
+    assert any(str(tree) in m for m in said)
+
+
+def test_a_grant_holding_a_symlinked_install_tree_is_refused(home: Path) -> None:
+    """install.sh passes the checkout as the shell spelled it; reached through a
+    symlink, its real parents are not the link's parents."""
+    real = home / "src" / "chief"
+    real.mkdir(parents=True)
+    (home / "chief-link").symlink_to(real)
+    said: list[str] = []
+    setup_account(
+        platform="linux",
+        owner="me",
+        home=home,
+        io=_grant_io(str(home / "src"), "", "n", said=said),  # n: do not run
+        interactive=True,
+        tree=home / "chief-link",
+        encrypted=False,
+        execute=RecordingRunner(),
+    )
+    assert any("install tree" in m for m in said)
+
+
+def test_the_hard_link_refusal_warns_against_copying_a_planted_file(
+    home: Path,
+) -> None:
+    notes = home / "notes"
+    notes.mkdir()
+    (home / "secret").write_text("token")
+    os.link(home / "secret", notes / "cache.bin")
+    reason = grant_reason(notes, home)
+    assert reason is not None
+    assert "-samefile" in reason and "delete" in reason
+
+
+@pytest.mark.parametrize(
+    ("read", "write", "granted"),
+    [
+        ("notes notes", "", (("notes",), ())),  # the same path twice
+        ("notes notes/sub", "", (("notes",), ())),  # nested in one list
+        ("notes/sub notes", "", (("notes/sub",), ())),  # outer one second
+        ("notes", "notes/sub", (("notes",), ())),  # nested across the lists
+        ("notes", "notes", (("notes",), ())),  # one path, both modes
+    ],
+)
+def test_overlapping_grants_are_refused_naming_both_paths(
+    home: Path, read: str, write: str, granted: tuple[tuple[str, ...], ...]
+) -> None:
+    """Each grant's ordering only holds inside its own tree: another grant's
+    g+w pass over the same directories would open them to chief before this
+    one's chgrp and setgid walk them."""
+    (home / "notes" / "sub").mkdir(parents=True)
+
+    def typed(answer: str) -> str:
+        return " ".join(str(home / p) for p in answer.split())
+
+    said: list[str] = []
+    answers = ask(_grant_io(typed(read), typed(write), said=said), home=home)
+    assert (answers.read, answers.write) == tuple(
+        tuple(home / p for p in paths) for paths in granted
+    )
+    refusals = [m for m in said if "overlaps" in m]
+    assert len(refusals) == 1
+    assert "grant only the outer one" in refusals[0]
+
+
+def test_a_symlinked_grant_names_the_directory_that_was_checked(home: Path) -> None:
+    """chgrp -R and chmod -R treat a symlink argument differently on each OS,
+    so the command run (and shown) must be the resolved path the check saw."""
+    notes = home / "notes"
+    notes.mkdir()
+    (home / "link").symlink_to(notes)
+    assert ask(_grant_io(str(home / "link"), ""), home=home).read == (notes,)
+
+
+def test_the_path_checked_is_the_path_planned(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Resolved once: a second resolution could land somewhere the check never
+    looked if a link on the way changed in between."""
+    (home / "notes").mkdir()
+    checked: list[Path] = []
+
+    def spy(path: Path, _home: Path) -> None:
+        checked.append(path)
+
+    monkeypatch.setattr(dedicated_ask, "grant_reason", spy)
+    planned = ask(_grant_io(str(home / "notes"), ""), home=home).read
+    assert len(planned) == 1 and planned[0] is checked[0]
+
+
+def test_a_grant_under_a_directory_others_can_write_is_refused(home: Path) -> None:
+    """Whoever can write a directory on the path can swap the rest of it for a
+    symlink between the check and the chgrp."""
+    shared = home / "shared"
+    (shared / "notes").mkdir(parents=True)
+    shared.chmod(0o777)
+    assert grant_reason(shared / "notes", home) is not None
+
+
+def test_a_grant_under_a_sticky_directory_is_refused(home: Path) -> None:
+    """Sticky stops others replacing our entries, not putting their own target
+    there — and a chief-made target is chief's to fill with hard links."""
+    shared = home / "shared"
+    (shared / "notes").mkdir(parents=True)
+    shared.chmod(0o1777)
+    assert grant_reason(shared / "notes", home) is not None
+
+
+def test_a_hard_link_to_a_file_outside_the_grant_is_refused(home: Path) -> None:
+    """Chief can link an outside file into a tree it once could write; a later
+    read grant would then hand chief that file. Mode does not matter."""
+    notes = home / "notes"
+    notes.mkdir()
+    (home / "token").write_text("secret")
+    os.link(home / "token", notes / "x")
+    reason = grant_reason(notes, home)
+    assert reason is not None and str(notes / "x") in reason
+
+
+def test_hard_links_wholly_inside_the_grant_pass(home: Path) -> None:
+    """Two clones inside one grant share objects; that reaches nothing outside."""
+    notes = home / "notes"
+    (notes / "sub").mkdir(parents=True)
+    (notes / "a.txt").write_text("a")
+    os.link(notes / "a.txt", notes / "sub" / "b.txt")
+    assert grant_reason(notes, home) is None
+
+
+def test_a_symlink_out_of_a_grant_is_not_refused(home: Path) -> None:
+    """chgrp -R, chmod -R and find never follow a link met while walking, so a
+    virtualenv's links out of the tree are harmless."""
+    notes, elsewhere = home / "notes", home / "elsewhere"
+    notes.mkdir()
+    elsewhere.mkdir()
+    (notes / "out").symlink_to(elsewhere)
+    assert grant_reason(notes, home) is None
+
+
+def test_a_file_others_can_write_is_refused_with_the_fix(home: Path) -> None:
+    """chmod g+rX never removes a write bit, so a group-writable script under a
+    read grant becomes chief-writable once chgrp hands chief the group."""
+    notes = home / "notes"
+    notes.mkdir()
+    (notes / "run.sh").write_text("x")
+    (notes / "run.sh").chmod(0o775)
+    reason = grant_reason(notes, home)
+    assert reason is not None and f"chmod go-w {notes / 'run.sh'}" in reason
+
+
+def test_a_fifo_inside_a_grant_is_refused(home: Path) -> None:
+    notes = home / "notes"
+    notes.mkdir()
+    os.mkfifo(notes / "pipe", 0o600)
+    reason = grant_reason(notes, home)
+    assert reason is not None and str(notes / "pipe") in reason
+
+
+def test_an_unlistable_tree_is_refused_not_approved(home: Path) -> None:
+    """os.walk drops a directory it cannot list without a word, which used to
+    pass the whole tree unchecked."""
+    notes = home / "notes"
+    notes.mkdir()
+    notes.chmod(0o333)
+    try:
+        reason = grant_reason(notes, home)
+    finally:
+        notes.chmod(0o755)
+    assert reason is not None and str(notes) in reason
+
+
+def test_an_entry_vanishing_mid_walk_is_a_refusal_not_a_crash(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    notes = home / "notes"
+    notes.mkdir()
+    (notes / "gone").write_text("x")
+    real_lstat = os.lstat
+
+    def lstat(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        if Path(path).name == "gone":
+            raise FileNotFoundError(2, "No such file or directory", str(path))
+        return real_lstat(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "lstat", lstat)
+    reason = grant_reason(notes, home)
+    assert reason is not None and str(notes / "gone") in reason
+
+
+@pytest.mark.skipif(not hasattr(os, "listxattr"), reason="no xattrs to read here")
+def test_a_posix_acl_inside_a_grant_is_refused(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An ACL can hand others write access that the mode bits never show."""
+    notes = home / "notes"
+    notes.mkdir()
+    (notes / "shared.txt").write_text("x")
+    real = os.listxattr
+
+    def listxattr(path: Any, *args: Any, **kwargs: Any) -> list[str]:
+        if Path(path).name == "shared.txt":
+            return ["system.posix_acl_access"]
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "listxattr", listxattr)
+    reason = grant_reason(notes, home)
+    # chmod cannot clear an ACL, so the advice must be setfacl, not chmod.
+    assert reason is not None and f"setfacl -b {notes / 'shared.txt'}" in reason
+
+
+@pytest.mark.skipif(not hasattr(os, "listxattr"), reason="no xattrs to read here")
+def test_a_posix_acl_above_a_grant_is_refused_with_setfacl(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    notes = home / "notes"
+    notes.mkdir()
+    real = os.listxattr
+
+    def listxattr(path: Any, *args: Any, **kwargs: Any) -> list[str]:
+        if Path(path) == home:
+            return ["system.posix_acl_default"]
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "listxattr", listxattr)
+    reason = grant_reason(notes, home)
+    assert reason is not None and f"setfacl -b {home}" in reason
+
+
+def test_a_write_grant_opens_nothing_to_chief_before_its_subtree_is_done() -> None:
+    """chmod follows a symlink named as its argument, so a directory must not
+    turn chief-writable while root still has paths under it to visit: group
+    first, setgid while nothing is writable, then g+w bottom-up."""
+    steps = grant_steps(read=[Path("/h/r")], write=[Path("/h/w")])
+    assert [" ".join(s.command()) for s in steps] == [
+        "sudo chgrp -R -P -h chief /h/r",
+        "sudo chmod -R g+rX /h/r",
+        "sudo chgrp -R -P -h chief /h/w",
+        "sudo find /h/w -type d -exec chmod g+s {} +",
+        "sudo find /h/w -depth ! -type l -exec chmod g+rwX {} +",
+    ]
+
+
+def test_an_entry_someone_else_owns_inside_a_grant_is_refused(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A file chief made inside a tree it can write would be chief's; tests
+    cannot chown, so its owner is faked on lstat alone."""
+    notes = home / "notes"
+    notes.mkdir()
+    (notes / "planted").write_text("x")
+    real_lstat = os.lstat
+
+    def lstat(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        info = real_lstat(path, *args, **kwargs)
+        if Path(path).name != "planted":
+            return info
+        fields = list(info[:10])
+        fields[4] = os.getuid() + 1  # st_uid
+        return os.stat_result(fields)
+
+    monkeypatch.setattr(os, "lstat", lstat)
+    reason = grant_reason(notes, home)
+    assert reason is not None and str(notes / "planted") in reason
+
+
+def test_a_regrant_of_a_tree_chief_can_already_write_is_refused(home: Path) -> None:
+    """An earlier write grant leaves the tree group-writable: chief can plant a
+    link after the check and before the chgrp, so no check can clear it."""
+    notes = home / "notes"
+    (notes / "sub").mkdir(parents=True)
+    (notes / "sub").chmod(0o2775)
+    reason = grant_reason(notes, home)
+    assert reason is not None and "chmod -R go-w" in reason
+
+
+def test_a_tree_too_large_to_check_is_refused(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    notes = home / "notes"
+    notes.mkdir()
+    for n in range(3):
+        (notes / f"{n}.txt").write_text("x")
+    monkeypatch.setattr(grant_check, "MAX_GRANT_ENTRIES", 2)
+    reason = grant_reason(notes, home)
+    assert reason is not None and "smaller" in reason
+
+
+def test_a_grant_that_reaches_past_the_home_root_is_refused(home: Path) -> None:
+    """`grant_reason` backs a promise made in docs/SECURITY.md, and the grant
+    it gates is a recursive, irreversible chgrp. `~/..` resolves to the home's
+    parent — every account on the box. A typo'd path is refused here rather
+    than failing its step after the account and tree steps have landed."""
+    (home / "notes").mkdir()
+    refused = (
+        home / "..",  # resolves to the parent of every account on the box
+        home,
+        Path("/"),
+        Path("notes"),  # relative
+        home / "nope",  # a typo, whose chgrp would abort the plan mid-flight
+        Path("/etc"),  # group-write on sudoers/shadow is root, not a grant
+    )
+    for path in refused:
+        assert grant_reason(path, home) is not None, path
+    assert grant_reason(home / "notes", home) is None
+
+
+def test_the_account_name_must_be_a_plain_account_name(tmp_path: Path) -> None:
+    """It goes straight into argv and is joined onto the home root, where an
+    absolute name swallows the join whole: `Path("/Users") / "/etc"` is
+    `/etc`, i.e. `sysadminctl -addUser … -home /etc`."""
+    prompts = iter(["e", "../etc", "chief bot", "chiefbot", "", ""])
+    io = WizardIO(
+        prompt=lambda _: next(prompts),
+        prompt_secret=lambda _: "",
+        say=lambda _: None,
+    )
+    assert ask(io, home=tmp_path).user == "chiefbot"
 
 
 def test_the_report_carries_what_install_sh_branches_on(tmp_path: Path) -> None:
@@ -958,6 +1363,90 @@ def test_the_report_carries_what_install_sh_branches_on(tmp_path: Path) -> None:
     assert "mode=create" in report
     assert "user=chief" in report
     assert "home=/home/chief" in report
+
+
+def test_the_account_record_is_sealed_by_root_outside_the_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Uninstall trusts this record to pick the account sudo deletes, so it
+    goes where chief cannot write, after the account exists, with its uid."""
+    _account_report(tmp_path, monkeypatch)  # fakes passwd for `chief`
+    io, _, runner = _answers("c", "", "", "", "y")
+    sealed: list[str] = []
+
+    def execute(step: Step) -> "subprocess.CompletedProcess[str]":
+        if step.argv[:2] == ("install", "-o"):
+            sealed.append(Path(step.argv[-2]).read_text())
+        return runner(step)
+
+    setup_account(
+        platform="linux",
+        owner="owner",
+        home=tmp_path,
+        io=io,
+        interactive=True,
+        tree=tmp_path / "tree",
+        config_path=tmp_path / "config.yaml",
+        encrypted=None,
+        execute=execute,
+    )
+    ran = [" ".join(s.command()) for s in runner.steps]
+    assert ran[-2] == "sudo install -d -o root -m 0755 /var/lib/chief"
+    assert ran[-1].startswith("sudo install -o root -m 0644 ")
+    assert ran[-1].endswith(" /var/lib/chief/account")
+    assert len(sealed) == 1
+    assert sealed[0].startswith("mode=create\nuser=chief\n")
+    assert sealed[0].endswith(f"uid={FAKE_CHIEF_UID}\n")
+
+
+def test_the_plan_and_its_failures_quote_paths_with_spaces(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The owner approves the plan as printed, and may paste a failed line to
+    retry it: `/Library/Application Support` unquoted is a different command."""
+    _account_report(tmp_path, monkeypatch)  # fakes passwd so the seal runs
+    io, said, _ = _answers("c", "", "", "", "y")
+    with pytest.raises(RuntimeError) as failed:
+        setup_account(
+            platform="darwin",
+            owner="owner",
+            home=tmp_path,
+            io=io,
+            interactive=True,
+            tree=tmp_path / "tree",
+            config_path=tmp_path / "config.yaml",
+            encrypted=True,
+            execute=RecordingRunner(fail="install -d"),
+        )
+    quoted = "'/Library/Application Support/chief'"
+    assert any(f"sudo install -d -o root -m 0755 {quoted}" in m for m in said)
+    assert quoted in str(failed.value)
+
+
+def test_no_record_is_sealed_for_an_account_passwd_does_not_know(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without a uid the record could not be checked later, so none is made
+    and uninstall will not offer the removal."""
+
+    def unknown(name: str) -> pwd.struct_passwd:
+        raise KeyError(name)
+
+    monkeypatch.setattr(pwd, "getpwnam", unknown)
+    io, said, runner = _answers("c", "", "", "", "y")
+    setup_account(
+        platform="linux",
+        owner="owner",
+        home=tmp_path,
+        io=io,
+        interactive=True,
+        tree=tmp_path / "tree",
+        config_path=tmp_path / "config.yaml",
+        encrypted=None,
+        execute=runner,
+    )
+    assert not any("install -o root" in " ".join(s.command()) for s in runner.steps)
+    assert any("chief is not in passwd" in m for m in said)
 
 
 def test_the_tree_writes_all_land_before_the_chown_takes_it_away(
@@ -1111,9 +1600,60 @@ def test_the_service_definition_can_be_written_without_starting_it(
     assert runner.calls == []
 
 
-def test_uninstall_keeps_the_system_account_unless_asked(tmp_path: Path) -> None:
+FAKE_CHIEF_UID = 4242
+
+
+@pytest.fixture(autouse=True)
+def _sealed_record_in_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point uninstall at a record under tmp_path, never the machine's own."""
+    monkeypatch.setattr(lifecycle, "record_path", lambda _: _record(tmp_path))
+
+
+def _record(base: Path) -> Path:
+    return base / "sealed" / "account"
+
+
+def _account_report(
+    base: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    user: str = "chief",
+    mode: int = 0o644,
+    uid: int | None = None,
+) -> Path:
+    """Write the sealed account record naming ``user`` under ``base``.
+
+    `chief_account` resolves the name through `pwd.getpwnam`, so passwd is
+    faked: `chief` gets a made-up uid, `root` and the caller keep their real
+    ones. No real account name ever lands in a record that builds
+    `sudo userdel --remove <user>` steps.
+    """
+    uids = {"chief": FAKE_CHIEF_UID, "custom": FAKE_CHIEF_UID + 1, "root": 0}
+    uids[getpass.getuser()] = os.getuid()
+
+    def getpwnam(name: str) -> pwd.struct_passwd:
+        if name not in uids:
+            raise KeyError(name)
+        found = uids[name]
+        return pwd.struct_passwd(
+            (name, "x", found, found, "", f"/home/{name}", "/bin/sh")
+        )
+
+    monkeypatch.setattr(pwd, "getpwnam", getpwnam)
+    record = _record(base)
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.parent.chmod(0o755)
+    recorded = uids[user] if uid is None else uid
+    record.write_text(f"mode=create\nuser={user}\nuid={recorded}\n")
+    record.chmod(mode)
+    return record
+
+
+def test_uninstall_keeps_the_system_account_unless_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     runner = FakeRunner()
     manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
+    _account_report(tmp_path, monkeypatch)
     said: list[str] = []
     steps = RecordingRunner()
     uninstall(
@@ -1130,9 +1670,12 @@ def test_uninstall_keeps_the_system_account_unless_asked(tmp_path: Path) -> None
     assert any("system account kept" in line for line in said)
 
 
-def test_uninstall_removes_the_account_when_asked(tmp_path: Path) -> None:
+def test_uninstall_removes_the_account_when_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     runner = FakeRunner()
     manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
+    _account_report(tmp_path, monkeypatch)
     steps = RecordingRunner()
     uninstall(
         service=manager,
@@ -1144,16 +1687,142 @@ def test_uninstall_removes_the_account_when_asked(tmp_path: Path) -> None:
         say=lambda _: None,
         execute=steps,
     )
+    # The record goes last, once the account it names is gone: a stale one
+    # would name a uid a later account could be given.
     assert [" ".join(s.command()) for s in steps.steps] == [
         "sudo userdel --remove chief",
         "sudo groupdel --force chief",
+        f"sudo rm -f {_record(tmp_path)}",
     ]
 
 
-def test_uninstall_reports_a_failed_account_removal_step(tmp_path: Path) -> None:
+def test_keep_account_skips_the_question_and_the_steps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--keep-account is the non-interactive "no", and had no coverage at all
+    on either side of this change."""
+    runner = FakeRunner()
+    manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
+    _account_report(tmp_path, monkeypatch)
+    said: list[str] = []
+    steps = RecordingRunner()
+    code = uninstall(
+        service=manager,
+        launcher=tmp_path / "chief",
+        repo_dir=tmp_path,
+        purge_data=False,
+        assume_yes=False,
+        keep_account=True,
+        confirm=lambda _: pytest.fail("--keep-account already answered this"),
+        say=said.append,
+        execute=steps,
+    )
+    assert code == 0
+    assert steps.steps == []
+    assert any("system account kept" in line for line in said)
+
+
+def test_purging_data_leaves_the_sealed_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The record lives outside the tree, so --purge-data cannot strand a kept
+    account with no record left to remove it by."""
+    runner = FakeRunner()
+    manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
+    record = _account_report(tmp_path, monkeypatch)
+    uninstall(
+        service=manager,
+        launcher=tmp_path / "chief",
+        repo_dir=tmp_path,
+        purge_data=True,
+        assume_yes=True,
+        say=lambda _: None,
+        execute=RecordingRunner(),
+    )
+    assert record.is_file()
+
+
+def test_uninstall_never_touches_an_account_this_install_did_not_create(
+    tmp_path: Path,
+) -> None:
+    """A single-user install has no dedicated account, so the question must not
+    be asked — answering it yes would `userdel --remove` whatever pre-existing
+    account happens to be called `chief`."""
+    runner = FakeRunner()
+    manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
+    said: list[str] = []
+    steps = RecordingRunner()
+    code = uninstall(
+        service=manager,
+        launcher=tmp_path / "chief",
+        repo_dir=tmp_path,  # no data/account-setup: nothing was ever created
+        purge_data=False,
+        assume_yes=False,
+        confirm=lambda _: pytest.fail("must not ask about an absent account"),
+        say=said.append,
+        execute=steps,
+    )
+    assert code == 0
+    assert steps.steps == []
+    assert not any("system account chief removed." in line for line in said)
+
+
+def test_purging_data_does_not_hide_the_account_from_the_same_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--purge-data deletes data/, which is where the account report lives. Read
+    it before the rmtree or the run that was told to remove the account finds
+    no record of one, keeps it, and says it never existed."""
+    runner = FakeRunner()
+    manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
+    _account_report(tmp_path, monkeypatch)
+    said: list[str] = []
+    steps = RecordingRunner()
+    uninstall(
+        service=manager,
+        launcher=tmp_path / "chief",
+        repo_dir=tmp_path,
+        purge_data=True,
+        assume_yes=True,
+        remove_account=True,
+        say=said.append,
+        execute=steps,
+    )
+    assert "sudo userdel --remove chief" in [" ".join(s.command()) for s in steps.steps]
+    assert "system account chief removed." in said
+
+
+def test_uninstall_stops_and_fails_when_a_removal_step_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """groupdel --force after a failed userdel deletes the group out from under
+    an account that still exists, and a scripted uninstall reads exit 0 as
+    success."""
+    runner = FakeRunner()
+    manager = ServiceManager(platform="linux", home=tmp_path, runner=runner, uid=1000)
+    _account_report(tmp_path, monkeypatch)
+    steps = RecordingRunner(fail="userdel")
+    code = uninstall(
+        service=manager,
+        launcher=tmp_path / "chief",
+        repo_dir=tmp_path,
+        purge_data=False,
+        assume_yes=True,
+        remove_account=True,
+        say=lambda _: None,
+        execute=steps,
+    )
+    assert code == 1
+    assert not any("groupdel" in " ".join(s.command()) for s in steps.steps)
+
+
+def test_uninstall_reports_a_failed_account_removal_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     manager = ServiceManager(
         platform="linux", home=tmp_path, runner=FakeRunner(), uid=1000
     )
+    _account_report(tmp_path, monkeypatch)
     said: list[str] = []
     code = uninstall(
         service=manager,
@@ -1168,6 +1837,170 @@ def test_uninstall_reports_a_failed_account_removal_step(tmp_path: Path) -> None
     assert code == 1
     assert not any("system account chief removed" in line for line in said)
     assert any("userdel" in line and "failed" in line for line in said)
+
+
+def _remove_account(
+    tmp_path: Path, **overrides: Any
+) -> tuple[int, list[str], RecordingRunner]:
+    """Run `uninstall --remove-account --yes` against tmp_path, recording steps."""
+    said: list[str] = []
+    steps = RecordingRunner()
+    kwargs: dict[str, Any] = {
+        "service": ServiceManager(
+            platform="linux", home=tmp_path, runner=FakeRunner(), uid=1000
+        ),
+        "launcher": tmp_path / "chief",
+        "repo_dir": tmp_path,
+        "purge_data": False,
+        "assume_yes": True,
+        "remove_account": True,
+        "say": said.append,
+        "execute": steps,
+    }
+    code = uninstall(**(kwargs | overrides))
+    return code, said, steps
+
+
+@pytest.mark.parametrize("mode", [0o664, 0o646])
+def test_a_report_others_can_write_never_drives_userdel(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: int
+) -> None:
+    """data/ belongs to chief on a dedicated box, so a report chief's group (or
+    anyone) could rewrite would let the less-privileged side pick which account
+    the owner's sudo deletes."""
+    _account_report(tmp_path, monkeypatch, mode=mode)
+    code, said, steps = _remove_account(tmp_path)
+    assert code == 1
+    assert steps.steps == []
+    assert any("left alone" in line for line in said)
+
+
+def test_a_record_under_directories_owned_by_another_account_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whoever owns a directory above the record can replace what is below it.
+    Seen from another uid, every tmp directory here is someone else's."""
+    _account_report(tmp_path, monkeypatch)
+    real = os.getuid()
+    monkeypatch.setattr(os, "getuid", lambda: real + 1)
+    code, _, steps = _remove_account(tmp_path)
+    assert code == 1
+    assert steps.steps == []
+
+
+def test_a_record_file_owned_by_another_account_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The directories all pass; only the record itself belongs to someone
+    else — what a record written by chief, not root, looks like."""
+    _account_report(tmp_path, monkeypatch)
+    real_fstat = os.fstat
+
+    def someone_elses(fd: int) -> os.stat_result:
+        info = list(real_fstat(fd)[:10])
+        info[4] = os.getuid() + 1  # st_uid
+        return os.stat_result(info)
+
+    monkeypatch.setattr(os, "fstat", someone_elses)
+    code, said, steps = _remove_account(tmp_path)
+    assert code == 1
+    assert steps.steps == []
+    assert any("could have been written by another account" in m for m in said)
+
+
+@pytest.mark.parametrize("link", ["record", "parent"])
+def test_a_symlinked_record_or_parent_is_not_followed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, link: str
+) -> None:
+    """A link planted at the record, or at a directory above it, would let
+    another account point the read at any file that happens to parse."""
+    elsewhere = _account_report(tmp_path / "elsewhere", monkeypatch)
+    record = _record(tmp_path)
+    if link == "record":
+        record.parent.mkdir(mode=0o755)
+        record.symlink_to(elsewhere)
+    else:
+        record.parent.symlink_to(elsewhere.parent)
+    code, said, steps = _remove_account(tmp_path)
+    assert code == 1
+    assert steps.steps == []
+    assert any("left alone" in line for line in said)
+
+
+def test_a_hard_linked_record_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whoever can write the parent can hard-link any root-owned file in; a
+    sealed record has exactly one name."""
+    record = _account_report(tmp_path, monkeypatch)
+    os.link(record, record.parent / "second-name")
+    code, _, steps = _remove_account(tmp_path)
+    assert code == 1
+    assert steps.steps == []
+
+
+def test_a_record_in_a_directory_others_can_write_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record = _account_report(tmp_path, monkeypatch)
+    record.parent.chmod(0o775)
+    code, _, steps = _remove_account(tmp_path)
+    assert code == 1
+    assert steps.steps == []
+
+
+def test_a_record_whose_uid_does_not_match_passwd_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A same-named account made after the record is not the one it names."""
+    _account_report(tmp_path, monkeypatch, uid=FAKE_CHIEF_UID + 99)
+    code, _, steps = _remove_account(tmp_path)
+    assert code == 1
+    assert steps.steps == []
+
+
+def test_an_install_with_only_the_old_in_tree_record_is_left_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Before the sealed record, it lived in data/, which chief owns: nothing
+    in it can pick an account for userdel, so uninstall says why and stops."""
+    _account_report(tmp_path, monkeypatch).unlink()
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "account-setup").write_text("mode=create\nuser=chief\n")
+    code, said, steps = _remove_account(tmp_path)
+    assert code == 1
+    assert steps.steps == []
+    assert any("chief could rewrite" in line for line in said)
+
+
+@pytest.mark.parametrize("user", ["root", getpass.getuser()])
+def test_root_and_the_caller_are_never_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, user: str
+) -> None:
+    _account_report(tmp_path, monkeypatch, user=user)
+    code, _, steps = _remove_account(tmp_path, assume_yes=False, confirm=lambda _: user)
+    assert code == 1
+    assert steps.steps == []
+
+
+def test_a_custom_account_name_is_never_removed_on_yes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Any name but the default came from a file on disk: a flag is not enough."""
+    _account_report(tmp_path, monkeypatch, user="custom")
+    code, said, steps = _remove_account(tmp_path)
+    assert code == 0
+    assert steps.steps == []
+    assert any("type it" in line for line in said)
+
+
+@pytest.mark.parametrize(("typed", "removed"), [("custom", True), ("y", False)])
+def test_a_custom_account_name_must_be_typed_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, typed: str, removed: bool
+) -> None:
+    _account_report(tmp_path, monkeypatch, user="custom")
+    _, _, steps = _remove_account(tmp_path, assume_yes=False, confirm=lambda _: typed)
+    assert bool(steps.steps) is removed
 
 
 def test_update_step_edits_only_the_update_blocks_schedule(tmp_path: Path) -> None:

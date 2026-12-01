@@ -6,12 +6,15 @@ per-store pairing of a ``chat.db`` with its own cursor. Split from
 this one is position.
 """
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 
 from chief.adapters.imessage_store import PolledRow, fetch_rows, head_rowid
 
 __all__ = ["RowCursor", "Store"]
+
+logger = logging.getLogger(__name__)
 
 
 class RowCursor:
@@ -34,6 +37,14 @@ class RowCursor:
         if self._path.exists():
             return int(self._path.read_text().strip() or 0)
         return 0
+
+    def start(self) -> "RowCursor":
+        """Return the cursor holding where this one first started.
+
+        Returns:
+            A cursor beside this one, for the rowid a first boot began at.
+        """
+        return RowCursor(self._path.with_name(self._path.name + ".base"))
 
     def save(self, value: int) -> None:
         """Persist a rowid, creating the file's directory if needed.
@@ -59,10 +70,32 @@ class Store:
     cursor: RowCursor
     position: int = 0
     mine: bool = True
+    base: int = 0
 
     def prime(self) -> None:
-        """Load the cursor, or start at the store's head — no history replay."""
-        self.position = self.cursor.load() or head_rowid(self.db_path)
+        """Load the cursor, or start at the store's head — no history replay.
+
+        ``base`` is where a first boot started: rows at or below it were
+        skipped, never read. An install from before it was recorded reads 0.
+        """
+        self.position = self.cursor.load()
+        head = head_rowid(self.db_path)
+        if self.position > head:
+            # Saved against another chat.db (data/ moved to chief's own
+            # account, or the db rebuilt): trusted here it would hide every
+            # row below it, so start over as a first boot would.
+            logger.warning(
+                "imessage: cursor %d is past %s's head %d; starting at its head",
+                self.position,
+                self.db_path,
+                head,
+            )
+            self.position = 0
+        if self.position:
+            self.base = self.cursor.start().load()
+        else:
+            self.position = self.base = head
+            self.cursor.start().save(self.base)
         self.cursor.save(self.position)
 
     def fetch(self, scope: frozenset[str]) -> list[PolledRow]:

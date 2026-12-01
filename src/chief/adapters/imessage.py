@@ -7,9 +7,10 @@ worker, turns at most once (docs/LIFECYCLE.md).
 
 Two postures, per config ``imessage.mode``. ``self`` (default): chief shares
 the owner's Apple ID, so the owner's texts to it are ``is_from_me = 1`` rows in
-the self-chat, and four mechanisms compensate — the self-chat query scope and
-twin-row dedup (``imessage_store``), the BOT_PREFIX stamped on replies and
-filtered on the way back, the out-of-band send guard (``imessage_send``).
+the self-chat, and four mechanisms compensate — the self-chat query scope
+(``imessage_store``) and twin-row dedup (``imessage_dedup``), the BOT_PREFIX
+stamped on replies and filtered on the way back, the out-of-band send guard
+(``imessage_send``).
 ``dedicated``: chief holds its own Apple ID in its own user session, the owner
 is an ordinary correspondent, and all four switch off (the guard, in
 ``boot/app.py``; see :func:`.imessage_map.map_row` for delivery). The scope is
@@ -20,6 +21,7 @@ as owner input.
 
 import asyncio
 import logging
+import sqlite3
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -27,6 +29,7 @@ from pathlib import Path
 from chief.adapters.base import OWNER, Adapter, Inject, Message
 from chief.adapters.imessage_attachments import ImageStash, Labelled
 from chief.adapters.imessage_cursor import RowCursor, Store
+from chief.adapters.imessage_dedup import RecentDedup, has_guid
 from chief.adapters.imessage_fifo import HandleTicketed, ThreadFifo, Track
 from chief.adapters.imessage_map import BOT_PREFIX, map_row
 from chief.adapters.imessage_send import (
@@ -34,7 +37,6 @@ from chief.adapters.imessage_send import (
     RunJxa,
     run_jxa_subprocess,
 )
-from chief.adapters.imessage_store import RecentDedup
 from chief.agent.restart_gate import RestartBoundary, TurnTicket
 
 logger = logging.getLogger(__name__)
@@ -181,7 +183,7 @@ class IMessageAdapter(Adapter):
         scope = frozenset() if self._dedicated else self._owner_handles
         for store in self._stores:
             rows = await asyncio.to_thread(store.fetch, scope)
-            for rowid, sender, text, from_me, group_chat, in_self, date in rows:
+            for rowid, sender, text, from_me, group_chat, in_self, date, guid in rows:
                 store.advance(rowid)
                 if not store.mine and sender in self._self_handles:
                     # Chief's own reply, seen from the owner's side as an
@@ -205,6 +207,8 @@ class IMessageAdapter(Adapter):
                     self._dedicated,
                 )
                 if message is None:
+                    continue
+                if guid and await self._read_before(store, guid):
                     continue
                 if not self._dedicated and self._dedup.is_duplicate(
                     (
@@ -232,6 +236,26 @@ class IMessageAdapter(Adapter):
                 ):
                     continue  # taken by the thread's running turn
                 self._fifo.put(message)
+
+    async def _read_before(self, store: Store, guid: str) -> bool:
+        """Say whether the other store's poll already read this message."""
+        # A group chat both accounts are in holds every message once per store,
+        # under different rowids but one guid — which the text key cannot tell
+        # apart from two people typing "ok". Whichever copy is read first wins;
+        # saved positions outlive a restart, so the check does too.
+        for other in self._stores:
+            if other is store:
+                continue
+            try:
+                if await asyncio.to_thread(
+                    has_guid, other.db_path, guid, other.base, other.position
+                ):
+                    return True
+            except sqlite3.Error:
+                # The cursor is already past this row: a lost lookup must not
+                # lose the message too. The worst case is one duplicate.
+                logger.exception("imessage: guid lookup in %s failed", other.db_path)
+        return False
 
     async def _deliver(self, message: Message, ticket: TurnTicket) -> None:
         """The worker's delivery: an owner photo turn's photos stash here."""

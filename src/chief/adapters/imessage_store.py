@@ -5,7 +5,6 @@ The concerns living here:
 * the SQL that selects candidate rows past the cursor, and the read-only
   sqlite executors that run it (:func:`open_ro`, :func:`fetch_rows`,
   :func:`head_rowid`);
-* collapsing self-DM twin rows to one delivery (:class:`RecentDedup`);
 * where chief is in each store — :mod:`.imessage_cursor`;
 * reading a row's ``date`` as when it was sent (:func:`sent_at`);
 * extracting a row's text — which on modern macOS is NOT always in
@@ -40,7 +39,8 @@ POLL_QUERY = (
     "MAX(CASE WHEN (chat.style IS NOT NULL AND chat.style != 45) "
     "OR chat.room_name IS NOT NULL THEN chat.chat_identifier END) AS group_chat, "
     "MAX(CASE WHEN self_chat.mid IS NOT NULL THEN 1 ELSE 0 END) AS in_self, "
-    "message.attributedBody AS body, message.date AS date "
+    "message.attributedBody AS body, message.date AS date, "
+    "message.guid AS guid "
     "FROM message JOIN handle ON message.handle_id = handle.ROWID "
     "LEFT JOIN chat_message_join ON chat_message_join.message_id = message.ROWID "
     "LEFT JOIN chat ON chat.ROWID = chat_message_join.chat_id "
@@ -56,66 +56,12 @@ POLL_QUERY = (
 HEAD_QUERY = "SELECT COALESCE(MAX(ROWID), 0) FROM message"
 POLL_BATCH_LIMIT = 200
 
-# macOS records one owner self-DM as several rows — an is_from_me=1 send plus
-# one (sometimes more) is_from_me=0 receive twins, same text, dates within tens
-# of ms, different guids. Delivering each would run a turn per copy, so chief
-# answers the one message twice. Dedup by (sender, text) over this window.
-DEDUP_WINDOW_SECONDS = 5.0
-
 # ``message.date`` counts from 2001-01-01 UTC, not 1970. Nothing chief polls
 # predates iMessage, so an earlier date is unset or corrupt.
 APPLE_EPOCH = datetime(2001, 1, 1, tzinfo=UTC).timestamp()
 IMESSAGE_LAUNCH = datetime(2011, 10, 12, tzinfo=UTC).timestamp()
 
 _NSSTRING = b"NSString"
-
-
-class RecentDedup:
-    """Collapses self-DM twin rows to one delivery.
-
-    A ``(thread_key, sender, text)`` key seen again within ``window`` seconds of
-    its last sighting is a redelivery of the same logical message — skip it. The
-    thread is part of the key so two people saying "ok" in different group
-    chats at once stay two messages. The window keeps a genuine later repeat of
-    the same text (owner types it again minutes on) from being swallowed. State
-    is in-memory: a fresh boot re-primes from the store cursor, never replaying
-    an already-delivered twin.
-
-    Callers pass when the row was sent *after* :func:`sent_at` has made it a
-    usable time. A row with no usable date (NULL, 0) is placed at the poll time,
-    never at its raw date: that is 2001 for every such row, so two of them hours
-    apart would be twins.
-    """
-
-    def __init__(self, window: float = DEDUP_WINDOW_SECONDS) -> None:
-        """Start with nothing seen.
-
-        Args:
-            window: Seconds within which a repeated key is a twin.
-        """
-        self._window = window
-        self._seen: dict[tuple[str, ...], float] = {}
-
-    def is_duplicate(self, key: tuple[str, ...], at: float) -> bool:
-        """Report whether a key was seen within the window, and record this sighting.
-
-        Args:
-            key: Identity of the message, e.g. thread, sender, text.
-            at: When the row was sent, in epoch seconds.
-
-        Returns:
-            True when ``key`` was last seen within the window of ``at``, before
-            or after it.
-        """
-        # Rows come in rowid order, not date order: a twin can carry an earlier
-        # date than the one polled before it, and a sync backfill can land a
-        # repeat from hours ago after one from now. So the match is on the size
-        # of the gap, not its sign. The prune is one-sided on purpose: an entry
-        # ahead of ``at`` stays, because a later row may still be its twin.
-        self._seen = {k: t for k, t in self._seen.items() if at - t <= self._window}
-        prev = self._seen.get(key)
-        self._seen[key] = at
-        return prev is not None and abs(at - prev) <= self._window
 
 
 def sent_at(date: int) -> float:
@@ -202,9 +148,9 @@ def open_ro(db_path: Path) -> closing[sqlite3.Connection]:
     return closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True))
 
 
-#: One polled row: (rowid, sender, text, from_me, group_chat, in_self, date);
-#: ``date`` is the raw ``message.date``, 0 when the store has none.
-PolledRow = tuple[int, str, str, int, str | None, int, int]
+#: One polled row: (rowid, sender, text, from_me, group_chat, in_self, date,
+#: guid); ``date`` is the raw ``message.date``, 0 when the store has none.
+PolledRow = tuple[int, str, str, int, str | None, int, int, str]
 
 
 def fetch_rows(
@@ -238,6 +184,7 @@ def fetch_rows(
                 None if r[4] is None else str(r[4]),
                 int(r[5]),
                 int(r[7] or 0),
+                str(r[8] or ""),
             )
             for r in cur.fetchall()
         ]

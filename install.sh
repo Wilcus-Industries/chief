@@ -92,22 +92,28 @@ fi
 # secrets/, and the wizard is what writes the files in there.
 CHIEF_USER=""
 CHIEF_HOME=""
-ACCOUNT_REPORT="$REPO_DIR/data/account-setup"
-rm -f "$ACCOUNT_REPORT"
 if [ "$SINGLE_USER" = 1 ]; then
   say "skipping the dedicated-account offer (--single-user)"
 elif [ "$NON_INTERACTIVE" = 1 ] || [ ! -r /dev/tty ]; then
   say "dedicated account: not offered (no terminal) — chief runs as you"
 else
   say "dedicated system account"
+  # A throwaway report for this script's own two facts. The record uninstall
+  # trusts is sealed by root outside the tree (`chief.install.account_steps`),
+  # so nothing here touches it, and a skipped or declined re-run leaves it be.
+  # With a template, not bare: BSD mktemp (macOS — the platform this targets)
+  # requires one, and this line is only reached on an interactive run, which
+  # no CI job makes.
+  FRESH_REPORT=$(mktemp "${TMPDIR:-/tmp}/chief-account.XXXXXX")
   uv run python -m chief.install account \
-    --tree "$REPO_DIR" --report "$ACCOUNT_REPORT" < /dev/tty
+    --tree "$REPO_DIR" --report "$FRESH_REPORT" < /dev/tty
   # -E, not BRE alternation: BSD grep (macOS — the platform this targets) does
   # not understand \(a\|b\), and a silent no-match installs the wrong mode.
-  if grep -qE '^mode=(create|existing)$' "$ACCOUNT_REPORT" 2>/dev/null; then
-    CHIEF_USER=$(sed -n 's/^user=//p' "$ACCOUNT_REPORT")
-    CHIEF_HOME=$(sed -n 's/^home=//p' "$ACCOUNT_REPORT")
+  if grep -qE '^mode=(create|existing)$' "$FRESH_REPORT" 2>/dev/null; then
+    CHIEF_USER=$(sed -n 's/^user=//p' "$FRESH_REPORT")
+    CHIEF_HOME=$(sed -n 's/^home=//p' "$FRESH_REPORT")
   fi
+  rm -f "$FRESH_REPORT"
 fi
 
 # ---- launcher -------------------------------------------------------------------

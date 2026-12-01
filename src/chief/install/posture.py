@@ -7,10 +7,13 @@ web UI polls it, ``chief status`` prints it) rather than kept by a background
 loop: none of these probes is expensive and there is no state worth holding.
 """
 
+import os
 import pwd
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 
+from chief.install.grant_check import trusted_inode
 from chief.install.session import disk_encrypted
 from chief.install.units import Runner, default_runner
 
@@ -23,32 +26,75 @@ ON = "on"
 PRESENT = "present"
 ABSENT = "absent"
 
-__all__ = ["Posture", "chief_account", "read_posture"]
+__all__ = ["Posture", "UntrustedRecord", "chief_account", "read_posture"]
 
 
-def chief_account(report: Path = ACCOUNT_REPORT) -> tuple[str, int] | None:
+class UntrustedRecord(Exception):
+    """The account report exists but another account could have written it."""
+
+
+def chief_account(
+    report: Path = ACCOUNT_REPORT, *, sealed: bool = False
+) -> tuple[str, int] | None:
     """Look up chief's own account from the installer's report.
 
     Args:
         report: The ``key=value`` report the account installer wrote.
+        sealed: Only believe a report no other account could have written or
+            swapped, whose recorded ``uid`` matches the passwd entry.
 
     Returns:
         Chief's user name and uid, or ``None`` if it runs as the owner.
+
+    Raises:
+        UntrustedRecord: ``sealed`` was asked for and the report fails it.
     """
     # ``chief status`` is typed by the *owner*, so the caller's identity is the
     # wrong one to probe on a dedicated box; the report remembers whose it is.
     try:
-        fields = dict(
-            line.split("=", 1)
-            for line in report.read_text().splitlines()
-            if "=" in line
-        )
+        text = _read_sealed(report) if sealed else report.read_text()
+        fields = dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
         if fields.get("mode") not in ("create", "existing"):
             return None
         entry = pwd.getpwnam(fields["user"])
     except (OSError, KeyError):
         return None
+    if sealed and fields.get("uid") != str(entry.pw_uid):
+        # A same-named account made after the record is not the one it names.
+        raise UntrustedRecord(
+            f"{report} names uid {fields.get('uid')}, not {entry.pw_uid}"
+        )
     return entry.pw_name, entry.pw_uid
+
+
+def _read_sealed(report: Path) -> str:
+    """Read the report through one no-follow fd, refusing one others could swap."""
+    # Every directory on the path is checked, not just the file: a writable or
+    # symlinked ancestor lets another account point the read anywhere, and a
+    # writable parent lets it hard-link in any root-owned file. Ancestors that
+    # nobody else can write cannot change under us between check and open.
+    parent = report.parent
+    for directory in (parent, *parent.parents):
+        info = os.lstat(directory)
+        if stat.S_ISLNK(info.st_mode) or not trusted_inode(
+            info, sticky_ok=directory != parent
+        ):
+            raise UntrustedRecord(f"{directory} could be changed by another account")
+    try:
+        fd = os.open(report, os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        raise
+    except OSError as exc:  # ELOOP: a symlink planted where the report goes
+        raise UntrustedRecord(f"{report} cannot be opened safely ({exc})") from exc
+    with os.fdopen(fd) as f:
+        info = os.fstat(f.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise UntrustedRecord(f"{report} is not a single-linked regular file")
+        if not trusted_inode(info, sticky_ok=False):
+            raise UntrustedRecord(
+                f"{report} could have been written by another account"
+            )
+        return f.read()
 
 
 @dataclass(frozen=True)

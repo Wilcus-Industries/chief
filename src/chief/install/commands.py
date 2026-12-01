@@ -14,6 +14,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from chief.config import load_config
+from chief.install.account_steps import record_path
 from chief.install.cli import build_parser
 from chief.install.dedicated import setup_account
 from chief.install.lifecycle import (
@@ -117,7 +118,13 @@ def _dispatch(args: argparse.Namespace) -> int:  # noqa: PLR0911
         up = wait_for_health(url, timeout=2.0)
         print(f"web:     {url} ({'responding' if up else 'not responding'})")
         # The owner types this, so ask who chief actually is before probing.
-        user, uid = chief_account() or (getpass.getuser(), service.uid)
+        # Display only, so an install from before the sealed record still
+        # reads its in-tree report.
+        user, uid = (
+            chief_account(record_path(service.platform))
+            or chief_account()
+            or (getpass.getuser(), service.uid)
+        )
         state = read_posture(platform=service.platform, user=user, uid=uid)
         print(f"disk:    encryption {state.encryption}")
         print(f"login:   auto {state.auto_login}, session {state.session}")
