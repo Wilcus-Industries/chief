@@ -86,7 +86,8 @@ class VaultIndex:
     def build(self) -> int:
         """(Re)build the whole index from the vault.
 
-        Every table is emptied first so removed notes and headings don't linger.
+        Starts from a fresh file, so removed notes don't linger and a store
+        damaged anywhere (not just in its header) cannot break the rebuild.
 
         Returns:
             The number of chunks indexed.
@@ -99,6 +100,10 @@ class VaultIndex:
             raise FileNotFoundError(f"vault path does not exist: {self._vault}")
         with self._lock:
             dim = len(self._embed(["x"])[0])
+            if self._db is not None:
+                self._db.close()
+                self._db = None
+            store.discard(self._db_path())
             store.reset(self._open(), dim, self._settings.embed_model)
             count = 0
             for rel, text in iter_notes(self._vault, self._settings):
@@ -227,41 +232,17 @@ class VaultIndex:
 
     def _maybe_sweep(self) -> None:
         """Sweep on the read path unless config or the throttle skips it."""
-        # Assumes the store lock is held.
-        if not self._settings.auto_refresh or self._throttled():
-            return
-        self._sweep_now()
-        # Only the automatic path stamps: the throttle window tracks the last
-        # in-search sweep. A manual `refresh`/`reindex` deliberately does not
-        # reset it — at worst one redundant (idempotent) sweep follows.
-        self._stamp_path().write_text(repr(self._now()))
+        # Assumes the store lock is held. Per-vault stamp (keyed on the store
+        # name), so one vault's sweep never throttles another's.
+        stamp = self._index_home / f"{self._store_name()}.sweep"
+        if heal.sweep_due(stamp, self._now(), self._settings):
+            self._sweep_now()
+            stamp.write_text(repr(self._now()))
 
     def _sweep_now(self) -> int:
         """Run the mtime-gated reconcile; the store lock must be held."""
         conn = self._ensure()
-        to_reindex, to_delete = heal.sweep_plan(
-            self._vault, self._settings, heal.indexed_meta(conn)
-        )
-        for rel in to_delete:
-            store.delete_note(conn, rel)
-        for rel in to_reindex:
-            self._reindex_note(rel)
-        return len(to_reindex) + len(to_delete)
-
-    def _throttled(self) -> bool:
-        interval = self._settings.refresh_min_interval_s
-        if interval <= 0:
-            return False
-        try:
-            last = float(self._stamp_path().read_text())
-        except (OSError, ValueError):
-            return False  # no/garbled stamp — sweep and (re)write it
-        return (self._now() - last) < interval
-
-    def _stamp_path(self) -> Path:
-        # Per-vault (keyed on the store name), so one vault's sweep never
-        # throttles another sharing the same index home.
-        return self._index_home / f"{self._store_name()}.sweep"
+        return heal.reconcile(conn, self._vault, self._settings, self._index_note)
 
     def _ensure(self) -> sqlite3.Connection:
         """Open the store, rebuilding it when empty or built with another model."""
@@ -273,17 +254,6 @@ class VaultIndex:
             self.build()
             conn = self._open()
         return conn
-
-    def _reindex_note(self, rel: str) -> None:
-        store.delete_note(self._open(), rel)
-        try:
-            text = (self._vault / rel).read_text()
-        except (OSError, UnicodeDecodeError):
-            # Vanished between the sweep and here, or non-UTF-8: leave it
-            # dropped rather than aborting the whole search; a later sweep
-            # retries it. One bad note must never take down recall.
-            return
-        self._index_note(rel, text)
 
     def _index_note(self, rel: str, text: str) -> int:
         chunks = chunk_note(rel, text)
@@ -309,16 +279,7 @@ class VaultIndex:
 
     def _open(self) -> sqlite3.Connection:
         if self._db is None:
-            try:
-                self._db = store.connect(self._db_path())
-            except sqlite3.DatabaseError:
-                # Not a database: truncated, half-copied, or corrupted. This
-                # would otherwise raise out of every verb *including* build,
-                # leaving `reindex` (the documented recovery) equally broken.
-                # Discard and start clean; the vault is the source of truth.
-                for path in self._index_home.glob(f"{self._store_name()}.db*"):
-                    path.unlink(missing_ok=True)
-                self._db = store.connect(self._db_path())
+            self._db = store.open_store(self._db_path())
         return self._db
 
     def _db_path(self) -> Path:

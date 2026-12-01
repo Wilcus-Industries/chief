@@ -10,6 +10,7 @@ All SQL binds its values, ``MATCH`` input included. ``sqlite_vec`` is imported
 inside the functions that need it so importing this module stays light.
 """
 
+import logging
 import sqlite3
 from collections.abc import Sequence
 from pathlib import Path
@@ -33,6 +34,47 @@ CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(text, heading);
 """
 
 Row = tuple[str, str, str, float]
+
+logger = logging.getLogger(__name__)
+
+# The only errors that mean the file itself is bad. Anything else ("database is
+# locked", disk I/O, an extension that will not load) is a live problem that
+# deleting the store would not fix, and could lose another process's write.
+_CORRUPT = {sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB}
+
+
+def open_store(path: Path) -> sqlite3.Connection:
+    """Open the store, replacing a file that is not a database or is corrupt.
+
+    Args:
+        path: The ``.db`` file.
+
+    Returns:
+        An open connection (see :func:`connect`).
+
+    Raises:
+        sqlite3.DatabaseError: For any failure other than a corrupt file.
+    """
+    try:
+        return connect(path)
+    except sqlite3.DatabaseError as exc:
+        # The vault is the source of truth, so a bad file is rebuilt, not
+        # repaired; otherwise it would break every verb including `reindex`.
+        if getattr(exc, "sqlite_errorcode", 0) & 0xFF not in _CORRUPT:
+            raise
+        logger.warning("discarding corrupt memory index %s: %s", path, exc)
+        discard(path)
+        return connect(path)
+
+
+def discard(path: Path) -> None:
+    """Delete the store file and its WAL sidecars, if present.
+
+    Args:
+        path: The ``.db`` file.
+    """
+    for file in path.parent.glob(f"{path.name}*"):
+        file.unlink(missing_ok=True)
 
 
 def connect(path: Path) -> sqlite3.Connection:

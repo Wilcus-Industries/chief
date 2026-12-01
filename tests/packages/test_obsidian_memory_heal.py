@@ -98,9 +98,9 @@ class _CountingModel:
         self._inner = inner
         self.calls = 0
 
-    def encode(self, texts: list[str]) -> Any:
+    def encode(self, texts: list[str], **kwargs: Any) -> Any:
         self.calls += 1
-        return self._inner.encode(texts)
+        return self._inner.encode(texts, **kwargs)
 
 
 def test_search_indexes_a_new_note_without_a_reindex(

@@ -14,12 +14,14 @@ that does not need scale.
 
 import os
 import random
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+from chief_obsidian_memory import store
 from chief_obsidian_memory.config import MemorySettings
 from chief_obsidian_memory.index import VaultIndex
 from chief_obsidian_memory.retrieval import (
@@ -244,15 +246,26 @@ def test_narrow_verbs_and_blends_handle_degenerate_k(
         assert index.grep("roof", k) == []
         assert index.semantic("roof", k) == []
         assert index.ambient_candidates("roof", k) == []
-    # k=1 must not hand the single slot to the literal guarantee and drop the
-    # fusion winner — that would make `search --k 1` a slower `grep --k 1`.
-    top = index.search("water leaking through the ceiling", k=1)
+
+
+def test_search_at_k_1_keeps_the_fusion_winner_over_the_literal_slot(
+    crowded_vault: Path, embedder: Any
+) -> None:
+    # The query where the reserved literal slot fires at k=4: at k=1 it must
+    # not evict the fusion winner — that would make `search --k 1` a slower
+    # `grep --k 1`.
+    index = _index(crowded_vault, embedder)
+    index.build()
+    query = f"what did we agree with {_RARE} about the north wing"
+    assert index.grep(query, k=1)[0].note_path == "vendors.md"
+    top = index.search(query, k=1)
     assert len(top) == 1
-    assert top[0].note_path == "roof.md"
+    assert top[0].note_path == _plain_rrf(index, query, k=1)[0].note_path
+    assert top[0].note_path != "vendors.md"
 
 
 def test_a_corrupt_store_is_rebuilt_rather_than_raising(
-    vault: Path, embedder: Any
+    vault: Path, embedder: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
     """State is one file now, so a corrupt one must not break `reindex` too.
 
@@ -268,6 +281,50 @@ def test_a_corrupt_store_is_rebuilt_rather_than_raising(
 
     hits = index.search("water leaking through the ceiling", k=3)
     assert hits and hits[0].note_path == "roof.md"
+    assert "discarding corrupt memory index" in caplog.text
+
+
+def test_reindex_recovers_a_store_damaged_past_its_header(
+    vault: Path, embedder: Any
+) -> None:
+    # The header still reads as SQLite, so the store opens; the damage only
+    # shows when a table is touched. reindex is the documented recovery, so it
+    # must start from a fresh file rather than emptying tables in place.
+    index = _index(vault, embedder)
+    index.build()
+    index._open().close()
+    index._db = None
+    db = index._db_path()
+    size = db.stat().st_size
+    assert size > 3 * 4096
+    with db.open("r+b") as handle:
+        handle.seek(4096)
+        handle.write(b"\xff" * (size - 4096))
+
+    assert index.build() > 0
+    hits = index.search("water leaking through the ceiling", k=3)
+    assert hits and hits[0].note_path == "roof.md"
+
+
+def test_a_locked_store_raises_and_is_never_deleted(
+    vault: Path, embedder: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Only a file that is not a database, or is corrupt, is discarded. A busy
+    # store is another process mid-write: deleting it would lose its work.
+    index = _index(vault, embedder)
+    index.build()
+    index._open().close()
+    index._db = None
+
+    def locked(path: Path) -> Any:
+        error = sqlite3.OperationalError("database is locked")
+        error.sqlite_errorcode = sqlite3.SQLITE_BUSY  # type: ignore[attr-defined]
+        raise error
+
+    monkeypatch.setattr(store, "connect", locked)
+    with pytest.raises(sqlite3.OperationalError, match="locked"):
+        index.search("roof", k=3)
+    assert index._db_path().is_file()
 
 
 def _plain_rrf(index: VaultIndex, query: str, k: int) -> list[SearchHit]:
@@ -383,9 +440,12 @@ def test_changing_the_embed_model_forces_a_rebuild(vault: Path, embedder: Any) -
 
     hits = index.search("water leaking through the ceiling", k=4)
     assert hits and hits[0].note_path == "roof.md"
-    stored = conn.execute(
-        "SELECT value FROM meta WHERE key = 'embed_model'"
-    ).fetchone()[0]
+    # The rebuild starts a fresh file, so read through the index's connection.
+    stored = (
+        index._open()
+        .execute("SELECT value FROM meta WHERE key = 'embed_model'")
+        .fetchone()[0]
+    )
     assert stored == MemorySettings().embed_model
 
 
