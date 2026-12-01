@@ -8,7 +8,7 @@ path that replaces it.
 from datetime import UTC, datetime
 from pathlib import Path
 
-from chief.config.history import KEEP, snapshot, snapshots
+from chief.config_history import KEEP, snapshot, snapshots
 
 MOMENT = datetime(2026, 8, 18, 14, 22, 1, tzinfo=UTC)
 

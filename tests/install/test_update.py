@@ -312,10 +312,9 @@ def test_a_red_check_leaves_the_box_on_the_old_version(
 async def test_a_failed_boot_after_an_update_rolls_back_and_leaves_the_pin(
     box: Path, upstream: Path, tmp_path: Path
 ) -> None:
-    """The update's restart commits, so its marker is a committed one: a bad
-    boot resets to the pre-update HEAD, and the next healthy boot discards the
-    pending record without moving the pin — exactly as before the marker was
-    written for every restart."""
+    """The update's restart commits, so its marker is a committed one — even
+    after a later no-op restart: a bad boot resets to the pre-update HEAD, and
+    the next healthy boot discards the pending record without moving the pin."""
     pinned = basepin.read_base(box)
     _release(upstream, "0.4.0", upstream / "README.md", "four\n")
     head_before = git(box, "rev-parse", "HEAD").strip()
@@ -328,6 +327,9 @@ async def test_a_failed_boot_after_an_update_rolls_back_and_leaves_the_pin(
         validate_config=lambda: None,
     )
     assert "committed" in await pipeline.restart("update to v0.4.0", confirm=True)
+    # A second restart (a package install, say) while the update's reboot is
+    # still draining commits nothing — and must not drop the update's undo.
+    assert "no repo changes" in await pipeline.restart("install a package")
     marker = json.loads((box / MARKER_NAME).read_text())
     assert marker["committed"] is True
     assert marker["rollback_to"] == head_before

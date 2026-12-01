@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from chief.config.history import HISTORY_DIR, snapshot
+from chief.config_history import HISTORY_DIR, snapshot
 from chief.install.basepin import resolve_pending
 from chief.install.migrate import migrate_instance
 from chief.instance_lock import AlreadyRunning, acquire_instance_lock
@@ -100,8 +100,8 @@ async def amain() -> None:
     for noisy in ("httpx", "httpcore"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     repo_root = Path.cwd()
-    # Where the rollback finds the last config that booted. Rebound once the
-    # real config loads; the default covers a boot that dies before that.
+    # Only for a marker that names no snapshot (written before markers did).
+    # Never derived from the config being booted: that may be the bad one.
     history = repo_root / "data" / HISTORY_DIR
     try:
         # Imported inside the seatbelt: a self-edit that breaks chief.boot.app's
@@ -116,7 +116,6 @@ async def amain() -> None:
         for step in migrate_instance(repo_root):
             logger.info("update migration: %s", step)
         config = load_config()
-        history = config.db_path.parent / HISTORY_DIR
         # One daemon per data dir: a stray second instance would double-poll
         # chat.db and answer every iMessage twice. Held for the whole process.
         _lock = acquire_instance_lock(config.db_path.parent / "chief.lock")
@@ -131,7 +130,7 @@ async def amain() -> None:
         raise SystemExit(1) from None
     except Exception:
         # A failed boot right after a restart undoes it and re-execs: the
-        # commit via git, the config from its newest snapshot.
+        # commit via git, the config from the snapshot this one booted on.
         if undone := rollback_if_marked(repo_root, history):
             # The next boot reports the rollback on the requesting thread
             # instead of a "restart success" that never happened.

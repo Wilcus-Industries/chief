@@ -458,7 +458,7 @@ def test_a_rollback_with_no_detail_still_reads_as_a_rollback(repo: Path) -> None
     notice = take_restart_notice(repo)
     assert notice is not None
     assert notice.text() == (
-        "⚠️ restart failed — the new code did not boot, so it was rolled back."
+        "⚠️ restart failed — the restart did not boot, so it was rolled back."
     )
 
 

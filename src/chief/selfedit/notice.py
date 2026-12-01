@@ -62,7 +62,7 @@ class RestartNotice:
         """
         if self.rolled_back:
             what = self.undone or "it was rolled back"
-            return f"⚠️ restart failed — the new code did not boot, so {what}."
+            return f"⚠️ restart failed — the restart did not boot, so {what}."
         detail = f" ({self.rationale})" if self.rationale else ""
         return f"✅ restart success — back up{detail}"
 

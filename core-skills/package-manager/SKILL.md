@@ -51,7 +51,8 @@ daemon. A bundled package edit therefore needs `chief update`, not this.
    `uv run python -m chief.config_apply dotted.key=<value>` (shell tool) — a
    deterministic deep-merge. Never hand-edit or shell-append blocks to
    `config.yaml`: a duplicated block now fails the restart gate, and
-   config.yaml is gitignored so a bad hand-write is not rolled back.
+   a bad value that still boots is not rolled back (only a config whose
+   restart fails to boot is restored).
 5. `restart` — the guarded commit brings the skill files live; config lands by
    disk reload.
 6. Verify before reporting success: `chief-pkg verify <name>` must print

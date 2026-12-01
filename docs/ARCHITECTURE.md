@@ -152,8 +152,8 @@ where the reply is still unsent. New turns are held while in-flight ones drain,
 bounded by a timeout, then `os.execv`.
 
 Rollback covers **repo files**, plus `config.yaml`: it is gitignored, so a boot
-that fails after a restart puts back the newest `data/config-history/` snapshot
-(the replaced config is kept at `.config-failed.yaml`). Other writes into
+that fails after a restart puts back the `data/config-history/` snapshot the
+daemon last booted on (the replaced config is kept under `data/config-failed/`). Other writes into
 `data/`, `secrets/`, or outside the repo are gated but unversioned. A config
 that loads and boots but is wrong has no automatic undo — use
 `python -m chief.config_apply` rather than hand-editing.

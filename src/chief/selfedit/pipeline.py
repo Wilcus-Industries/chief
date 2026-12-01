@@ -21,10 +21,11 @@ from pathlib import Path
 
 from chief.audit import AuditLog
 from chief.config import load_config
+from chief.config_history import booted_snapshot
 from chief.selfedit.checks import DEFAULT_CHECKS, validate_live_config
 from chief.selfedit.gitops import dirty_files, run_checks, run_git
 from chief.selfedit.notice import RestartNotice
-from chief.selfedit.recovery import MARKER_NAME
+from chief.selfedit.recovery import MARKER_NAME, read_marker
 from chief.tools import ToolContext
 
 logger = logging.getLogger(__name__)
@@ -44,6 +45,7 @@ class SelfEditPipeline:
         restart: "RequestRestart",
         checks: tuple[tuple[str, ...], ...] = DEFAULT_CHECKS,
         validate_config: Callable[[], object] = load_config,
+        config_history: Path | None = None,
     ) -> None:
         """Wire the pipeline to a checkout, its audit log and the restart request.
 
@@ -53,6 +55,8 @@ class SelfEditPipeline:
             restart: Asks the controller for a restart, handed the notice.
             checks: The done-check commands, run in order.
             validate_config: Loads the live config; a replaceable stand-in in tests.
+            config_history: The running daemon's config-history directory, so a
+                failed boot can restore the config this process booted on.
         """
         self._root = repo_root
         self._audit = audit
@@ -61,6 +65,13 @@ class SelfEditPipeline:
         # Loads the live config.yaml pre-restart so a bad real value aborts
         # here instead of boot-looping launchd (injectable for tests).
         self._validate_config = validate_config
+        self._config_history = config_history
+        # Read now, while it is still the config this process booted on; the
+        # restart this daemon later runs may follow a change to it.
+        config_path = repo_root / "config.yaml"
+        self._booted_config = (
+            config_path.read_bytes() if config_path.is_file() else None
+        )
         # Serialize check/commit/re-exec so concurrent sessions can't interleave
         # a restart (PRD #198). The deferred re-exec still races other sessions'
         # writes between restarts — an accepted, documented tradeoff.
@@ -169,9 +180,33 @@ class SelfEditPipeline:
         if committed:
             await self._git("add", "-A")
             await self._git("commit", "-m", f"self-edit: {rationale}")
-        marker = {"rollback_to": base, "rationale": rationale, "committed": committed}
-        (self._root / MARKER_NAME).write_text(json.dumps(marker))
+        self._write_marker(rationale, base, committed)
         return committed
+
+    def _write_marker(self, rationale: str, base: str, committed: bool) -> None:
+        marker: dict[str, object] = {
+            "rollback_to": base,
+            "rationale": rationale,
+            "committed": committed,
+        }
+        if self._config_history is not None:
+            # The exact snapshot, from the running daemon's own data dir: the
+            # new config may point the data dir elsewhere, and "the newest
+            # file" may be one this daemon never ran.
+            found = None
+            if self._booted_config is not None:
+                found = booted_snapshot(self._config_history, self._booted_config)
+            marker["config_snapshot"] = None if found is None else str(found)
+        # A marker present while serving was written by this process (boot
+        # clears it) for a restart whose reboot is still draining. A later
+        # no-op restart replacing it would drop that commit's undo.
+        earlier = read_marker(self._root)
+        if earlier:
+            marker["rollback_to"] = earlier.get("rollback_to", base)
+            marker["committed"] = committed or bool(earlier.get("committed", True))
+            if "config_snapshot" in earlier:
+                marker["config_snapshot"] = earlier["config_snapshot"]
+        (self._root / MARKER_NAME).write_text(json.dumps(marker))
 
     async def revert_edits(self) -> str:
         """Discard uncommitted changes to tracked repo files (back to HEAD).

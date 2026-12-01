@@ -4,8 +4,8 @@ The pipeline leaves a marker file before every restart. If the new code boots,
 the marker is cleared (healthcheck passed). If boot raises, whatever the
 restart changed is undone and the daemon re-execs into the old state: the repo
 resets to the recorded commit when one was made, and ``config.yaml`` — which
-git cannot rewind, being gitignored — is put back from its newest history
-snapshot.
+git cannot rewind, being gitignored — is put back from the history snapshot
+the running daemon booted on.
 """
 
 import asyncio
@@ -15,19 +15,17 @@ import os
 import subprocess
 import sys
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
-from chief.config.history import restore_newest
+from chief.config_history import FAILED_DIR, restore_snapshot, snapshots
 from chief.gitrun import run_git
 from chief.selfedit.notice import RestartNotice, write_restart_notice
 
 logger = logging.getLogger(__name__)
 
 MARKER_NAME = ".selfedit-pending.json"
-
-#: The config a failed boot was rolled back *from*, kept at the repo root and
-#: gitignored like ``config.yaml``, since it holds the same handles.
-FAILED_CONFIG_NAME = ".config-failed.yaml"
 
 # Bounds the boot-failure ``git reset``; a hung git must not wedge the reboot.
 RESET_TIMEOUT_SECONDS = 60.0
@@ -164,14 +162,15 @@ def rollback_if_marked(
     """After a failed boot, undo whatever the marked restart changed.
 
     Committed repo files rewind with ``git reset --hard``, only when the marker
-    records a commit. The config is put back from the newest snapshot in
-    ``config_history``, the replaced one kept at :data:`FAILED_CONFIG_NAME`.
-    Neither half raises, so one failing never skips the other.
+    records a commit. The config is put back from the snapshot the marker
+    names; a marker that names none (written before snapshots were recorded)
+    falls back to the newest in ``config_history``. Neither half raises, so one
+    failing never skips the other. The marker is removed only once both ran.
 
     Args:
         repo_root: The chief checkout.
-        config_history: The config-history directory; ``None`` skips the
-            config half.
+        config_history: The fallback config-history directory; ``None`` skips
+            the config half for a marker that names no snapshot.
         run: Runs ``git`` with the given arguments, raising on failure;
             replaceable in tests.
 
@@ -181,11 +180,9 @@ def rollback_if_marked(
     """
     # Empty means "do not reboot": an identical tree and config would only
     # reproduce the same failed boot forever.
-    marker = repo_root / MARKER_NAME
-    if not marker.exists():
+    record = read_marker(repo_root)
+    if record is None:
         return ""
-    record = json.loads(marker.read_text())
-    marker.unlink()
     undone = []
     target = record.get("rollback_to")
     # A marker from before ``committed`` existed was only ever written after a
@@ -193,22 +190,54 @@ def rollback_if_marked(
     if target and record.get("committed", True):
         if _reset(repo_root, str(target), run):
             undone.append(f"the code is back on {target}")
-    if config_history is not None:
-        restored = _restore_config(repo_root, config_history)
-        if restored is not None:
+    snapshot = _snapshot_to_restore(record, config_history)
+    if snapshot is not None:
+        kept = _restore_config(repo_root, snapshot)
+        if kept is not None:
+            shown = (
+                kept.relative_to(repo_root) if kept.is_relative_to(repo_root) else kept
+            )
             undone.append(
-                f"config.yaml is back from {restored.name}, and the one that "
-                f"failed is kept at {FAILED_CONFIG_NAME}"
+                f"config.yaml is back from {snapshot.name}, and the one that "
+                f"failed is kept at {shown}"
             )
     if not undone:
-        # Naming the history dir is the one signal that a relocated ``db_path``
-        # left the config half looking somewhere empty.
         logger.error(
-            "boot failed, but nothing was left to undo (config history: %s); "
+            "boot failed, but nothing was left to undo (config snapshot: %s); "
             "not restarting",
-            config_history,
+            snapshot,
         )
+    # Last, not first: the undo is idempotent, so a crash part-way through
+    # leaves the marker for the next boot to finish the job.
+    (repo_root / MARKER_NAME).unlink(missing_ok=True)
     return "; ".join(undone)
+
+
+def read_marker(repo_root: Path) -> dict[str, Any] | None:
+    """Read the rollback marker.
+
+    Args:
+        repo_root: The chief checkout.
+
+    Returns:
+        The marker's fields, or ``None`` when there is no marker.
+    """
+    marker = repo_root / MARKER_NAME
+    if not marker.exists():
+        return None
+    record = json.loads(marker.read_text())
+    return record if isinstance(record, dict) else {}
+
+
+def _snapshot_to_restore(
+    record: dict[str, Any], config_history: Path | None
+) -> Path | None:
+    """Pick the snapshot the marker names, else the newest in the history."""
+    if "config_snapshot" in record:
+        named = record["config_snapshot"]
+        return None if named is None else Path(named)
+    kept = snapshots(config_history) if config_history is not None else []
+    return kept[-1] if kept else None
 
 
 def _reset(
@@ -228,20 +257,28 @@ def _reset(
     return True
 
 
-def _restore_config(repo_root: Path, config_history: Path) -> Path | None:
-    """Restore the newest config snapshot; log and return None on failure."""
+def _restore_config(repo_root: Path, snapshot: Path) -> Path | None:
+    """Restore ``snapshot`` as the live config; log and return None on failure."""
+    # The failed copy goes beside the history, under the data dir; the live
+    # config's temp file under the repo's own ``data/`` — ignored by every
+    # version of .gitignore (a reset may have just rewound it) and on the same
+    # filesystem as config.yaml, so the rename stays atomic.
     try:
-        restored = restore_newest(
-            config_history, repo_root / "config.yaml", repo_root / FAILED_CONFIG_NAME
+        kept = restore_snapshot(
+            snapshot,
+            repo_root / "config.yaml",
+            snapshot.parent.parent / FAILED_DIR,
+            repo_root / "data",
+            datetime.now(UTC),
         )
     except OSError:
         # A full disk must not turn a recoverable boot failure into one the
         # caller cannot even report.
-        logger.exception("could not put the config back from %s", config_history)
+        logger.exception("could not put the config back from %s", snapshot)
         return None
-    if restored is not None:
-        logger.error("boot failed; put the config back from %s", restored)
-    return restored
+    if kept is not None:
+        logger.error("boot failed; put the config back from %s", snapshot)
+    return kept
 
 
 def restart_daemon() -> None:

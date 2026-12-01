@@ -16,6 +16,10 @@ that actually came all the way up — a config too broken to boot never enters
 the history it would have to be recovered from. A snapshot is skipped when the
 content matches the newest one already there, which makes the directory a
 record of every *change* rather than of every restart.
+
+Stdlib only, and outside the ``chief.config`` package on purpose: the
+boot-failure rollback restores from here, so a self-edit that breaks the config
+loader must not be able to break the undo too.
 """
 
 import os
@@ -34,6 +38,10 @@ STAMP_FORMAT = "%Y-%m-%dT%H-%M-%SZ"
 #: writes snapshots and the boot that restores from them cannot drift apart.
 HISTORY_DIR = "config-history"
 
+#: Under the data dir beside the history: each config a failed boot was rolled
+#: back *from*, one file per rollback, never overwritten.
+FAILED_DIR = "config-failed"
+
 
 def snapshots(history_dir: Path) -> list[Path]:
     """List the snapshots in a history directory.
@@ -42,55 +50,75 @@ def snapshots(history_dir: Path) -> list[Path]:
         history_dir: The history directory; may not exist.
 
     Returns:
-        Every snapshot, oldest first. Only a config that booted is ever
-        written, so the last is the last config known to come up.
+        Every file named by :data:`STAMP_FORMAT`, oldest first. Anything else
+        in the directory (a hand-copied ``known-good.yaml``) is not a snapshot.
     """
     if not history_dir.is_dir():
         return []
-    return sorted(history_dir.glob("*.yaml"))
+    return sorted(path for path in history_dir.glob("*.yaml") if _is_stamped(path))
 
 
-def restore_newest(
-    history_dir: Path, config_path: Path, failed_copy: Path
-) -> Path | None:
-    """Put the newest snapshot back, keeping the config it replaces.
-
-    The replaced config is saved to ``failed_copy`` first. Both files are
-    written no looser than the live config, and each lands by an atomic
-    rename, so an interrupted restore leaves the old file whole.
+def booted_snapshot(history_dir: Path, config: bytes) -> Path | None:
+    """Find the newest snapshot holding exactly ``config``.
 
     Args:
         history_dir: The history directory; may not exist.
-        config_path: The live ``config.yaml``.
-        failed_copy: Where the replaced config is kept.
+        config: The config the running daemon booted on.
 
     Returns:
-        The snapshot restored, or ``None`` when there is no history or the
-        config already matches it.
+        The snapshot, or ``None`` when that config was never recorded.
+    """
+    # By content, not by position: a future-stamped entry or a failed snapshot
+    # write makes "the last file" a config this daemon never ran.
+    for path in reversed(snapshots(history_dir)):
+        if path.read_bytes() == config:
+            return path
+    return None
+
+
+def restore_snapshot(
+    snapshot_path: Path,
+    config_path: Path,
+    failed_dir: Path,
+    scratch_dir: Path,
+    now: datetime,
+) -> Path | None:
+    """Put a snapshot back as the live config, keeping the config it replaces.
+
+    The replaced config is kept as a new file in ``failed_dir``, never
+    overwriting an earlier one. Both files are written no looser than the live
+    config, and each lands by an atomic rename, so an interrupted restore leaves
+    the old file whole.
+
+    Args:
+        snapshot_path: The snapshot to restore.
+        config_path: The live ``config.yaml``.
+        failed_dir: Where the replaced config is kept; created if absent.
+        scratch_dir: Where the live config's temp file is written. It must be
+            gitignored and on the same filesystem as ``config_path``.
+        now: The timestamp for the kept copy's name.
+
+    Returns:
+        The kept copy, or ``None`` when the config already matches the
+        snapshot and nothing was written.
 
     Raises:
         OSError: A file could not be read or written.
     """
-    # The newest, not the second-to-last: a config that failed to boot was
-    # never snapshotted, so the last entry is still the last one that came up.
-    kept = snapshots(history_dir)
-    if not kept:
+    restored = snapshot_path.read_bytes()
+    mode = snapshot_path.stat().st_mode & 0o777
+    current = config_path.read_bytes() if config_path.is_file() else b""
+    if current == restored:
         return None
-    newest = kept[-1]
-    restored = newest.read_bytes()
-    mode = newest.stat().st_mode & 0o777
     if config_path.is_file():
-        current = config_path.read_bytes()
-        if current == restored:
-            return None
-        live = config_path.stat().st_mode & 0o777
-        # Kept, not discarded: it may hold a hand edit the owner still wants.
-        _write_private(failed_copy, current, live)
         # The narrower of the two: an owner who ran ``chmod 600 config.yaml``
         # must not have it widened again by a snapshot taken before they did.
-        mode &= live
-    _write_private(config_path, restored, mode)
-    return newest
+        mode &= config_path.stat().st_mode & 0o777
+    # Kept, not discarded: it may hold a hand edit the owner still wants.
+    kept = _unused_name(failed_dir, now.strftime(STAMP_FORMAT))
+    _write_private(kept, current, mode)
+    _write_private(config_path, restored, mode, scratch_dir)
+    return kept
 
 
 def snapshot(config_path: Path, history_dir: Path, now: datetime) -> Path | None:
@@ -133,13 +161,38 @@ def snapshot(config_path: Path, history_dir: Path, now: datetime) -> Path | None
     return written
 
 
-def _write_private(path: Path, data: bytes, mode: int) -> None:
-    """Write ``data`` to ``path`` at ``mode`` by an fsynced temp file and rename."""
+def _is_stamped(path: Path) -> bool:
+    try:
+        datetime.strptime(path.stem, STAMP_FORMAT)
+    except ValueError:
+        return False
+    return True
+
+
+def _unused_name(directory: Path, stem: str) -> Path:
+    """Return ``directory/<stem>.yaml``, or a numbered variant not yet taken."""
+    path = directory / f"{stem}.yaml"
+    count = 1
+    while path.exists():
+        path = directory / f"{stem}-{count}.yaml"
+        count += 1
+    return path
+
+
+def _write_private(
+    path: Path, data: bytes, mode: int, scratch_dir: Path | None = None
+) -> None:
+    """Write ``data`` to ``path`` at ``mode`` by an fsynced temp file and rename.
+
+    The temp file goes in ``scratch_dir`` (default: beside ``path``).
+    """
     # Created at 0600 rather than chmod'd after the write: these files hold
     # ``owner_handles``, and a plain write would sit at the umask default for
     # the breath in between. A leftover temp file is removed first, since
     # O_CREAT on an existing file keeps its old (possibly looser) mode.
-    tmp = path.with_name(path.name + ".tmp")
+    scratch = scratch_dir if scratch_dir is not None else path.parent
+    scratch.mkdir(parents=True, exist_ok=True)
+    tmp = scratch / f".{path.name}.tmp"
     tmp.unlink(missing_ok=True)
     fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     with os.fdopen(fd, "wb") as handle:

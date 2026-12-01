@@ -49,12 +49,13 @@ Setting config values: use
 `uv run python -m chief.config_apply dotted.key=<value>` (shell tool) — it
 deep-merges deterministically. Never append blocks to `config.yaml` with the
 shell (a duplicate key now fails the restart gate), and remember config.yaml
-is gitignored: if a restart's boot fails, the last config that booted is put
-back (yours kept at `.config-failed.yaml`), but a bad value that still boots has
-no rollback.
+is gitignored: if a restart's boot fails, the config the daemon last booted on
+is put back (yours kept under `data/config-failed/`), but a bad value that
+still boots has no rollback.
 
-The rollback/done-check safety covers **repo files** only. Writes into `data/`,
-`secrets/`, or outside the repo are gated but unversioned — no rollback. Put
+The rollback/done-check safety covers **repo files** and `config.yaml`. Other
+writes into `data/`, `secrets/`, or outside the repo are gated but unversioned
+— no rollback. Put
 secret values in files under `secrets/`, never in tracked code.
 
 ## Adding an MCP server
