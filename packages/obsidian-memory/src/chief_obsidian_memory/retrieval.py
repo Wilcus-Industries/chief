@@ -29,6 +29,11 @@ _BM25_FLOOR = 1e-4
 
 _TERM = re.compile(r"\w+")
 
+# FTS5's cost grows with the term count (measured: seconds past the hook's
+# timeout for a pasted essay), and the hook holds the store lock meanwhile.
+# The distinctive words of a real query fit well inside this.
+_MAX_TERMS = 64
+
 
 class SearchHit(NamedTuple):
     """One search result.
@@ -52,18 +57,20 @@ def fts_query(query: str) -> str:
 
     Terms are OR-joined rather than FTS5's default AND, so a whole sentence
     still matches; BM25's rarity weighting then does the selecting. Each term
-    is a run of word characters, double-quoted, so no query text can become FTS5 syntax
-    (``NOT``, ``NEAR``, ``col:``, ``*``, ``^``, quotes) and change what is
-    searched for.
+    is a run of word characters, double-quoted, so no query text can become
+    FTS5 syntax (``NOT``, ``NEAR``, ``col:``, ``*``, ``^``, quotes) and change
+    what is searched for. Terms are lowercased (the tokenizer folds case
+    anyway), deduplicated, and capped at the first 64.
 
     Args:
-        query: Free text; a single balanced ``"phrase"`` passes through as an
-            exact-sequence query.
+        query: Free text; a single balanced ``"phrase"`` of at most 64 words
+            passes through as an exact-sequence query.
 
     Returns:
         The expression, or ``""`` when the query holds no terms.
     """
     stripped = query.strip()
+    terms = list(dict.fromkeys(term.lower() for term in _TERM.findall(stripped)))
     # The balance check is the whole safety property: "starts and ends with a
     # quote" also describes `"a" OR "` and `"foo": "bar"`, which are FTS5 syntax
     # and a syntax error, and this text arrives from owner chat via the hook.
@@ -72,9 +79,10 @@ def fts_query(query: str) -> str:
         and stripped.startswith('"')
         and stripped.endswith('"')
         and stripped.count('"') == 2
+        and len(_TERM.findall(stripped)) <= _MAX_TERMS
     ):
         return stripped
-    return " OR ".join(f'"{term}"' for term in _TERM.findall(stripped))
+    return " OR ".join(f'"{term}"' for term in terms[:_MAX_TERMS])
 
 
 def significant(hits: list[SearchHit]) -> list[SearchHit]:
