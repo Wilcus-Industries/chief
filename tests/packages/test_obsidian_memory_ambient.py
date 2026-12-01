@@ -154,7 +154,7 @@ async def test_firing_recall_offloads_index_work_off_the_event_loop(
     engine: AsyncEngine,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # The blocking index/search path (chroma open, a possible full vault build,
+    # The blocking index/search path (store open, a possible full vault build,
     # query embedding) must run via asyncio.to_thread, so one recall firing
     # can't stall the daemon's event loop — every other channel and monitor.
     judge = FakeProvider([text_turn("RELEVANT") for _ in range(8)])
@@ -191,6 +191,47 @@ async def test_owner_gate_and_cadence_precede_any_thread_offload(
     assert len(offloaded) == 1  # turn 2 is silent -> no further offload
 
 
+async def test_ambient_threads_gate_precedes_vault_access_and_cadence(
+    vault: Path,
+    tmp_path: Path,
+    engine: AsyncEngine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The allowlist widens who may recall, not where the gate sits: a stranger
+    # in a listed thread and a system wake on an unlisted one are refused before
+    # the vault is touched and without advancing any thread's cadence.
+    judge = FakeProvider([text_turn("RELEVANT") for _ in range(8)])
+    recall = _hook(
+        _context(
+            judge,
+            vault,
+            tmp_path / "data",
+            engine,
+            ambient_n=2,
+            ambient_threads=["gc:1"],
+        )
+    )
+    offloaded: list[Any] = []
+    _to_thread_spy(monkeypatch, offloaded)
+
+    for refused in (
+        TurnContext("the roof leaks", [], "+15550100", "gc:1", "imessage"),
+        TurnContext("the roof leaks", [], "system", "cron:x", None),
+        TurnContext("the roof leaks", [], "+15550100", "gc:1", "imessage"),
+    ):
+        assert await recall(refused) is None
+    assert offloaded == []
+
+    # The first allowed wake in gc:1 is its turn 1, so the refusals counted
+    # nothing; it fires, and the next turn there is the silent turn 2.
+    wake = TurnContext("the roof leaks in the rain", [], "system", "gc:1", "imessage")
+    assert await recall(wake) is not None
+    assert len(offloaded) == 1
+    owner = TurnContext("the roof leaks in the rain", [], "owner", "gc:1", "imessage")
+    assert await recall(owner) is None
+    assert len(offloaded) == 1
+
+
 async def test_gate_sees_the_transcript_and_exactly_one_candidate_per_call(
     vault: Path, tmp_path: Path, engine: AsyncEngine
 ) -> None:
@@ -214,9 +255,10 @@ async def test_gate_sees_the_transcript_and_exactly_one_candidate_per_call(
     payload = sent[1]["content"]
     assert "we were talking about the garage" in payload
     assert "the roof over there leaks" in payload
-    # Singular: one note per call, and the transcript leads it.
-    assert payload.count("Candidate note:") == 1
-    assert payload.index("Conversation so far:") < payload.index("Candidate note:")
+    # Singular: one note per call, and the transcript leads it. The header also
+    # names which half of the index found the note, for the gate to weigh.
+    assert payload.count("Candidate note (matched by ") == 1
+    assert payload.index("Conversation so far:") < payload.index("Candidate note")
 
 
 async def test_one_gate_call_per_candidate(
@@ -282,12 +324,25 @@ async def test_accepted_hits_land_in_the_hook_block_as_pointers_not_content(
     assert "shingles above the north corner" not in system
 
 
+def test_gate_payload_names_the_half_that_found_the_candidate() -> None:
+    from chief_obsidian_memory.judge import _payload
+    from chief_obsidian_memory.retrieval import BOTH, KEYWORD, SEMANTIC, SearchHit
+
+    said = {
+        source: _payload("t", SearchHit("n.md", "H", "b", 1.0, source))
+        for source in (SEMANTIC, KEYWORD, BOTH)
+    }
+    assert "(matched by meaning)" in said[SEMANTIC]
+    assert "(matched by exact keyword)" in said[KEYWORD]
+    assert "(matched by meaning and exact keyword)" in said[BOTH]
+
+
 async def test_run_judge_truncates_to_the_token_cap(tmp_path: Path) -> None:
-    from chief_obsidian_memory.index import SearchHit
     from chief_obsidian_memory.judge import run_judge
+    from chief_obsidian_memory.retrieval import SearchHit
 
     judge = FakeProvider([text_turn("RELEVANT")])
-    huge = SearchHit("big.md", "H" * 5000, "body", 0.9)
+    huge = SearchHit("big.md", "H" * 5000, "body", 0.9, "sem")
     out = await run_judge(
         _classifier(judge, tmp_path),
         "transcript",
@@ -300,13 +355,13 @@ async def test_run_judge_truncates_to_the_token_cap(tmp_path: Path) -> None:
 
 
 async def test_irrelevant_candidates_are_dropped(tmp_path: Path) -> None:
-    from chief_obsidian_memory.index import SearchHit
     from chief_obsidian_memory.judge import run_judge
+    from chief_obsidian_memory.retrieval import SearchHit
 
     judge = FakeProvider([text_turn("IRRELEVANT"), text_turn("RELEVANT")])
     hits = [
-        SearchHit("noise.md", "Unrelated", "body", 0.9),
-        SearchHit("roof.md", "Roof repair", "body", 0.8),
+        SearchHit("noise.md", "Unrelated", "body", 0.9, "sem"),
+        SearchHit("roof.md", "Roof repair", "body", 0.8, "kw"),
     ]
     out = await run_judge(
         _classifier(judge, tmp_path),
@@ -325,10 +380,34 @@ async def test_irrelevant_candidates_are_dropped(tmp_path: Path) -> None:
 def test_importing_hook_module_does_not_import_the_vector_stack() -> None:
     code = (
         "import sys, chief_obsidian_memory.hook\n"
-        "leaked = [m for m in ('chromadb', 'model2vec') if m in sys.modules]\n"
+        "leaked = [m for m in ('sqlite_vec', 'model2vec') if m in sys.modules]\n"
         "assert not leaked, leaked\n"
     )
     result = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr
+
+
+async def test_system_wake_recalls_only_on_an_allowlisted_thread(
+    vault: Path, tmp_path: Path, engine: AsyncEngine
+) -> None:
+    judge = FakeProvider([text_turn("RELEVANT") for _ in range(8)])
+    recall = _hook(
+        _context(
+            judge,
+            vault,
+            tmp_path / "data",
+            engine,
+            ambient_n=1,
+            ambient_threads=["gc:1"],
+        )
+    )
+    elsewhere = TurnContext("the roof leaks in the rain", [], "system", "cron:x", None)
+    assert await recall(elsewhere) is None
+    assert judge.calls == []
+    stranger = TurnContext("the roof leaks in the rain", [], "+1", "gc:1", "imessage")
+    assert await recall(stranger) is None
+    assert judge.calls == []
+    gc = TurnContext("the roof leaks in the rain", [], "system", "gc:1", "imessage")
+    assert await recall(gc) is not None

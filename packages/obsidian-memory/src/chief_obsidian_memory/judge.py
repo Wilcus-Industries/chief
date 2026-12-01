@@ -16,8 +16,12 @@ Two deliberate shapes here:
   costs a line, so the gate now protects the *signal* — nudges the agent keeps
   trusting — rather than a token budget.
 
-The candidates are already ranked by vector similarity upstream, so this does
-no re-ranking: the gate only removes, and search order survives.
+The candidates are already ranked upstream, so this does no re-ranking: the
+gate only removes, and search order survives. Each one is labelled with the
+half of the index that found it — meaning, exact keyword, or both — because
+those are different kinds of evidence. A literal hit on a rare project name is
+strong on its own; the same note reached by vector similarity alone is a much
+weaker signal, and the gate should not have to guess which it is looking at.
 """
 
 import asyncio
@@ -25,13 +29,22 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from chief.classifiers import Classifier, ClassifierError
+from chief_obsidian_memory.retrieval import BOTH, KEYWORD, SEMANTIC
 
 if TYPE_CHECKING:
-    from chief_obsidian_memory.index import SearchHit
+    from chief_obsidian_memory.retrieval import SearchHit
 
 # Seeded into the classifiers dir by the package install; editable by the owner.
 CLASSIFIER_NAME = "memory-relevance"
 RELEVANT = "RELEVANT"
+
+# How the candidate reached the gate, in words the prompt can reason about,
+# keyed by the provenance tag retrieval stamps onto each hit.
+_MATCHED_BY = {
+    SEMANTIC: "meaning",
+    KEYWORD: "exact keyword",
+    BOTH: "meaning and exact keyword",
+}
 
 _NUDGE_HEADER = (
     "Possibly relevant notes in the owner's Obsidian vault. These are pointers, "
@@ -107,7 +120,9 @@ def _payload(transcript: str, hit: "SearchHit") -> str:
     # Transcript first, candidate last: every candidate in a run shares the
     # transcript prefix, so the provider can cache it across the concurrent calls.
     return (
-        f"{transcript}\n\nCandidate note:\n{hit.note_path} :: {hit.heading}\n{hit.text}"
+        f"{transcript}\n\nCandidate note (matched by "
+        f"{_MATCHED_BY.get(hit.source, hit.source)}):\n"
+        f"{hit.note_path} :: {hit.heading}\n{hit.text}"
     )
 
 

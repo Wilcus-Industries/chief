@@ -1,5 +1,9 @@
 """The ``chief-memory`` command line: search, refresh, and reindex a vault.
 
+Three retrieval verbs, narrowing: ``search`` blends meaning and literal matches
+(what you almost always want), ``semantic`` and ``grep`` are the halves on their
+own for when the caller knows which one it needs.
+
 Settings resolve from the daemon's ``obsidian_memory`` config block — the same
 source the ambient hook reads via ``HookContext.config`` — so the CLI and the
 hook resolve the identical vault, index home, and embedding model. That keeps
@@ -27,6 +31,7 @@ from chief_obsidian_memory.config import (
 )
 from chief_obsidian_memory.graph import VaultGraph, related
 from chief_obsidian_memory.index import VaultIndex
+from chief_obsidian_memory.retrieval import SearchHit
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -49,10 +54,15 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     common = _common()
 
-    search = sub.add_parser("search", parents=[common], help="search the vault")
-    search.add_argument("query")
-    search.add_argument("--k", type=int, default=MemorySettings().top_k)
-    search.set_defaults(run=_search)
+    for name, help_text, run in (
+        ("search", "search the vault (meaning + keyword)", _search),
+        ("semantic", "meaning only: vector similarity", _semantic),
+        ("grep", "literal only: keyword match, BM25-ranked", _grep),
+    ):
+        verb = sub.add_parser(name, parents=[common], help=help_text)
+        verb.add_argument("query")
+        verb.add_argument("--k", type=int, default=MemorySettings().top_k)
+        verb.set_defaults(run=run)
 
     reindex = sub.add_parser(
         "reindex", parents=[common], help="rebuild the whole index"
@@ -72,7 +82,7 @@ def _parser() -> argparse.ArgumentParser:
     links.set_defaults(run=_links)
 
     rel = sub.add_parser(
-        "related", parents=[common], help="semantic hits widened by wikilinks"
+        "related", parents=[common], help="search hits widened by wikilinks"
     )
     rel.add_argument("query")
     rel.add_argument("--k", type=int, default=MemorySettings().top_k)
@@ -92,8 +102,24 @@ def _common() -> argparse.ArgumentParser:
 
 
 def _search(args: argparse.Namespace) -> int:
+    return _print(args, _index(args).search(args.query, args.k), tagged=True)
+
+
+def _semantic(args: argparse.Namespace) -> int:
+    return _print(args, _index(args).semantic(args.query, args.k))
+
+
+def _grep(args: argparse.Namespace) -> int:
+    return _print(args, _index(args).grep(args.query, args.k))
+
+
+def _print(
+    args: argparse.Namespace, hits: list[SearchHit], tagged: bool = False
+) -> int:
+    """Print one line per hit, or the fail-visible empty message."""
+    # Only `search` is tagged: the narrow verbs are their own answer to
+    # "which half found it".
     settings = _settings(args)
-    hits = _index(args).search(args.query, args.k)
     if not hits:
         # Name the resolved paths so an empty answer is checkable, never
         # mistaken for a broken tool.
@@ -103,7 +129,10 @@ def _search(args: argparse.Namespace) -> int:
     for hit in hits:
         # Absolute path so the agent read_files it directly — a vault-relative
         # path does not resolve from the repo root the daemon runs in.
-        print(f"{hit.score:.3f}  {vault / hit.note_path} :: {hit.heading}")
+        # The tag rides in the score field, single-spaced: consumers split the
+        # line on the double space to get the path, and that must keep working.
+        tag = f" [{hit.source}]" if tagged else ""
+        print(f"{hit.score:.3f}{tag}  {vault / hit.note_path} :: {hit.heading}")
     return 0
 
 

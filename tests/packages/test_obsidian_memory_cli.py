@@ -53,6 +53,22 @@ def test_search_prints_openable_absolute_paths(
     assert hit.name == "roof.md"
 
 
+def test_narrow_verbs_print_untagged_lines_and_search_tags_provenance(
+    vault: Path, tmp_path: Path, warm_cache: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(_args(vault, tmp_path, "reindex")) == 0
+    capsys.readouterr()
+    for verb in ("grep", "semantic"):
+        assert cli.main(_args(vault, tmp_path, verb, "roof shingles")) == 0
+        line = capsys.readouterr().out.splitlines()[0]
+        assert "[" not in line.split("  ", 1)[0]
+        assert "roof.md" in line
+    assert cli.main(_args(vault, tmp_path, "search", "roof shingles")) == 0
+    score, path = capsys.readouterr().out.splitlines()[0].split("  ", 1)
+    assert score.endswith(("[sem]", "[kw]", "[both]"))
+    assert Path(path.split(" :: ")[0]).is_file()
+
+
 def test_reindex_picks_up_an_out_of_band_change(
     vault: Path, tmp_path: Path, warm_cache: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -137,7 +153,7 @@ def test_no_vault_in_config_or_flags_fails_loudly(
     assert "no vault" in str(excinfo.value)
 
 
-def test_cli_and_hook_derive_the_same_collection_and_index_home(
+def test_cli_and_hook_derive_the_same_store_and_index_home(
     vault: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # reindex must write the collection the hook queries: for one config the
@@ -162,7 +178,7 @@ def test_cli_and_hook_derive_the_same_collection_and_index_home(
     # The CLI anchors to the repo root (absolute); the hook's path is relative
     # to the daemon CWD (the same root here) — compare resolved identity.
     assert cli_index._index_home.resolve() == hook_index._index_home.resolve()
-    assert cli_index._collection_name() == hook_index._collection_name()
+    assert cli_index._store_name() == hook_index._store_name()
     assert cli_index._settings.embed_model == hook_index._settings.embed_model
 
 

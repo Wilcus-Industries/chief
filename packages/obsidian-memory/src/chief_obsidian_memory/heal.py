@@ -10,10 +10,12 @@ until a full ``reindex`` — the documented, accepted corner.
 """
 
 import hashlib
+import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
+from chief_obsidian_memory import store
 from chief_obsidian_memory.chunk import iter_note_paths
 from chief_obsidian_memory.config import MemorySettings
 
@@ -42,21 +44,22 @@ class IndexedNote:
     content_hash: str
 
 
-def indexed_meta(collection: Any) -> dict[str, IndexedNote]:
-    """Read each note's indexed mtime and content hash from the collection.
+def indexed_meta(conn: sqlite3.Connection) -> dict[str, IndexedNote]:
+    """Read each note's indexed mtime and content hash from the store.
 
     Args:
-        collection: The chroma collection.
+        conn: An open connection to the index store.
 
     Returns:
         One record per note path.
     """
-    # A note has one metadata row per chunk, all carrying the same mtime and
-    # hash; collapsing on note_path leaves one record each.
-    got = collection.get(include=["metadatas"])
+    # A note has one row per chunk, all carrying the same mtime and hash;
+    # DISTINCT collapses them to one record each.
     return {
-        m["note_path"]: IndexedNote(mtime=m["mtime"], content_hash=m["content_hash"])
-        for m in got["metadatas"] or []
+        note_path: IndexedNote(mtime=mtime, content_hash=digest)
+        for note_path, mtime, digest in conn.execute(
+            "SELECT DISTINCT note_path, mtime, content_hash FROM chunks"
+        )
     }
 
 
@@ -104,3 +107,61 @@ def sweep_plan(
             to_reindex.append(rel)
     to_delete = [rel for rel in indexed if rel not in on_disk]
     return to_reindex, to_delete
+
+
+def sweep_due(stamp: Path, now: float, settings: MemorySettings) -> bool:
+    """Decide whether the read-path sweep should run.
+
+    Args:
+        stamp: The per-vault file holding the last automatic sweep's time.
+        now: The current time.
+        settings: Supplies ``auto_refresh`` and ``refresh_min_interval_s``.
+
+    Returns:
+        False when auto-refresh is off or the last sweep is inside the
+        throttle window; True otherwise, including a missing or garbled stamp.
+    """
+    if not settings.auto_refresh:
+        return False
+    interval = settings.refresh_min_interval_s
+    if interval <= 0:
+        return True
+    try:
+        last = float(stamp.read_text())
+    except (OSError, ValueError):
+        return True
+    # Only the automatic path stamps, so a manual refresh/reindex does not
+    # reset the window; at worst one redundant (idempotent) sweep follows.
+    return (now - last) >= interval
+
+
+def reconcile(
+    conn: sqlite3.Connection,
+    vault: Path,
+    settings: MemorySettings,
+    index_note: Callable[[str, str], int],
+) -> int:
+    """Apply the sweep plan: drop deleted notes, re-index changed and new ones.
+
+    Args:
+        conn: The store.
+        vault: The vault root.
+        settings: Supplies the include/exclude prefixes.
+        index_note: Indexes one note given its path and text.
+
+    Returns:
+        How many notes were touched.
+    """
+    to_reindex, to_delete = sweep_plan(vault, settings, indexed_meta(conn))
+    for rel in to_delete:
+        store.delete_note(conn, rel)
+    for rel in to_reindex:
+        store.delete_note(conn, rel)
+        try:
+            text = (vault / rel).read_text()
+        except (OSError, UnicodeDecodeError):
+            # Vanished since the plan, or non-UTF-8: leave it dropped rather
+            # than abort the search; a later sweep retries it.
+            continue
+        index_note(rel, text)
+    return len(to_reindex) + len(to_delete)

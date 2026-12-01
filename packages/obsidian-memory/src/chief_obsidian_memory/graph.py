@@ -3,8 +3,8 @@
 obsidiantools parses the ``[[wikilinks]]`` into a networkx graph whose nodes are
 note stems; this wraps it in an undirected graph keyed by vault-relative note
 paths (the same currency the index and CLI use) and filtered to in-scope notes.
-``related`` widens a semantic search with graph neighbours, surfacing linked
-notes a pure vector query would miss. obsidiantools/networkx import lazily.
+``related`` widens a hybrid search with graph neighbours, surfacing linked
+notes no query would rank on its own. obsidiantools/networkx import lazily.
 """
 
 from pathlib import Path
@@ -84,19 +84,19 @@ class VaultGraph:
 def related(
     index: VaultIndex, graph: VaultGraph, query: str, k: int, hops: int = 1
 ) -> list[str]:
-    """Widen a semantic search with the hits' wikilink neighbours.
+    """Widen a hybrid search with the hits' wikilink neighbours.
 
-    A linked note that no vector query would rank still surfaces.
+    A linked note that neither half of the index would rank still surfaces.
 
     Args:
-        index: The vector index to search.
+        index: The index to search.
         graph: The wikilink graph to expand over.
         query: The search query.
-        k: Number of semantic hits to fetch.
+        k: Number of search hits to fetch.
         hops: Maximum link distance for the neighbours.
 
     Returns:
-        De-duplicated note paths: semantic hits first (closest first), then each
+        De-duplicated note paths: search hits first (best first), then each
         hit's neighbours.
     """
     ordered: list[str] = []

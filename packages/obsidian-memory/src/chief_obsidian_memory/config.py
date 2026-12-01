@@ -11,7 +11,13 @@ from pathlib import Path
 from typing import Any
 
 _DEFAULT_EXCLUDE = (".obsidian/", "templates/", "attachments/")
-_TUPLE_KEYS = ("include", "exclude", "vault_paths", "writable_paths")
+_TUPLE_KEYS = (
+    "include",
+    "exclude",
+    "vault_paths",
+    "writable_paths",
+    "ambient_threads",
+)
 _PACKAGE_NAME = "obsidian-memory"
 _DATA_ROOT = Path("data/hooks")
 
@@ -30,10 +36,10 @@ def package_data_dir() -> Path:
 
 
 def index_home_for(data_dir: Path) -> Path:
-    """Derive the chroma index home under a package data dir.
+    """Derive the index home, the directory holding the SQLite store.
 
     The single derivation the ambient hook and the CLI share, so both open the
-    same collection.
+    same store.
 
     Args:
         data_dir: The package's data dir.
@@ -52,11 +58,20 @@ class MemorySettings:
     ``window`` — transcript messages the relevance gate sees. ``top_k`` —
     candidates pre-fetched per query, and so also the number of gate calls per
     firing; small on purpose now that recall emits pointers rather than note
-    bodies. ``injection_cap_tokens`` — backstop ceiling on the pointer nudge.
+    bodies. Four rather than two because retrieval is hybrid — the hook's
+    ``ambient_candidates`` reserves half its slots for literal matches, so four
+    is the smallest split giving each half more than one candidate.
+    ``injection_cap_tokens`` — backstop ceiling on the pointer nudge.
     ``include``/``exclude`` — vault-relative path prefixes gating what indexes.
     ``vault_paths`` — the vault root; only the first entry is used (the code
     is single-vault end-to-end). ``writable_paths`` — where the agent
     may save notes (capability follows config; empty means read-only).
+
+    ``ambient_threads`` — thread_keys (e.g. a group chat the owner is in) where
+    ambient recall also fires on ``system`` wakes, i.e. monitor wakes carrying
+    other members' messages. Opt-in per thread, owner-granted: the session sees
+    pointers into the private vault there. Empty (the default) keeps recall
+    owner-turn-only everywhere.
 
     ``auto_refresh`` — whether every ``search`` first runs the cheap mtime-gated
     sweep that keeps the index current (new/changed/deleted notes), so recall
@@ -75,13 +90,14 @@ class MemorySettings:
 
     ambient_n: int = 5
     window: int = 10
-    top_k: int = 2
+    top_k: int = 4
     injection_cap_tokens: int = 1500
     embed_model: str = "minishlab/potion-base-8M"
     include: tuple[str, ...] = ()
     exclude: tuple[str, ...] = _DEFAULT_EXCLUDE
     vault_paths: tuple[str, ...] = ()
     writable_paths: tuple[str, ...] = ()
+    ambient_threads: tuple[str, ...] = ()
     auto_refresh: bool = True
     refresh_min_interval_s: float = 60.0
 
