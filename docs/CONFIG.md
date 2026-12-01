@@ -221,15 +221,20 @@ and boots).
 **Automatic restore.** Every restart records, in its rollback marker, the
 exact snapshot the running daemon booted on — matched by content, from the
 running daemon's own data dir, so a new config that moves `db_path` or a
-future-stamped entry cannot redirect it. When the restart's boot fails, the
+future-stamped entry cannot redirect it. If the booted config is not in the
+history yet, the restart records it then; if even that fails, the `restart`
+tool says the restart has no config undo. When the restart's boot fails, the
 recovery puts that snapshot back on its own. The config it replaces is kept as
 a new file under `data/config-failed/` (one per rollback, never overwritten,
 never looser permissions than `config.yaml`), so a hand edit is never silently
 discarded, and the restart notice on the requesting thread names both. Only
-files named by the timestamp format count as snapshots, so a hand-copied
-`known-good.yaml` in the directory is ignored. With no snapshot to restore and
-no commit to undo, nothing is restarted — the boot failure stands rather than
-looping.
+files named by the timestamp format, inside `config-history/`, count as
+snapshots, so a hand-copied `known-good.yaml` in the directory is ignored.
+
+If an undo fails (a stale `.git/index.lock`, a full disk), the marker keeps
+just the part still owed and the next boot retries it. With nothing undone,
+chief does not re-exec itself; the service manager's relaunches keep failing
+until `config.yaml` (or git) is fixed by hand.
 
 ## On-disk layout
 

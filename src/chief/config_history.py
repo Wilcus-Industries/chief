@@ -136,22 +136,40 @@ def snapshot(config_path: Path, history_dir: Path, now: datetime) -> Path | None
     if not config_path.is_file():
         return None
     # Bytes, not text: a hand-edited config with a stray non-UTF-8 byte must not
-    # raise on the boot path (#220).
-    current = config_path.read_bytes()
+    # raise on the boot path (#220). Writing the bytes already read, rather
+    # than copying the file, keeps the snapshot exactly what was compared and
+    # avoids ``copyfile``'s mode handling, which would widen a ``chmod 600``.
+    return record_snapshot(
+        config_path.read_bytes(),
+        config_path.stat().st_mode & 0o777,
+        history_dir,
+        now,
+    )
+
+
+def record_snapshot(
+    config: bytes, mode: int, history_dir: Path, now: datetime
+) -> Path | None:
+    """Record config bytes in the history, unless they are already the newest.
+
+    Args:
+        config: The config's bytes.
+        mode: The permission bits for the snapshot.
+        history_dir: Where snapshots are kept; created if absent.
+        now: The timestamp for the new snapshot's name.
+
+    Returns:
+        The file written, or None when the newest snapshot already holds it.
+    """
     kept = snapshots(history_dir)
-    if kept and kept[-1].read_bytes() == current:
+    if kept and kept[-1].read_bytes() == config:
         return None
     history_dir.mkdir(parents=True, exist_ok=True)
     # ponytail: same-second boots collide on the name and the later wins.
     # Two *distinct* configs booting inside one second is not a real case;
     # add a counter suffix if it ever becomes one.
     written = history_dir / f"{now.strftime(STAMP_FORMAT)}.yaml"
-    # Write the bytes already read, rather than copying the file again: the
-    # snapshot is then exactly what was compared, and it does not inherit
-    # ``copyfile``'s mode handling — which drops the source's bits, so a
-    # ``chmod 600 config.yaml`` would have yielded a 0644 copy of the handles
-    # the owner had just narrowed.
-    _write_private(written, current, config_path.stat().st_mode & 0o777)
+    _write_private(written, config, mode)
     # Skip the file just written: a box that boots with its clock set ahead
     # leaves a future-stamped entry sorting last forever, and once KEEP of
     # them exist this loop would otherwise unlink the live snapshot.
@@ -159,6 +177,21 @@ def snapshot(config_path: Path, history_dir: Path, now: datetime) -> Path | None
         if stale != written:
             stale.unlink()
     return written
+
+
+def is_snapshot(path: Path) -> bool:
+    """Tell whether a path names a snapshot in a config-history directory.
+
+    Args:
+        path: The path to check; it need not exist.
+
+    Returns:
+        True for a :data:`STAMP_FORMAT` ``.yaml`` name directly inside a
+        :data:`HISTORY_DIR` directory.
+    """
+    return (
+        path.suffix == ".yaml" and path.parent.name == HISTORY_DIR and _is_stamped(path)
+    )
 
 
 def _is_stamped(path: Path) -> bool:

@@ -376,6 +376,117 @@ def test_the_config_that_failed_is_kept_where_the_owner_is_told(
     assert kept.read_text() == "hand edited but broken\n"
 
 
+def test_a_reset_git_refuses_keeps_the_code_half_owed(tmp_path: Path) -> None:
+    """A stale ``.git/index.lock`` makes the reset fail. Deleting the marker
+    anyway would leave the bad commit to relaunch forever with no undo; kept,
+    the next boot finishes the job once git is free again."""
+    repo = make_repo(tmp_path / "repo")
+    head = git(repo, "rev-parse", "HEAD").strip()
+    (repo / "notes.txt").write_text("bad code\n")
+    git(repo, "commit", "-am", "self-edit: bad")
+    marker(repo, rollback_to=head, committed=True, config_snapshot=None)
+    lock = repo / ".git" / "index.lock"
+    lock.write_text("")
+
+    assert rollback_if_marked(repo) == ""
+
+    owed = json.loads((repo / MARKER_NAME).read_text())
+    assert owed == {"rollback_to": head, "committed": True, "config_snapshot": None}
+    lock.unlink()
+    assert head in rollback_if_marked(repo)
+    assert (repo / "notes.txt").read_text() == "committed\n"
+    assert not (repo / MARKER_NAME).exists()
+
+
+def test_a_restore_that_hits_a_full_disk_keeps_the_config_half_owed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config, history, good = booted(tmp_path)
+    config.write_text("bad\n")
+    marker(tmp_path, committed=False, config_snapshot=str(good))
+    real = restore_snapshot
+
+    def full_disk(*args: object) -> Path:
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr("chief.selfedit.recovery.restore_snapshot", full_disk)
+    assert rollback_if_marked(tmp_path) == ""
+
+    owed = json.loads((tmp_path / MARKER_NAME).read_text())
+    assert owed == {"committed": False, "config_snapshot": str(good)}
+    monkeypatch.setattr("chief.selfedit.recovery.restore_snapshot", real)
+    assert "config.yaml is back" in rollback_if_marked(tmp_path)
+    assert config.read_text() == "good\n"
+    assert not (tmp_path / MARKER_NAME).exists()
+
+
+def test_only_the_half_still_owed_is_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reset went through, so a retry must not reset again over whatever
+    the tree holds by then — only the config half is still owed."""
+    config, history, good = booted(tmp_path)
+    config.write_text("bad\n")
+    marker(tmp_path, rollback_to="cafe1234", committed=True, config_snapshot=str(good))
+
+    def full_disk(*args: object) -> Path:
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr("chief.selfedit.recovery.restore_snapshot", full_disk)
+
+    assert "cafe1234" in rollback_if_marked(tmp_path, None, lambda args: None)
+    owed = json.loads((tmp_path / MARKER_NAME).read_text())
+    assert owed == {"committed": False, "config_snapshot": str(good)}
+
+
+@pytest.mark.parametrize(
+    "named",
+    [
+        "outside.yaml",
+        "config-history/known-good.yaml",
+        "elsewhere/2026-08-18T14-22-01Z.yaml",
+    ],
+)
+def test_a_marker_snapshot_outside_the_history_is_not_restored(
+    tmp_path: Path, named: str
+) -> None:
+    config = write_config(tmp_path, "current\n")
+    target = tmp_path / named
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("something else\n")
+    marker(tmp_path, committed=False, config_snapshot=str(target))
+
+    assert rollback_if_marked(tmp_path) == ""
+    assert config.read_text() == "current\n"
+
+
+def test_recovery_writes_its_temp_files_under_the_repo_data_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The live config's temp file lands in ``repo_root/data``: ignored by
+    every .gitignore, on the same filesystem as config.yaml."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    config = write_config(repo, "good\n")
+    good = snapshot(config, tmp_path / "elsewhere" / "config-history", at(1))
+    assert good is not None
+    config.write_text("bad\n")
+    marker(repo, committed=False, config_snapshot=str(good))
+    sources: list[Path] = []
+    real_replace = os.replace
+
+    def spy(src: Path, dst: Path) -> None:
+        sources.append(Path(src))
+        real_replace(src, dst)
+
+    monkeypatch.setattr("chief.config_history.os.replace", spy)
+
+    rollback_if_marked(repo)
+
+    [config_tmp] = [src for src in sources if src.name == ".config.yaml.tmp"]
+    assert config_tmp.parent == repo / "data"
+
+
 def test_the_history_only_holds_configs_that_booted(tmp_path: Path) -> None:
     """The basis for trusting a snapshot as a known-good config: entrypoint
     snapshots strictly after the healthcheck, so a config that failed to boot
@@ -450,6 +561,61 @@ async def test_a_second_restart_keeps_the_first_ones_code_undo(
 
     assert rollback_if_marked(repo)
     assert (repo / "notes.txt").read_text() == "committed\n"
+
+
+async def test_a_stale_marker_from_the_previous_boot_is_not_merged(
+    tmp_path: Path,
+) -> None:
+    """Adapters serve before boot clears the marker; a restart in that window
+    must not inherit the last boot's ``rollback_to`` and rewind past a healthy
+    commit."""
+    repo = make_repo(tmp_path / "repo")
+    head = git(repo, "rev-parse", "HEAD").strip()
+    marker(repo, rollback_to="stale", committed=True)
+
+    await pipeline_for(repo, tmp_path, None).restart("reload")
+
+    record = json.loads((repo / MARKER_NAME).read_text())
+    assert record["rollback_to"] == head
+    assert record["committed"] is False
+
+
+async def test_an_unrecorded_booted_config_is_recorded_for_the_marker(
+    tmp_path: Path,
+) -> None:
+    """This boot's snapshot write failed, or the restart beat it: the pipeline
+    still holds the booted bytes, so it records them rather than leave the
+    restart with no config undo."""
+    repo = make_repo(tmp_path / "repo")
+    (repo / "config.yaml").write_text("running\n")
+    history = tmp_path / "data" / "config-history"
+    pipeline = pipeline_for(repo, tmp_path, history)
+
+    await pipeline.restart("reload config")
+
+    named = Path(json.loads((repo / MARKER_NAME).read_text())["config_snapshot"])
+    assert named in snapshots(history)
+    assert named.read_text() == "running\n"
+
+
+async def test_a_restart_with_no_config_undo_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = make_repo(tmp_path / "repo")
+    (repo / "config.yaml").write_text("running\n")
+    pipeline = pipeline_for(repo, tmp_path, tmp_path / "data" / "config-history")
+
+    def full_disk(*args: object) -> Path:
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr("chief.selfedit.pipeline.booted_snapshot", full_disk)
+    monkeypatch.setattr("chief.selfedit.pipeline.record_snapshot", full_disk)
+
+    result = await pipeline.restart("reload config")
+
+    assert "restarting" in result
+    assert "config.yaml has no undo" in result
+    assert json.loads((repo / MARKER_NAME).read_text())["config_snapshot"] is None
 
 
 # --- through the real boot ---------------------------------------------------
