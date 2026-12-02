@@ -116,7 +116,9 @@ the `tool-approval` classifier answers ALLOW/DENY. What keeps it honest:
   the message arrives — owner turns and owner injections are `owner`, wakes and
   peer injections `system`, subagent briefs `agent`. Every body is
   HTML-escaped, so no text can forge an owner block. Only an `owner` block can
-  approve; the owner overrules a DENY by saying so in chat.
+  approve; the owner overrules a DENY by saying so in chat. The one scoped
+  exception: a subagent's brief is pinned atop its judge input and stands in
+  for the owner's ask, since its `spawn_agent` call was itself judged.
 - A classifier failure is ASK (a card), never an allow.
 
 Accepted by the owner, not defended: there is **no hard floor** — in auto mode

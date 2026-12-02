@@ -195,3 +195,13 @@ async def test_a_call_too_long_to_show_whole_gets_a_card(tmp_path: Path) -> None
     verdict = await judge(padded, ToolContext("web:a", "web"), Turn([], 0))
     assert verdict is Verdict.ASK
     assert provider.calls == []  # never shown, clipped, to the judge
+
+
+def test_a_subagents_brief_stays_pinned_past_the_window() -> None:
+    brief = user_message("clean the build dir", sender="agent")
+    chatter = [{"role": "assistant", "content": f"step {i}"} for i in range(30)]
+    messages = [{"role": "system", "content": "PREAMBLE"}, brief, *chatter]
+    text = hooks.judge_input(CALL, Turn(messages, len(messages) - 1))
+    assert text.startswith('<brief>\n<message from="agent">\nclean the build dir')
+    assert text.count("clean the build dir") == 1
+    assert "step 5" not in text  # the rest of the window still applies

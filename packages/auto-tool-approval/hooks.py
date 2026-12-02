@@ -8,7 +8,9 @@ abstains and the gate behaves exactly as without this package.
 
 Mode is a global default plus per-thread pins, persisted in the package's data
 dir and set only by owner slash commands (commands never reach strangers). A
-subagent's calls follow its parent thread's mode, judged on its own transcript.
+subagent's calls follow its parent thread's mode, judged on its own transcript
+with its parent's brief always pinned on top (the brief stands in for the
+owner's ask: handing it over was itself a judged ``spawn_agent`` call).
 
 The classifier sees user and assistant messages, never tool results: those are
 the text an attacker writes. A call too long to show whole gets a card. Every
@@ -103,12 +105,17 @@ def _render(message: dict[str, Any]) -> str | None:
     return None  # system prompt and tool results: never shown to the judge
 
 
+def _is_brief(message: dict[str, Any]) -> bool:
+    return message.get("role") == "user" and message.get(SENDER_KEY) == "agent"
+
+
 def judge_input(call: ToolCall, turn: Turn) -> str:
     """Build the classifier input: the recent conversation, then the call.
 
     The window is the whole current turn (from ``turn.start``, so a message
     injected mid-turn never cuts it short) plus up to ``CONTEXT_MESSAGES``
-    user/assistant messages before it.
+    user/assistant messages before it. A subagent's brief (its first
+    ``agent`` message) leads in a ``<brief>`` block, whatever the window.
 
     Args:
         call: The call to judge; at most ``CALL_CHARS`` rendered (the caller
@@ -118,9 +125,13 @@ def judge_input(call: ToolCall, turn: Turn) -> str:
     Returns:
         The escaped, sender-labelled text the classifier reads.
     """
-    earlier = [b for m in turn.messages[: turn.start] if (b := _render(m))]
-    current = [b for m in turn.messages[turn.start :] if (b := _render(m))]
+    brief = next((m for m in turn.messages if _is_brief(m)), None)
+    head = [f"<brief>\n{_render(brief)}\n</brief>"] if brief else []
+    rest = [(i, m) for i, m in enumerate(turn.messages) if m is not brief]
+    earlier = [b for i, m in rest if i < turn.start and (b := _render(m))]
+    current = [b for i, m in rest if i >= turn.start and (b := _render(m))]
     blocks = [
+        *head,
         *earlier[-CONTEXT_MESSAGES:],
         "<current-turn>",
         *current,
