@@ -6,17 +6,21 @@ than reaching into `chief.tools.registry`.
 """
 
 from chief.tools.registry import (
+    FilteredDispatcher,
     Tool,
     ToolContext,
     ToolDispatcher,
     ToolHandler,
     ToolRegistry,
+    matches,
 )
 
 __all__ = [
+    "FilteredDispatcher",
     "Tool",
     "ToolContext",
     "ToolDispatcher",
     "ToolHandler",
     "ToolRegistry",
+    "matches",
 ]

@@ -42,6 +42,7 @@ from chief.gate import GatedTools
 from chief.gate_surface import approval_asker, card_pointer, channel_announcer
 from chief.hooks.posttool import tool_screener
 from chief.hub import ObserverHub
+from chief.mcpclient.manager import OptInTools
 from chief.monitors.build import build_monitors
 from chief.owner import primary_target
 from chief.persistence.db import SessionFactory
@@ -91,7 +92,7 @@ async def _build_agent_core(
         # A subagent's calls are gated on its parent's thread, unannounced.
         context = ToolContext(thread_key, channel, subagent)
         announce = channel_announcer(dispatcher, audience)
-        return GatedTools(
+        gated = GatedTools(
             registry=SubagentScope(registry) if subagent else registry,
             policy=gate.policy,
             audit=gate.audit,
@@ -99,6 +100,10 @@ async def _build_agent_core(
             ask=ask,
             on_always=gate.allow_always,
             announce=announce if config.gate_announce and not subagent else None,
+        )
+        # A subagent's thread_key is its parent's, so it inherits the globs.
+        return OptInTools(
+            gated, manager.mcp_opt_in, partial(manager.mcp_tools, thread_key)
         )
 
     restart = RestartController(repo_root=Path.cwd())

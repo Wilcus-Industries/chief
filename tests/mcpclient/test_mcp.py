@@ -12,7 +12,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from chief.mcpclient.manager import McpManager, ServerConfig, server_config_from_entry
+from chief.mcpclient.manager import (
+    McpManager,
+    OptInTools,
+    ServerConfig,
+    server_config_from_entry,
+)
 from chief.provider.base import ToolCall
 from chief.subagents import SubagentScope
 from chief.tools import ToolContext, ToolRegistry
@@ -433,3 +438,30 @@ def test_an_unfiltered_server_registers_every_tool() -> None:
     )
     assert count == 2
     assert len(registry.specs()) == 2
+
+
+def test_an_opt_in_servers_tools_are_recorded_as_opt_in() -> None:
+    opt_in: set[str] = set()
+    manager = McpManager(ToolRegistry(), opt_in_tools=opt_in)
+    manager._register_tools(
+        ServerConfig(name="big", command=("x",), opt_in=True), _listing("a")
+    )
+    manager._register_tools(ServerConfig(name="small", command=("x",)), _listing("b"))
+    assert opt_in == {"mcp_big_a"}
+
+
+async def test_opt_in_tools_hide_and_refuse_unlisted_opt_in_tools() -> None:
+    registry = ToolRegistry()
+    opt_in: set[str] = set()
+    manager = McpManager(registry, opt_in_tools=opt_in)
+    manager._register_tools(
+        ServerConfig(name="big", command=("x",), opt_in=True), _listing("a", "b")
+    )
+    manager._register_tools(ServerConfig(name="small", command=("x",)), _listing("c"))
+    globs: tuple[str, ...] = ("mcp_big_a",)
+    tools = OptInTools(registry, opt_in, lambda: globs)
+    assert sorted(s.name for s in tools.specs()) == ["mcp_big_a", "mcp_small_c"]
+    refused = await tools.dispatch(ToolCall(id="1", name="mcp_big_b", arguments={}))
+    assert "not enabled for this session" in refused
+    globs = ()  # read live: clearing takes effect at once
+    assert [s.name for s in tools.specs()] == ["mcp_small_c"]

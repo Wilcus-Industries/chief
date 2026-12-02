@@ -1,11 +1,11 @@
 """MCP server config: one ``mcp_servers`` entry from config.yaml, parsed."""
 
-import fnmatch
 import logging
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from chief.mcpclient.headers import SAFE_NAME, expand_headers
+from chief.tools import matches
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +43,11 @@ class ServerConfig:
     own tool names (``get_portfolio``, not ``mcp_rh_get_portfolio``) that trim
     what registers: a tool must match an include (absent = every tool) and no
     exclude. A filtered tool never registers, so its spec costs no prompt.
+
+    ``opt_in`` hides the server's tools from every session by default: a
+    session sees them only once its own ``session action=mcp`` globs list them
+    (``SessionManager.mcp_tools``). For one large server that a single thread
+    needs, so the rest don't pay for its specs on every call.
     """
 
     name: str
@@ -57,21 +62,18 @@ class ServerConfig:
     session_context: bool = False
     include_tools: tuple[str, ...] | None = None
     exclude_tools: tuple[str, ...] = ()
+    opt_in: bool = False
 
     def tool_enabled(self, tool: str) -> bool:
         """Whether this server's tool passes the include/exclude filters."""
-        if self.include_tools is not None and not _matches(tool, self.include_tools):
+        if self.include_tools is not None and not matches(tool, self.include_tools):
             return False
-        return not _matches(tool, self.exclude_tools)
+        return not matches(tool, self.exclude_tools)
 
     def unmatched_globs(self, tools: list[str]) -> list[str]:
         """Filter globs that match none of ``tools`` (likely typos)."""
         globs = (*(self.include_tools or ()), *self.exclude_tools)
-        return [g for g in globs if not any(_matches(t, (g,)) for t in tools)]
-
-
-def _matches(tool: str, patterns: tuple[str, ...]) -> bool:
-    return any(fnmatch.fnmatchcase(tool, pattern) for pattern in patterns)
+        return [g for g in globs if not any(matches(t, (g,)) for t in tools)]
 
 
 def server_config_from_entry(name: str, entry: dict[str, Any]) -> ServerConfig | None:
@@ -111,6 +113,7 @@ def server_config_from_entry(name: str, entry: dict[str, Any]) -> ServerConfig |
         session_context=entry.get("session_context") is True,
         include_tools=include,
         exclude_tools=exclude,
+        opt_in=entry.get("opt_in") is True,
     )
 
 

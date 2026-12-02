@@ -215,3 +215,44 @@ async def test_a_timed_out_connect_leaks_no_task_and_keeps_the_daemon_up(
         assert not any(name.startswith("mcp_slowsrv_") for name in offered)
     finally:
         await shutdown(app, streams)
+
+
+async def test_an_opt_in_servers_tools_reach_only_a_session_that_enables_them(
+    tmp_path: Path, sock_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`opt_in: true` hides a server's tools from every session until that
+    session lists them with `session action=mcp`; other threads never see
+    them."""
+    command = write_server(tmp_path)
+    root = install_mcp_package(tmp_path, command, monkeypatch)
+    config = make_config(
+        tmp_path,
+        sock_path,
+        packages_dir=root,
+        mcp_servers={"testsrv": {"command": list(command), "opt_in": True}},
+        gate_approved=("session",),
+    )
+    provider = FakeProvider(
+        [
+            tool_turn("session", {"action": "mcp", "mcp": ["mcp_testsrv_add"]}),
+            text_turn("enabled"),
+            text_turn("t2 reply"),
+            text_turn("t1 again"),
+        ]
+    )
+    app, streams = await boot(config, provider)
+    try:
+        send_frame(streams, "hi")
+        await read_finals(streams, 1)
+        send_frame(streams, "hi", thread="t2")
+        await read_finals(streams, 1)
+        send_frame(streams, "again")
+        await read_finals(streams, 1)
+        offered = [{s.name for s in specs} for specs in provider.tool_specs]
+        assert not any(n.startswith("mcp_testsrv_") for n in offered[0])
+        assert "mcp_testsrv_add" in offered[1]  # t1, right after enabling
+        assert "mcp_testsrv_env_var" not in offered[1]  # only what it listed
+        assert not any(n.startswith("mcp_testsrv_") for n in offered[2])  # t2
+        assert "mcp_testsrv_add" in offered[3]  # t1 keeps it
+    finally:
+        await shutdown(app, streams)

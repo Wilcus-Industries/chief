@@ -5,6 +5,7 @@ tool call and returning a string result. Dispatch never raises on bad calls —
 errors come back as model-visible result strings so the loop can self-correct.
 """
 
+import fnmatch
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -53,6 +54,70 @@ class ToolDispatcher(Protocol):
     async def dispatch(self, call: ToolCall, context: ToolContext | None = None) -> str:
         """Run one tool call and return its result string."""
         ...
+
+
+def matches(tool: str, patterns: tuple[str, ...]) -> bool:
+    """Whether a tool name matches any fnmatch glob (case-sensitive).
+
+    Args:
+        tool: The tool's name.
+        patterns: The globs.
+
+    Returns:
+        True when any glob matches.
+    """
+    return any(fnmatch.fnmatchcase(tool, pattern) for pattern in patterns)
+
+
+class FilteredDispatcher:
+    """A ToolDispatcher that shows and runs only the tools ``allowed`` admits.
+
+    Subclasses define ``allowed`` and the ``refusal`` returned (``{name}`` is
+    the tool) when the model calls a tool it was not shown.
+    """
+
+    refusal = "error: tool '{name}' is not available here"
+
+    def __init__(self, inner: ToolDispatcher) -> None:
+        """Wrap a dispatcher.
+
+        Args:
+            inner: The dispatcher being filtered.
+        """
+        self._inner = inner
+
+    def allowed(self, name: str) -> bool:
+        """Whether a tool is shown and runnable; every tool by default.
+
+        Args:
+            name: The tool's name.
+
+        Returns:
+            True to admit it.
+        """
+        return True
+
+    def specs(self) -> list[ToolSpec]:
+        """List the specs of the admitted tools.
+
+        Returns:
+            The inner dispatcher's specs, minus the filtered ones.
+        """
+        return [s for s in self._inner.specs() if self.allowed(s.name)]
+
+    async def dispatch(self, call: ToolCall, context: ToolContext | None = None) -> str:
+        """Run an admitted tool call, refusing any other.
+
+        Args:
+            call: The tool call the model made.
+            context: Passed through to the inner dispatcher.
+
+        Returns:
+            The tool's result, or the refusal for a filtered tool.
+        """
+        if not self.allowed(call.name):
+            return self.refusal.format(name=call.name)
+        return await self._inner.dispatch(call, context)
 
 
 class ToolRegistry:

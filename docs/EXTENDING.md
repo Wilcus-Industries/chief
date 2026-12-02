@@ -36,7 +36,7 @@ Add a handler method to `CommandSet` in `src/chief/commands.py` and register it 
 the `_commands` map.
 
 Commands run **before** the turn, which makes this the safe place to mutate the
-thread you are in — unlike the `session` tool, which refuses its own thread.
+thread you are in — unlike the `session` tool, whose delete/clear refuse its own thread.
 
 A handler returning `str` sends deterministically and ends there. Returning a
 `Message` **rewrites the turn** (this is how skill invocation works). Returning
@@ -81,6 +81,34 @@ registered tool's spec rides on every model call, so a 95-tool server costs
 tens of thousands of prompt tokens. Filter to the tools chief actually uses. A
 glob that matches no tool logs a warning (a typo would otherwise silently drop
 a tool), and a malformed list skips the server like any other bad key.
+
+**Giving one session a big server (`opt_in`).** `include_tools` trims a server
+for *every* session. To give one session a large server without every other
+session paying for its specs, mark it `opt_in: true`:
+
+```yaml
+mcp_servers:
+  big:
+    command: [big-mcp]
+    opt_in: true   # hidden from every session until that session opts in
+```
+
+The two halves live in different places on purpose:
+
+- **`config.yaml` says the server is hidden by default.** An `opt_in` server
+  still connects once at boot like any other; its tools just aren't shown to,
+  or callable by, a session that hasn't enabled them (a call by name returns an
+  error saying so).
+- **Each session's row says which threads see it.** A session enables tools with
+  `session action=mcp mcp=["mcp_big_*"]`, globs over the *full* registered names
+  (`mcp_big_search`, not `search`). `thread_key` defaults to the calling thread,
+  so a session can enable them for itself, and any session can do it for
+  another. `mcp=[]` hides them again; leaving `mcp` out reports the current list.
+  It takes effect on that thread's next model call, with no restart, and
+  survives restarts. A subagent sees what the session that spawned it sees.
+
+`include_tools` / `exclude_tools` still apply first: a session can only see an
+`opt_in` tool that registered at all. Servers without `opt_in` are unaffected.
 
 A `url` entry may also send static `headers` (header name → string). Never put a
 secret in one by value: write `${secret:name}` and the value is read at boot from

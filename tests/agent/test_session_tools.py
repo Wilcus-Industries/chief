@@ -349,3 +349,88 @@ async def test_unknown_action_errors(engine: AsyncEngine, store: MessageStore) -
     registry, _ = make_registry(store)
     result = await registry.dispatch(call("frobnicate"), context=CTX)
     assert result.startswith("error")
+
+
+async def test_mcp_sets_this_threads_opt_in_globs_live_and_persisted(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    registry, manager = make_registry(store)
+    await store.ensure_session("cli:self", "cli")
+    result = await registry.dispatch(call("mcp", mcp=["mcp_big_*"]), context=CTX)
+    assert "mcp_big_*" in result
+    assert manager.mcp_tools("cli:self") == ("mcp_big_*",)
+    assert await store.mcp_tools("cli:self") == ["mcp_big_*"]
+
+
+async def test_mcp_targets_another_thread_and_an_empty_list_clears_it(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    registry, manager = make_registry(store)
+    await store.ensure_session("cli:other", "cli")
+    await registry.dispatch(
+        call("mcp", thread_key="cli:other", mcp=["mcp_big_*"]), context=CTX
+    )
+    await registry.dispatch(call("mcp", thread_key="cli:other", mcp=[]), context=CTX)
+    assert manager.mcp_tools("cli:other") == ()
+    assert await store.mcp_tools("cli:other") is None
+
+
+async def test_mcp_without_a_list_reports_the_threads_globs(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    registry, _ = make_registry(store)
+    await store.ensure_session("cli:self", "cli")
+    assert "none" in await registry.dispatch(call("mcp"), context=CTX)
+    await registry.dispatch(call("mcp", mcp=["mcp_big_*"]), context=CTX)
+    assert "mcp_big_*" in await registry.dispatch(call("mcp"), context=CTX)
+
+
+async def test_mcp_refuses_an_unknown_thread_and_bad_globs(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    registry, _ = make_registry(store)
+    unknown = await registry.dispatch(
+        call("mcp", thread_key="cli:nope", mcp=["x"]), context=CTX
+    )
+    assert unknown.startswith("error:")
+    await store.ensure_session("cli:self", "cli")
+    bad = await registry.dispatch(call("mcp", mcp=["ok", 3]), context=CTX)
+    assert bad.startswith("error:")
+
+
+async def test_mcp_refuses_a_bare_string_and_strips_padded_globs(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    """A string would iterate into one-char globs, `*` among them."""
+    registry, manager = make_registry(store)
+    await store.ensure_session("cli:self", "cli")
+    bare = await registry.dispatch(call("mcp", mcp="mcp_big_*"), context=CTX)
+    assert bare.startswith("error:")
+    assert manager.mcp_tools("cli:self") == ()
+    await registry.dispatch(call("mcp", mcp=[" mcp_big_* "]), context=CTX)
+    assert manager.mcp_tools("cli:self") == ("mcp_big_*",)
+
+
+async def test_mcp_flags_a_glob_matching_no_opt_in_tool(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    """A short name (`search`, not `mcp_big_search`) is the likely mistake."""
+    registry, manager = make_registry(store)
+    manager.mcp_opt_in.add("mcp_big_search")
+    await store.ensure_session("cli:self", "cli")
+    result = await registry.dispatch(
+        call("mcp", mcp=["mcp_big_*", "search"]), context=CTX
+    )
+    assert "matches no opt-in tool: search" in result
+    assert "mcp_big_*" not in result.split("matches no")[1]
+
+
+async def test_stored_globs_reload_into_a_fresh_manager(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    """They survive a restart: a new manager reads them off the row."""
+    await store.ensure_session("cli:t", "cli")
+    await store.set_mcp_tools("cli:t", ["mcp_big_*"])
+    _, manager = make_registry(store)
+    await manager.get_or_create("cli:t", "cli")
+    assert manager.mcp_tools("cli:t") == ("mcp_big_*",)

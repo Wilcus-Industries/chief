@@ -54,4 +54,8 @@ def build_mcp(
     mcp_configs = build_mcp_configs(config)
     if any(sc.auth == "oauth" for sc in mcp_configs):
         register_auth_surface(broker, core.registry, commands, core.hooks)
-    return McpManager(core.registry, broker), mcp_configs, broker
+    return (
+        McpManager(core.registry, broker, core.manager.mcp_opt_in),
+        mcp_configs,
+        broker,
+    )
