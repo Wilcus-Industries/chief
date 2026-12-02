@@ -687,6 +687,17 @@ def test_check_reports_the_pinned_release_and_the_newest_one(
     assert status.behind
 
 
+def test_check_writes_under_the_repo_whatever_the_cwd(
+    box: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    assert updatecheck.refresh(box) is not None
+    assert (box / "data/update_status.json").is_file()
+    assert not (elsewhere / "data").exists()
+
+
 def test_check_is_not_behind_at_the_newest_release(box: Path) -> None:
     status = updatecheck.refresh(box, status_path=box / "data/update_status.json")
     assert status is not None

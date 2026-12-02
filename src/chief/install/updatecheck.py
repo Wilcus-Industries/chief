@@ -27,6 +27,8 @@ from chief.install import basepin, releases
 
 logger = logging.getLogger(__name__)
 
+#: Relative to the repo, never the cwd: a background refresh outlives the turn
+#: and the cwd may have moved (or belong to another install) by the time it lands.
 STATUS_PATH = Path("data/update_status.json")
 
 #: Bounded like every other git call chief makes: a stalled network or an auth
@@ -64,12 +66,13 @@ class UpdateStatus:
         return bool(self.latest) and self.latest != self.current
 
 
-def refresh(repo_dir: Path, *, status_path: Path = STATUS_PATH) -> UpdateStatus | None:
+def refresh(repo_dir: Path, *, status_path: Path | None = None) -> UpdateStatus | None:
     """Fetch tags, re-resolve the newest release and write the cache.
 
     Args:
         repo_dir: The box's git checkout.
-        status_path: Where the cached verdict is written.
+        status_path: Where the cached verdict is written; defaults to
+            ``STATUS_PATH`` under ``repo_dir``.
 
     Returns:
         The fresh verdict, or ``None`` if git cannot answer.
@@ -97,7 +100,7 @@ def refresh(repo_dir: Path, *, status_path: Path = STATUS_PATH) -> UpdateStatus 
         latest=latest.tag,
         checked_at=time.time(),
     )
-    _write(status, status_path)
+    _write(status, status_path or repo_dir / STATUS_PATH)
     return status
 
 
@@ -128,7 +131,7 @@ def _write(status: UpdateStatus, status_path: Path) -> None:
         logger.warning("could not write %s: %s", status_path, exc)
 
 
-def read_status(status_path: Path = STATUS_PATH) -> UpdateStatus | None:
+def read_status(status_path: Path) -> UpdateStatus | None:
     """Load the cached verdict.
 
     Args:
@@ -169,7 +172,7 @@ def notice(status: UpdateStatus | None) -> str | None:
 
 
 def session_start_notice(
-    repo_dir: Path, *, status_path: Path = STATUS_PATH
+    repo_dir: Path, *, status_path: Path | None = None
 ) -> Callable[[TurnContext], Awaitable[str | None]]:
     """Build the ``session_start`` hook that reports a pending core release.
 
@@ -179,11 +182,13 @@ def session_start_notice(
 
     Args:
         repo_dir: The box's git checkout.
-        status_path: Where the verdict is cached.
+        status_path: Where the verdict is cached; defaults to ``STATUS_PATH``
+            under ``repo_dir``.
 
     Returns:
         The async hook.
     """
+    status_path = status_path or repo_dir / STATUS_PATH
 
     async def hook(turn: TurnContext) -> str | None:
         status = read_status(status_path)
