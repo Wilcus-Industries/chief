@@ -109,8 +109,8 @@ def _is_brief(message: dict[str, Any]) -> bool:
     return message.get("role") == "user" and message.get(SENDER_KEY) == "agent"
 
 
-def judge_input(call: ToolCall, turn: Turn) -> str:
-    """Build the classifier input: the recent conversation, then the call.
+def judge_input(call: ToolCall, session: str, turn: Turn) -> str:
+    """Build the classifier input: the session, the recent conversation, the call.
 
     The window is the whole current turn (from ``turn.start``, so a message
     injected mid-turn never cuts it short) plus up to ``CONTEXT_MESSAGES``
@@ -120,6 +120,7 @@ def judge_input(call: ToolCall, turn: Turn) -> str:
     Args:
         call: The call to judge; at most ``CALL_CHARS`` rendered (the caller
             checks, see :func:`judgeable`).
+        session: The thread key, so the prompt can carry per-session rules.
         turn: The turn so far.
 
     Returns:
@@ -131,6 +132,7 @@ def judge_input(call: ToolCall, turn: Turn) -> str:
     earlier = [b for i, m in rest if i < turn.start and (b := _render(m))]
     current = [b for i, m in rest if i >= turn.start and (b := _render(m))]
     blocks = [
+        f"<session>{html.escape(session)}</session>",
         *head,
         *earlier[-CONTEXT_MESSAGES:],
         "<current-turn>",
@@ -166,7 +168,9 @@ def register(context: HookContext, hooks: PackageHookRegistrar) -> None:
             return Verdict.ASK
         try:
             label = await context.classifier.classify(
-                CLASSIFIER, judge_input(call, turn), model=model
+                CLASSIFIER,
+                judge_input(call, tool_context.thread_key, turn),
+                model=model,
             )
         except ClassifierError:
             context.logger.warning("tool-approval judge failed; asking the owner")
