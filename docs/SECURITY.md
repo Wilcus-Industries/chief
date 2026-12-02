@@ -125,7 +125,8 @@ Accepted by the owner, not defended: there is **no hard floor** — in auto mode
 the judge alone decides self-edit, restart, config edits, sends to other
 people, and edits to its own prompt (`classifiers/tool-approval.md`) or mode
 file. Put anything that must never run unasked in `gate.never`. TypeSafe, when
-configured, receives the owner's recent messages and the call's arguments.
+configured, receives the owner's recent messages, the call's arguments, and
+the session name (an iMessage one can be a contact's handle).
 
 ### read_only is a narrow promise
 
