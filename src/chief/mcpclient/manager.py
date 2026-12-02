@@ -8,6 +8,7 @@ reconnects with backoff when it dies. Discovered tools register as
 
 import asyncio
 import logging
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from chief.mcpclient.config import (
@@ -17,7 +18,14 @@ from chief.mcpclient.config import (
 )
 from chief.mcpclient.supervisor import Supervisor
 from chief.provider.base import ToolSpec
-from chief.tools import Tool, ToolContext, ToolRegistry
+from chief.tools import (
+    FilteredDispatcher,
+    Tool,
+    ToolContext,
+    ToolDispatcher,
+    ToolRegistry,
+    matches,
+)
 
 if TYPE_CHECKING:
     from chief.mcpclient.oauth import OAuthBroker
@@ -32,20 +40,63 @@ __all__ = [
 ]
 
 
+class OptInTools(FilteredDispatcher):
+    """A session's tools minus ``opt_in`` servers' tools its globs don't list."""
+
+    refusal = (
+        "error: tool '{name}' is not enabled for this session (its MCP server "
+        "is opt_in; enable it with session action=mcp)"
+    )
+
+    def __init__(
+        self,
+        inner: ToolDispatcher,
+        opt_in: set[str],
+        globs: Callable[[], tuple[str, ...]],
+    ) -> None:
+        """Filter a session's dispatcher.
+
+        Args:
+            inner: The session's dispatcher.
+            opt_in: Registered names of ``opt_in`` servers' tools (live).
+            globs: Returns the session's current opt-in globs.
+        """
+        super().__init__(inner)
+        self._opt_in = opt_in
+        self._globs = globs
+
+    def allowed(self, name: str) -> bool:
+        """Admit every tool except an opt-in one the session hasn't listed.
+
+        Args:
+            name: The tool's name.
+
+        Returns:
+            Whether the session sees it.
+        """
+        return name not in self._opt_in or matches(name, self._globs())
+
+
 class McpManager:
     """Owns every MCP connection and its registered tools."""
 
     def __init__(
-        self, registry: ToolRegistry, broker: "OAuthBroker | None" = None
+        self,
+        registry: ToolRegistry,
+        broker: "OAuthBroker | None" = None,
+        opt_in_tools: set[str] | None = None,
     ) -> None:
         """Create a manager with no connections yet.
 
         Args:
             registry: Registry that receives each discovered tool.
             broker: OAuth broker for servers with ``auth: oauth``.
+            opt_in_tools: Filled with the registered names of ``opt_in``
+                servers' tools; the session tool filter reads it live.
         """
         self._registry = registry
         self._broker = broker
+        self._opt_in = opt_in_tools if opt_in_tools is not None else set()
         self._links: dict[str, Supervisor] = {}
         self._tasks: dict[str, asyncio.Task[None]] = {}
 
@@ -130,6 +181,8 @@ class McpManager:
                     server,
                     tool.name,
                 )
+            if config.opt_in:
+                self._opt_in.add(spec.name)
             handler = self._make_handler(server, tool.name, config.session_context)
             self._registry.register(
                 Tool(spec, handler, wants_context=config.session_context),

@@ -71,6 +71,9 @@ class SessionManager:
         self._hooks = hooks
         self._hooks_timeout_seconds = hooks_timeout_seconds
         self._sessions: dict[str, Session] = {}
+        self._mcp: dict[str, tuple[str, ...]] = {}
+        # Names of ``opt_in`` MCP servers' tools; McpManager fills it.
+        self.mcp_opt_in: set[str] = set()
         self._create_lock = asyncio.Lock()
         self._on_wipe: list[Callable[[str], None]] = []
 
@@ -87,6 +90,9 @@ class SessionManager:
             )
             override = await self._store.model_override(thread_key)
             origin = await self._store.channel(thread_key)
+            # Before tools_factory: its opt-in filter reads this live.
+            globs = await self._store.mcp_tools(thread_key)
+            self._mcp[thread_key] = tuple(globs or ())
             session = Session(
                 thread_key=thread_key,
                 provider=self._provider,
@@ -218,6 +224,15 @@ class SessionManager:
         session = await self.get_or_create(thread_key, channel)
         session.effort = effort
         await self._store.set_effort_override(thread_key, effort)
+
+    def mcp_tools(self, thread_key: str) -> tuple[str, ...]:
+        """The globs over ``opt_in`` MCP tools a thread sees (none by default)."""
+        return self._mcp.get(thread_key, ())
+
+    async def set_mcp_tools(self, thread_key: str, globs: tuple[str, ...]) -> None:
+        """Set a thread's opt-in MCP globs, live and persisted; () clears them."""
+        self._mcp[thread_key] = globs
+        await self._store.set_mcp_tools(thread_key, list(globs) or None)
 
     async def compact(self, thread_key: str) -> str:
         """Force-compact one thread now (``/compact`` and nightly autocompact).

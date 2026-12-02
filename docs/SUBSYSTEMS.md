@@ -169,6 +169,15 @@ what each discovers as `mcp_<server>_<tool>`. The pieces, each small on purpose:
 `include_tools` / `exclude_tools` globs (`ServerConfig.tool_enabled`); a filtered
 tool never reaches the registry, so neither its spec nor its dispatch exists.
 
+An `opt_in: true` server's tools do register, and their names go into a shared
+set (`SessionManager.mcp_opt_in`). Every session's dispatcher (`boot/app.py`
+`tools_factory`) is wrapped in `mcpclient.manager.OptInTools`, which drops a
+tool in that set from `specs()` and refuses it in `dispatch()` unless it matches
+one of the thread's globs. The globs live on the session row (`mcp_tools`,
+set via `session action=mcp`), cached on `SessionManager` and read live on every
+model call. A subagent is built with its parent's `thread_key`, so it inherits
+them. See [EXTENDING.md](./EXTENDING.md).
+
 A server opted in with `session_context: true` registers its tools `wants_context`:
 the handler `McpManager` builds takes chief's injected `context` off the arguments
 and sends it as the call's `_meta` (`chief/thread`, `chief/channel`), through
@@ -457,7 +466,7 @@ run_id), allow, subagent=True))`: the parent's **gated** tools (cards on the
 parent's thread, audit `subagent` field, no announcements), filtered, plus
 `finish`, which `RunTools` intercepts before the gate.
 
-**`_allowed` refuses `SUBAGENT_NEVER` (`spawn_agent`, `restart`, `revert_edits`)
+**`allowed` refuses `SUBAGENT_NEVER` (`spawn_agent`, `restart`, `revert_edits`)
 before consulting the allowlist**, so a subagent can never spawn further subagents,
 nor restart or roll back the daemon, even if its frontmatter names them. A restart
 fires only at a session turn's boundary; a detached run calling it would close turn

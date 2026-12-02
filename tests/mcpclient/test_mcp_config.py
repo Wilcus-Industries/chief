@@ -158,3 +158,16 @@ def test_tool_enabled_applies_include_then_exclude(
         name="rh", url="https://x/mcp", include_tools=include, exclude_tools=exclude
     )
     assert config.tool_enabled(name) is enabled
+
+
+def test_opt_in_parses_only_from_a_real_true() -> None:
+    def opt_in(value: object) -> bool:
+        config = server_config_from_entry("s", {"url": "https://x", "opt_in": value})
+        assert config is not None
+        return config.opt_in
+
+    assert opt_in(True)
+    assert not opt_in("yes")
+    assert server_config_from_entry("s", {"url": "https://x"}) == ServerConfig(
+        name="s", url="https://x"
+    )

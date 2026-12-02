@@ -180,7 +180,7 @@ tool step starts a follow-up `system` turn as a tracked background task.
 
 `SessionManager.get_or_create` resumes the transcript from the store, so history
 survives restarts. Tools come from `tools_factory(thread_key, channel)`,
-producing a per-session `GatedTools`. Before handing the history back it runs
+producing a per-session `GatedTools` wrapped in `OptInTools` (opt-in MCP tools). Before handing the history back it runs
 `_repair_interrupted`: it finds the *last* assistant message carrying
 `tool_calls` (by role, not by tail position — a crash mid-way through a
 parallel call leaves the tail on a tool-role message instead) and appends a

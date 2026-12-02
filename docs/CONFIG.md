@@ -53,7 +53,11 @@ of strings): the server then logs in through the OAuth broker instead of failing
 a 401, and is parked as `needs_auth` until the owner logs in. An unknown `auth`
 value, `auth` on a `command` entry, a server name outside letters/digits/`-`/`_`,
 or malformed `scopes` skips that one server with a warning. The redirect URI the
-login registers is `http://127.0.0.1:<web_port>/oauth/callback`.
+login registers is `http://127.0.0.1:<web_port>/oauth/callback`. Any entry may
+set `opt_in: true` (only a real boolean counts) to hide that server's tools from
+every session until a session enables them with `session action=mcp`. Which
+sessions see them is stored per thread in the database, not in `config.yaml`;
+see [EXTENDING.md](./EXTENDING.md).
 
 `web_host`, `web_port`, `skills_dir`, `agents_dir`, `classifiers_dir`, and
 `imessage.db_path` likewise have dataclass defaults but no template line.

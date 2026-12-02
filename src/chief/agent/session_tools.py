@@ -5,7 +5,7 @@ from chief.policy import RESULT_MODES, StreamPolicy, owner_audience
 from chief.provider.base import ToolSpec
 from chief.provider.model_names import UnknownModelError, validate_model_name
 from chief.provider.sampling import DEFAULT
-from chief.tools import Tool, ToolContext, ToolRegistry
+from chief.tools import Tool, ToolContext, ToolRegistry, matches
 
 _SPEC = ToolSpec(
     name="session",
@@ -26,14 +26,19 @@ _SPEC = ToolSpec(
         "just reports the thread already exists). "
         "action=delete needs `thread_key` and removes the thread entirely. "
         "action=clear needs `thread_key` and wipes its transcript, keeping the "
-        "row. delete/clear refuse your own thread and any thread mid-turn."
+        "row. delete/clear refuse your own thread and any thread mid-turn. "
+        "action=mcp sets which tools of `opt_in` MCP servers (hidden from "
+        "every thread by default) a thread sees: `mcp` is a list of globs over "
+        "full tool names (e.g. mcp_big_*), [] hides them again, omitted reports "
+        "the current list; `thread_key` defaults to this thread. Applies from "
+        "that thread's next model call."
     ),
     parameters={
         "type": "object",
         "properties": {
             "action": {
                 "type": "string",
-                "enum": ["list", "create", "delete", "clear"],
+                "enum": ["list", "create", "delete", "clear", "mcp"],
             },
             "thread_key": {"type": "string"},
             "channel": {
@@ -58,6 +63,11 @@ _SPEC = ToolSpec(
                 "type": "string",
                 "description": "create-only: reasoning effort, or off",
             },
+            "mcp": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "mcp-only: globs of opt-in MCP tools to show",
+            },
         },
         "required": ["action"],
     },
@@ -77,7 +87,7 @@ def register_session_tools(
     primary: tuple[str, str] | None = None,
     model_aliases: frozenset[str] = frozenset(),
 ) -> None:
-    """Register the session tool (list/create/delete/clear) backed by the manager.
+    """Register the session tool (list/create/delete/clear/mcp) backed by the manager.
 
     Args:
         registry: Registry to add the tool to.
@@ -172,6 +182,34 @@ def register_session_tools(
             return _busy_error(thread_key)
         return f"session '{thread_key}' cleared"
 
+    async def _mcp(
+        context: ToolContext, thread_key: str | None, mcp: list[object] | None
+    ) -> str:
+        target = thread_key or context.thread_key
+        channel = await manager.channel(target)
+        if channel is None:
+            return f"error: no session '{target}'"
+        # A bare string would iterate into one-char globs, `*` among them.
+        if mcp is not None and not (
+            isinstance(mcp, list) and all(isinstance(g, str) and g.strip() for g in mcp)
+        ):
+            return "error: mcp must be a list of non-empty glob strings"
+        await manager.get_or_create(target, channel)  # loads its stored globs
+        if mcp is not None:
+            await manager.set_mcp_tools(target, tuple(str(g).strip() for g in mcp))
+        globs = manager.mcp_tools(target)
+        shown = f"session '{target}' opt-in MCP tools: {', '.join(globs) or 'none'}"
+        # A note, not a refusal: the server may not have connected yet.
+        unmatched = [
+            g for g in globs if not any(matches(t, (g,)) for t in manager.mcp_opt_in)
+        ]
+        if unmatched:
+            shown += (
+                f" (matches no opt-in tool: {', '.join(unmatched)} — globs are "
+                "over full names like mcp_<server>_<tool>)"
+            )
+        return shown
+
     async def session(
         action: str,
         context: ToolContext | None = None,
@@ -180,11 +218,14 @@ def register_session_tools(
         policy: dict[str, object] | None = None,
         model: str | None = None,
         effort: str | None = None,
+        mcp: list[object] | None = None,
     ) -> str:
         if context is None:
             return "error: session needs a session context"
         if action == "list":
             return await _list()
+        if action == "mcp":
+            return await _mcp(context, thread_key, mcp)
         if action not in ("create", "delete", "clear"):
             return f"error: unknown action '{action}'"
         if not thread_key:

@@ -14,7 +14,13 @@ from typing import TYPE_CHECKING
 from chief import frontmatter
 from chief.agent.timestamps import STAMP_NOTE
 from chief.provider.base import ToolCall, ToolSpec
-from chief.tools import Tool, ToolContext, ToolDispatcher, ToolRegistry
+from chief.tools import (
+    FilteredDispatcher,
+    Tool,
+    ToolContext,
+    ToolDispatcher,
+    ToolRegistry,
+)
 
 if TYPE_CHECKING:  # the pool imports this module's AgentDef/FilteredTools
     from chief.subagents.pool import SubagentPool
@@ -95,13 +101,15 @@ def _parse(path: Path) -> AgentDef | None:
 SUBAGENT_NEVER = frozenset({"spawn_agent", "restart", "revert_edits"})
 
 
-class FilteredTools:
+class FilteredTools(FilteredDispatcher):
     """A ToolDispatcher restricted to an allowlist (spawn always excluded).
 
     For a detached subagent, ``send_msg`` is always allowed (else an
     allowlisted agent could never reach its parent) and ``restart`` /
     ``revert_edits`` never are: no turn boundary would fire the exec.
     """
+
+    refusal = "error: tool '{name}' not allowed for this agent"
 
     def __init__(
         self,
@@ -117,37 +125,23 @@ class FilteredTools:
             subagent: True for a detached subagent, which always gets
                 ``send_msg`` and never ``restart`` / ``revert_edits``.
         """
-        self._inner = inner
+        super().__init__(inner)
         self._allow = allow
         self._always = frozenset({"send_msg"}) if subagent else frozenset()
         self._never = SUBAGENT_NEVER if subagent else frozenset({"spawn_agent"})
 
-    def _allowed(self, name: str) -> bool:
+    def allowed(self, name: str) -> bool:
+        """Whether the allowlist admits a tool.
+
+        Args:
+            name: The tool's name.
+
+        Returns:
+            False for a never-tool or one outside a set allowlist.
+        """
         if name in self._never:
             return False
         return self._allow is None or name in self._allow or name in self._always
-
-    def specs(self) -> list[ToolSpec]:
-        """List the specs of the allowed tools.
-
-        Returns:
-            The inner dispatcher's specs, minus the excluded tools.
-        """
-        return [s for s in self._inner.specs() if self._allowed(s.name)]
-
-    async def dispatch(self, call: ToolCall, context: ToolContext | None = None) -> str:
-        """Run an allowed tool call, refusing any other.
-
-        Args:
-            call: The tool call the model made.
-            context: Passed through to the inner dispatcher.
-
-        Returns:
-            The tool's result, or an error string when the tool is not allowed.
-        """
-        if not self._allowed(call.name):
-            return f"error: tool '{call.name}' not allowed for this agent"
-        return await self._inner.dispatch(call, context)
 
 
 class SubagentScope:

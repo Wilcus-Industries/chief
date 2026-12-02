@@ -110,6 +110,12 @@ quiet_hours: ""
 #     # never register, so their specs cost no prompt tokens.
 #     include_tools: [get_accounts, get_portfolio, "get_equity_*"]
 #     exclude_tools: [get_equity_tax_lots]
+#   big:
+#     command: [big-mcp]
+#     # optional, any server: hide its tools from every session until a session
+#     # enables them for itself (`session action=mcp mcp=["mcp_big_*"]`, stored
+#     # per thread, not here). For one large server only one thread needs.
+#     opt_in: true
 
 # Packages: bundled defaults live in packages_dir; more come from the public
 # chief-packages repo (cloned into data/packages by the chief-pkg CLI on first
