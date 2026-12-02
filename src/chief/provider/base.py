@@ -132,6 +132,12 @@ DISPLAY_ONLY_KEYS = ("reasoning",)
 # every other reader of stored content sees what was actually said.
 STAMP_KEY = "stamp"
 
+# Who a user message came from (``"owner"``, ``"system"`` for a wake, ``"agent"``
+# for a parent briefing its subagent), set by code at arrival so a reader that
+# must trust only the owner (a pre_tool hook) never has to parse text for it.
+# Stored only; a message without one predates the tag and is trusted by no one.
+SENDER_KEY = "sender"
+
 
 def for_model(
     messages: list[dict[str, Any]], *, images: bool = False
@@ -157,7 +163,7 @@ def for_model(
 
 
 def _for_model(message: dict[str, Any], images: int) -> dict[str, Any]:
-    hidden = (*DISPLAY_ONLY_KEYS, STAMP_KEY, IMAGES_KEY)
+    hidden = (*DISPLAY_ONLY_KEYS, STAMP_KEY, IMAGES_KEY, SENDER_KEY)
     if not any(k in message for k in hidden):
         return message
     shaped = {k: v for k, v in message.items() if k not in hidden}

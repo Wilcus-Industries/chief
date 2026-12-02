@@ -107,7 +107,7 @@ class SubagentPool:
             task=task,
             messages=[
                 {"role": "system", "content": f"{PREAMBLE}\n\n{agent.system_prompt}"},
-                user_message(task),
+                user_message(task, sender="agent"),
             ],
         )
         gated = self._tools_factory(parent_key, parent_channel, run.id)
@@ -159,7 +159,7 @@ class SubagentPool:
         """
         run = self._runs.get(run_id)
         if run is not None:
-            run.inbox.append(user_message(text))
+            run.inbox.append(user_message(text, sender="agent"))
             run.wake.set()
 
     def report_to_parent(

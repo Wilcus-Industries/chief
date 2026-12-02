@@ -27,12 +27,17 @@ ANNOUNCE_ARG_LIMIT = 160
 DENIED_SUFFIX = " — denied by the gate"
 
 
-def announce_text(call: ToolCall, *, denied: bool = False) -> str:
+def announce_text(
+    call: ToolCall, *, denied: bool = False, by: str | None = None
+) -> str:
     """Build the one-line "running this now" notice for a non-card tool call.
 
     Args:
         call: The tool call being announced.
-        denied: Whether the gate is refusing the call.
+        denied: Whether the call is being refused.
+        by: The package whose pre_tool hook refused it; its refusal gets its own
+            suffix, so a channel that keeps only the gate's refusals (iMessage)
+            stays quiet about it.
 
     Returns:
         The notice, with the arguments truncated to ``ANNOUNCE_ARG_LIMIT``.
@@ -40,7 +45,7 @@ def announce_text(call: ToolCall, *, denied: bool = False) -> str:
     arguments = json.dumps(call.arguments, default=str)
     if len(arguments) > ANNOUNCE_ARG_LIMIT:
         arguments = arguments[:ANNOUNCE_ARG_LIMIT] + "…"
-    suffix = DENIED_SUFFIX if denied else ""
+    suffix = (f" — denied by {by}" if by else DENIED_SUFFIX) if denied else ""
     return f"⚙ {call.name} {arguments}{suffix}"
 
 
@@ -81,4 +86,25 @@ def never_denied(tool_name: str) -> str:
         "lift it, and do not reach the same effect another way (a shell "
         "equivalent, a different tool). Stop this line of work and tell the "
         "owner what you needed it for."
+    )
+
+
+def hook_denied(tool_name: str, package: str) -> str:
+    """Build the denial for a call a package's pre_tool hook refused.
+
+    Args:
+        tool_name: The tool that was refused.
+        package: The package that refused it.
+
+    Returns:
+        The error text for the model.
+    """
+    # The same shape as a card decline: the owner can overrule it by saying so,
+    # so the model is told to stop and ask, not to route around it.
+    return (
+        f"error: the {package} package refused tool {tool_name!r} on the owner's "
+        "behalf. Treat this as a no. Do not retry it on your own and do not reach "
+        "the same effect another way (a shell equivalent, a different tool). Stop "
+        "and tell the owner what you were about to do and why; if they then tell "
+        "you to go ahead, you may try again."
     )

@@ -116,7 +116,7 @@ async def test_round_trip_streams_then_finalizes(
     assert frames[-1] == {"type": "final", "thread": "cli:t1", "text": "hello owner"}
     saved = await store.load("cli:t1")
     assert saved == [
-        {"role": "user", "content": "hi"},
+        {"role": "user", "content": "hi", "sender": "owner"},
         {"role": "assistant", "content": "hello owner"},
     ]
 

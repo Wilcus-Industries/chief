@@ -173,7 +173,9 @@ class PeerRouter:
         # handed back to _wake_later, or refused and woken now.
         message = Message(channel, SYSTEM, to, rendered)
         session = self._manager.peek(to)
-        item = Injected(rendered, _consumed, lambda: self._wake_later(message))
+        item = Injected(
+            rendered, _consumed, lambda: self._wake_later(message), sender=SYSTEM
+        )
         if session is None or not session.inject(item):
             self._wake_later(message)
 

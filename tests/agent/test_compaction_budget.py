@@ -83,7 +83,7 @@ async def test_session_applies_the_budget_to_its_own_thread(
         origin_channel="imessage",
         compactor=budgeted(provider, message_tokens(history) - 1),
     )
-    await session.run_turn("new", lambda _: asyncio.sleep(0))
+    await session.run_turn("new", lambda _: asyncio.sleep(0), sender="owner")
     persisted = await store.load("chat123")
     assert persisted[0]["content"].startswith(NOTE_PREFIX + "note")
 

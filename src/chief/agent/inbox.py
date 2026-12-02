@@ -51,12 +51,15 @@ class Injected:
             frame, publish to the bus).
         on_leftover: Sync hook to requeue it when the turn ends first.
         at: When it arrived, in epoch seconds (the offer, by default).
+        sender: Who sent it, stored on the message (``SENDER_KEY``). Required:
+            a peer's message must never inherit the owner's tag.
     """
 
     text: str
     on_consumed: Callable[[], Awaitable[None]]
     on_leftover: Callable[[], None]
     at: float = field(default_factory=time.time)
+    sender: str = field(kw_only=True)
 
 
 class Inbox:
@@ -102,7 +105,7 @@ class Inbox:
         while self._items:
             item = self._items.pop(0)
             await item.on_consumed()
-            taken.append(user_message(item.text, item.at))
+            taken.append(user_message(item.text, item.at, sender=item.sender))
         return taken
 
     def close(self) -> None:

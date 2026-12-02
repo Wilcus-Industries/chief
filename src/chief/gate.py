@@ -1,7 +1,9 @@
 """The tool gate: thin, code-enforced safety.
 
-NEVER and APPROVED lists decide most calls; read-only tools auto-approve; the
-remaining gray zone raises an approval card (where it lands: ``gate_surface``). From
+NEVER and APPROVED lists decide most calls; read-only tools auto-approve; a
+package's ``pre_tool`` hook may then decide what is left, before the approved
+list (``chief.hooks.pretool``); the remaining gray zone raises an approval card
+(where it lands: ``gate_surface``). From
 a card the owner can approve once or "always allow" a tool, which persists it
 to the approved set (#187). Every call that does *not* raise a card is instead
 announced on the session's surface as it starts (on an iMessage thread only a refusal:
@@ -19,7 +21,8 @@ from pathlib import Path
 
 from chief.approvals import Approval
 from chief.audit import AuditLog
-from chief.gate_text import announce_text, card_denied, never_denied
+from chief.gate_text import announce_text, card_denied, hook_denied, never_denied
+from chief.hooks.pretool import PreTool, Verdict
 from chief.provider.base import ToolCall, ToolSpec
 from chief.tools import ToolContext, ToolDispatcher
 
@@ -123,6 +126,7 @@ class GatedTools:
         ask: AskApproval,
         on_always: AllowAlways | None = None,
         announce: Announce | None = None,
+        pre_tool: PreTool | None = None,
     ) -> None:
         """Wrap a shared registry for one session.
 
@@ -134,6 +138,7 @@ class GatedTools:
             ask: Raises an approval card and returns the owner's answer.
             on_always: Called with the tool name on an "always allow" answer.
             announce: Tells the owner's surface a call is starting; None is silent.
+            pre_tool: Asks the packages' pre_tool hooks; None skips the seam.
         """
         self._registry = registry
         self._policy = policy
@@ -142,6 +147,7 @@ class GatedTools:
         self._ask = ask
         self._on_always = on_always or (lambda _name: None)
         self._announce = announce
+        self._pre_tool = pre_tool
 
     def specs(self) -> list[ToolSpec]:
         """List the underlying registry's tool specs.
@@ -169,8 +175,23 @@ class GatedTools:
             self._record(call, "unknown_tool")
             return await self._registry.dispatch(call, self._context)
         decision = self._policy.decide(call.name)
+        read_only = call.name in self._read_only()
+        hooked = None
+        if not (decision is Decision.NEVER or read_only or call.name in CORE_APPROVED):
+            hooked = await self._ask_hooks(call)
+        if hooked is not None and hooked[1] is not Verdict.ASK:
+            package, verdict = hooked
+            self._record(call, f"hook:{package}:{verdict.value}")
+            denied = verdict is Verdict.DENY
+            await self._announce_call(call, denied=denied, by=package)
+            if denied:
+                return hook_denied(call.name, package)
+            return await self._registry.dispatch(call, self._context)
         carded = False  # which NEVER this is; the two denials differ (gate_text)
-        if decision is Decision.ASK and call.name in self._read_only():
+        if hooked is not None:  # a hook asked: card, even for an approved tool
+            carded = True
+            decision = await self._ask_card(call, via=hooked[0])
+        elif decision is Decision.ASK and read_only:
             decision = Decision.APPROVED
             self._record(call, "read_only")
             await self._announce_call(call, denied=False)
@@ -185,23 +206,33 @@ class GatedTools:
             return card_denied(call.name) if carded else never_denied(call.name)
         return await self._registry.dispatch(call, self._context)
 
-    async def _announce_call(self, call: ToolCall, *, denied: bool) -> None:
+    async def _ask_hooks(self, call: ToolCall) -> tuple[str, Verdict] | None:
+        """Ask the pre_tool hooks; None when there are none or all abstain."""
+        if self._pre_tool is None:
+            return None
+        return await self._pre_tool(call, self._context)
+
+    async def _announce_call(
+        self, call: ToolCall, *, denied: bool, by: str | None = None
+    ) -> None:
         """Tell the owner's channel a call is starting (best effort)."""
         if self._announce is None:
             return
         # Sent before the tool runs: the point is visibility into work in flight.
         # A dead channel must never break the call, so failures are swallowed.
         try:
-            await self._announce(self._context, announce_text(call, denied=denied))
+            text = announce_text(call, denied=denied, by=by)
+            await self._announce(self._context, text)
         except Exception:
             logger.exception("failed to announce tool call %s", call.name)
 
-    async def _ask_card(self, call: ToolCall) -> Decision:
+    async def _ask_card(self, call: ToolCall, via: str | None = None) -> Decision:
         question = f"approve tool call {call.name}({call.arguments})? yes / always / no"
         answer = await self._ask(self._context, question)
         if answer is Approval.ALWAYS:
             self._on_always(call.name)
-        self._record(call, f"card:{answer.value}")
+        prefix = f"hook:{via}:ask+" if via else ""
+        self._record(call, f"{prefix}card:{answer.value}")
         return Decision.NEVER if answer is Approval.DENY else Decision.APPROVED
 
     def _read_only(self) -> set[str]:

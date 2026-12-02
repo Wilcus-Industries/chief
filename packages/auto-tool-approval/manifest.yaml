@@ -1,0 +1,10 @@
+name: auto-tool-approval
+description: Owner-toggled auto mode — a classifier allows or denies tool calls instead of raising approval cards.
+dependencies: []
+mcp_servers: {}
+skills: []
+config_keys: []
+secrets: []
+hooks:
+  module: hooks.py
+  register: register

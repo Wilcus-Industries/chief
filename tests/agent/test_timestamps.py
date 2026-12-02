@@ -393,14 +393,19 @@ async def test_a_user_turn_is_stored_raw_and_sent_to_the_model_stamped(
     provider = FakeProvider([text_turn("on it")])
     session = await make_manager(provider, store).get_or_create("cli:t", "cli")
 
-    await session.run_turn("deploy it", noop_delta, at=ARRIVED)
+    await session.run_turn("deploy it", noop_delta, at=ARRIVED, sender="owner")
 
     assert provider.calls[0][1] == {
         "role": "user",
         "content": f"{ARRIVED_STAMP} deploy it",
     }
     user, reply = await store.load("cli:t")
-    assert user == {"role": "user", "content": "deploy it", "stamp": ARRIVED_STAMP}
+    assert user == {
+        "role": "user",
+        "content": "deploy it",
+        "stamp": ARRIVED_STAMP,
+        "sender": "owner",
+    }
     assert reply == {"role": "assistant", "content": "on it"}
 
 
@@ -410,10 +415,10 @@ async def test_the_model_gets_turn_one_byte_identical_on_turn_two(
     zone("America/New_York")
     provider = FakeProvider([text_turn("one"), text_turn("two")])
     session = await make_manager(provider, store).get_or_create("cli:t", "cli")
-    await session.run_turn("first", noop_delta)
+    await session.run_turn("first", noop_delta, sender="owner")
 
     zone("Asia/Kolkata")  # the host's zone moves on; turn one's stamp must not
-    await session.run_turn("second", noop_delta)
+    await session.run_turn("second", noop_delta, sender="owner")
 
     before, after = provider.calls[0][1], provider.calls[1][1]
     assert json.dumps(after) == json.dumps(before)
@@ -427,12 +432,12 @@ async def test_a_resumed_thread_sends_the_stored_stamps_unchanged(
     zone("America/New_York")
     first = FakeProvider([text_turn("one")])
     session = await make_manager(first, store).get_or_create("cli:t", "cli")
-    await session.run_turn("before the restart", noop_delta)
+    await session.run_turn("before the restart", noop_delta, sender="owner")
 
     zone("Asia/Kolkata")
     second = FakeProvider([text_turn("two")])
     resumed = await make_manager(second, store).get_or_create("cli:t", "cli")
-    await resumed.run_turn("after the restart", noop_delta)
+    await resumed.run_turn("after the restart", noop_delta, sender="owner")
 
     assert second.calls[0][1] == first.calls[0][1]
 
@@ -443,14 +448,16 @@ async def test_a_backlog_message_reaches_the_model_unchanged_on_every_later_call
     zone("America/New_York")
     first = FakeProvider([text_turn("one"), text_turn("two")])
     session = await make_manager(first, store).get_or_create("cli:t", "cli")
-    await session.run_turn("remind me in an hour", noop_delta, at=NOW - 90 * 60)
+    await session.run_turn(
+        "remind me in an hour", noop_delta, at=NOW - 90 * 60, sender="owner"
+    )
 
     zone("Asia/Kolkata")  # the zone and the clock move on; neither time may
     clock(NOW + 3600)
-    await session.run_turn("and again", noop_delta)
+    await session.run_turn("and again", noop_delta, sender="owner")
     after_restart = FakeProvider([text_turn("three")])
     resumed = await make_manager(after_restart, store).get_or_create("cli:t", "cli")
-    await resumed.run_turn("after the restart", noop_delta)
+    await resumed.run_turn("after the restart", noop_delta, sender="owner")
 
     backlog = first.calls[0][1]
     assert backlog == {
@@ -546,11 +553,16 @@ async def test_a_message_refused_for_budget_is_stamped_like_any_other(
     manager = make_budget_manager(FakeProvider([]), store, budget)
     session = await manager.get_or_create("cli:t", "cli")
 
-    result = await session.run_turn("hi", noop_delta, at=ARRIVED)
+    result = await session.run_turn("hi", noop_delta, at=ARRIVED, sender="owner")
 
     assert "budget exhausted" in result.text
     refused, _refusal = await store.load("cli:t")
-    assert refused == {"role": "user", "content": "hi", "stamp": ARRIVED_STAMP}
+    assert refused == {
+        "role": "user",
+        "content": "hi",
+        "stamp": ARRIVED_STAMP,
+        "sender": "owner",
+    }
 
 
 async def test_a_tool_result_filled_in_after_a_crash_is_stamped_like_any_other(
@@ -591,7 +603,7 @@ async def test_an_injected_message_is_stamped_when_it_arrived_not_at_the_tool_bo
     session = await manager_for(provider, store, gate.registry()).get_or_create(
         "cli:t", "cli"
     )
-    turn = asyncio.create_task(session.run_turn("start", noop_delta))
+    turn = asyncio.create_task(session.run_turn("start", noop_delta, sender="owner"))
     await gate.entered.wait()
     assert session.inject(replace(item("change course", []), at=ARRIVED)) is True
     gate.release.set()
@@ -606,6 +618,7 @@ async def test_an_injected_message_is_stamped_when_it_arrived_not_at_the_tool_bo
         "role": "user",
         "content": "change course",
         "stamp": ARRIVED_STAMP,
+        "sender": "owner",
     }
 
 
@@ -618,7 +631,7 @@ async def test_a_message_injected_before_a_long_tool_call_ends_says_when_it_was_
     session = await manager_for(provider, store, gate.registry()).get_or_create(
         "cli:t", "cli"
     )
-    turn = asyncio.create_task(session.run_turn("start", noop_delta))
+    turn = asyncio.create_task(session.run_turn("start", noop_delta, sender="owner"))
     await gate.entered.wait()
     assert session.inject(replace(item("change course", []), at=ARRIVED)) is True
     clock(ARRIVED + 90)  # the tool call runs on; the loop takes it at the boundary
@@ -677,8 +690,8 @@ async def test_hooks_see_the_model_view_while_user_text_stays_as_written(
     session = await make_hooked_manager(provider, store, hooks).get_or_create(
         "cli:t", "cli"
     )
-    await session.run_turn("first", noop_delta, at=ARRIVED)
-    await session.run_turn("second", noop_delta)
+    await session.run_turn("first", noop_delta, at=ARRIVED, sender="owner")
+    await session.run_turn("second", noop_delta, sender="owner")
 
     first_as_sent = {"role": "user", "content": f"{ARRIVED_STAMP} first"}
     assert contexts[1].user_text == "second"  # the incoming text, as written
@@ -776,6 +789,8 @@ async def test_a_subagent_stamps_its_messages_the_same_idle_or_mid_turn(
 
     notes = [m for m in run.messages if m["role"] == "user"]
     assert [m["content"] for m in notes] == ["dig in", "mid-turn note", "idle note"]
+    # The parent wrote all three: none may read as the owner to a pre_tool judge.
+    assert {m["sender"] for m in notes} == {"agent"}
     assert all(is_recent(m[STAMP_KEY]) for m in notes)
     sent = provider.calls[-1]
     assert [split_stamp(sent[i]["content"])[1] for i in (1, 3, 5)] == [

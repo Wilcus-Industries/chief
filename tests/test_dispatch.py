@@ -247,6 +247,8 @@ async def test_owner_message_is_published_system_wake_is_not(
     inbound = [e.payload["text"] for e in seen if e.type == "message.inbound"]
     assert inbound == ["from owner"]
     assert len(provider.calls) == 2  # both still ran turns
+    users = [m for m in await store.load("cli:t") if m["role"] == "user"]
+    assert [m["sender"] for m in users] == ["owner", "system"]
 
 
 async def test_completed_turn_emits_one_tick(store: MessageStore) -> None:

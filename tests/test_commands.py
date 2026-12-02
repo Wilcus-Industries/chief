@@ -376,3 +376,17 @@ async def test_context_reports_this_threads_fill(
     assert isinstance(reply, str)
     assert "before compaction" in reply and "4 messages" in reply
     assert "model default-model" in reply
+
+
+async def test_package_commands_never_shadow_a_builtin(
+    engine: AsyncEngine, store: MessageStore
+) -> None:
+    commands, *_ = make_commands(FakeProvider([]), store, make_session_factory(engine))
+
+    async def mine(args: str, message: Message) -> str:
+        return f"mine:{args}"
+
+    assert commands.register_package("pkg", "help", mine) is False
+    assert commands.register_package("pkg", "mine", mine) is True
+    assert await commands.run(msg("/mine x")) == "mine:x"
+    assert "/mine" in commands.palette()

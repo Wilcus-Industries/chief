@@ -254,7 +254,7 @@ async def test_session_persists_paths_and_sends_the_image(
         turn_semaphore=asyncio.Semaphore(1),
     )
     await session.run_turn(
-        "what is it", lambda _: asyncio.sleep(0), images=(str(path),)
+        "what is it", lambda _: asyncio.sleep(0), images=(str(path),), sender="owner"
     )
     persisted = await store.load("t")
     assert persisted[0][IMAGES_KEY] == [str(path)]

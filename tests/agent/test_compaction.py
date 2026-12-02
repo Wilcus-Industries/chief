@@ -191,7 +191,9 @@ async def test_session_compacts_live_and_persisted_history(
         turn_semaphore=asyncio.Semaphore(1),
         compactor=compactor_for(provider, history, keep_recent=4),
     )
-    result = await session.run_turn("new question", lambda _: asyncio.sleep(0))
+    result = await session.run_turn(
+        "new question", lambda _: asyncio.sleep(0), sender="owner"
+    )
     assert result.text == "the reply"
     persisted = await store.load("t")
     assert persisted[0]["content"].startswith(NOTE_PREFIX + "summary note")
@@ -291,7 +293,7 @@ async def test_session_learns_its_overhead_from_the_reported_prompt_size(
         turn_semaphore=asyncio.Semaphore(1),
         compactor=Compactor(provider, "m", FixedWindow(1_000_000)),
     )
-    await session.run_turn("q", lambda _: asyncio.sleep(0))
+    await session.run_turn("q", lambda _: asyncio.sleep(0), sender="owner")
     # Whatever the provider counted beyond the transcript is overhead now.
     expected = 50_000 - estimate_tokens(session._messages[:-1])
     assert session._overhead == expected

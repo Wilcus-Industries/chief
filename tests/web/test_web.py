@@ -651,7 +651,7 @@ async def stamped_turn(store: MessageStore) -> None:
         soul_reader=lambda: "",
     )
     session = await manager.get_or_create("web:main", "web")
-    await session.run_turn("deploy it", noop_delta)
+    await session.run_turn("deploy it", noop_delta, sender="owner")
 
 
 @pytest.mark.timestamps

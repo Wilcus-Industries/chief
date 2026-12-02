@@ -73,7 +73,7 @@ async def test_turn_persists_transcript_and_injects_system_prompt(
     provider = FakeProvider([text_turn("hi there")])
     manager = make_manager(provider, store)
     session = await manager.get_or_create("cli:t", "cli")
-    result = await session.run_turn("hello", noop_delta)
+    result = await session.run_turn("hello", noop_delta, sender="owner")
     assert result.text == "hi there"
     system = provider.calls[0][0]
     assert system["role"] == "system"
@@ -83,7 +83,7 @@ async def test_turn_persists_transcript_and_injects_system_prompt(
     assert "over the 'cli' channel" in system["content"]
     saved = await store.load("cli:t")
     assert saved == [
-        {"role": "user", "content": "hello"},
+        {"role": "user", "content": "hello", "sender": "owner"},
         {"role": "assistant", "content": "hi there"},
     ]
 
@@ -98,12 +98,12 @@ async def test_soul_leads_the_prompt_and_is_read_each_turn(
     manager = make_manager(provider, store, soul_reader=lambda: next(souls))
     session = await manager.get_or_create("cli:t", "cli")
 
-    await session.run_turn("one", noop_delta)
+    await session.run_turn("one", noop_delta, sender="owner")
     first = provider.calls[0][0]["content"]
     assert first.startswith("I am v1.\n\ntest system prompt")
     assert "over the 'cli' channel" in first
 
-    await session.run_turn("two", noop_delta)
+    await session.run_turn("two", noop_delta, sender="owner")
     second = provider.calls[1][0]["content"]
     assert second.startswith("I am v2.\n\ntest system prompt")
 
@@ -115,7 +115,7 @@ async def test_a_threads_effort_reaches_its_calls_and_survives_restart(
     manager = make_manager(provider, store)
     await manager.set_effort("cli:t", "cli", "high")
     session = await manager.get_or_create("cli:t", "cli")
-    await session.run_turn("hi", noop_delta)
+    await session.run_turn("hi", noop_delta, sender="owner")
     assert provider.samplings[0].effort == "high"
     resumed = await make_manager(FakeProvider([]), store).get_or_create("cli:t", "cli")
     assert resumed.effort == "high"
@@ -129,12 +129,12 @@ async def test_a_refused_thread_level_is_cleared_and_the_owner_told(
     manager = make_manager(policy, store)
     await manager.set_effort("cli:t", "cli", "xhigh")
     session = await manager.get_or_create("cli:t", "cli")
-    result = await session.run_turn("hi", noop_delta)
+    result = await session.run_turn("hi", noop_delta, sender="owner")
     assert result.text == "ok"
     assert result.notice == "test-model rejected xhigh; using medium"
     assert session.effort is None
     assert await store.effort_override("cli:t") is None
-    await session.run_turn("again", noop_delta)
+    await session.run_turn("again", noop_delta, sender="owner")
     assert [sent.effort for sent in backend.sent] == ["xhigh", "medium", "medium"]
 
 
@@ -142,13 +142,13 @@ async def test_restart_resumes_history_from_disk(store: MessageStore) -> None:
     provider = FakeProvider([text_turn("first reply")])
     manager = make_manager(provider, store)
     session = await manager.get_or_create("cli:t", "cli")
-    await session.run_turn("first", noop_delta)
+    await session.run_turn("first", noop_delta, sender="owner")
 
     # A fresh manager over the same store simulates a daemon restart.
     provider2 = FakeProvider([text_turn("second reply")])
     manager2 = make_manager(provider2, store)
     resumed = await manager2.get_or_create("cli:t", "cli")
-    await resumed.run_turn("second", noop_delta)
+    await resumed.run_turn("second", noop_delta, sender="owner")
     sent = provider2.calls[0]
     assert sent[1] == {"role": "user", "content": "first"}
     assert sent[2] == {"role": "assistant", "content": "first reply"}
@@ -160,7 +160,8 @@ async def test_same_thread_turns_run_strictly_in_order(store: MessageStore) -> N
     manager = make_manager(provider, store)
     session = await manager.get_or_create("cli:t", "cli")
     await asyncio.gather(
-        session.run_turn("one", noop_delta), session.run_turn("two", noop_delta)
+        session.run_turn("one", noop_delta, sender="owner"),
+        session.run_turn("two", noop_delta, sender="owner"),
     )
     # The second model call must already contain the whole first exchange.
     assert {"role": "assistant", "content": "reply one"} in provider.calls[1]
@@ -174,8 +175,8 @@ async def test_semaphore_caps_concurrent_turns_across_threads(
     manager = make_manager(provider, store, max_concurrent=1)
     first = await manager.get_or_create("cli:one", "cli")
     second = await manager.get_or_create("cli:two", "cli")
-    task_one = asyncio.create_task(first.run_turn("x", noop_delta))
-    task_two = asyncio.create_task(second.run_turn("y", noop_delta))
+    task_one = asyncio.create_task(first.run_turn("x", noop_delta, sender="owner"))
+    task_two = asyncio.create_task(second.run_turn("y", noop_delta, sender="owner"))
     await asyncio.sleep(0.05)
     # Only one turn may reach the provider while the cap is 1 and it's blocked.
     assert len(provider.calls) == 1
@@ -211,7 +212,7 @@ async def test_tool_call_message_persists_before_its_result(
         max_concurrent=4,
     )
     session = await manager.get_or_create("cli:t", "cli")
-    task = asyncio.create_task(session.run_turn("go slow", noop_delta))
+    task = asyncio.create_task(session.run_turn("go slow", noop_delta, sender="owner"))
     await asyncio.sleep(0.05)  # let the loop commit the call and start dispatch
 
     mid_turn = await store.load("cli:t")
@@ -326,9 +327,9 @@ async def test_a_provider_crash_keeps_memory_in_sync_with_the_store(
     session = await manager.get_or_create("cli:t", "cli")
 
     with pytest.raises(RuntimeError):
-        await session.run_turn("hello", noop_delta)
+        await session.run_turn("hello", noop_delta, sender="owner")
 
-    expected = [{"role": "user", "content": "hello"}]
+    expected = [{"role": "user", "content": "hello", "sender": "owner"}]
     assert session._messages == expected
     assert await store.load("cli:t") == expected
 
@@ -339,7 +340,7 @@ async def test_resume_leaves_a_complete_transcript_untouched(
     provider = FakeProvider([text_turn("hi there")])
     manager = make_manager(provider, store)
     session = await manager.get_or_create("cli:t", "cli")
-    await session.run_turn("hello", noop_delta)
+    await session.run_turn("hello", noop_delta, sender="owner")
 
     resumed = await make_manager(FakeProvider([]), store).get_or_create("cli:t", "cli")
     assert resumed._messages == await store.load("cli:t")
@@ -384,14 +385,18 @@ async def test_run_turn_commits_but_does_not_fire_restart(
         restart_gate=controller,
     )
     session = await manager.get_or_create("cli:t", "cli")
-    await session.run_turn("install imessage", noop_delta)
+    await session.run_turn("install imessage", noop_delta, sender="owner")
 
     # Committed (now incrementally as each message lands — see #261's
     # mid-turn persistence — so several "commit"s, not one), but the restart
     # is only requested, never fired here.
     assert events and "restart" not in events
     saved = await store.load("cli:t")
-    assert saved[0] == {"role": "user", "content": "install imessage"}
+    assert saved[0] == {
+        "role": "user",
+        "content": "install imessage",
+        "sender": "owner",
+    }
     assert saved[-1] == {"role": "assistant", "content": "done, back soon"}
     # The pending restart fires once the boundary owner calls it — strictly
     # after every commit above, never interleaved with them.
@@ -462,7 +467,9 @@ async def test_inject_refuses_a_lock_held_by_compact_or_wipe(
         pass
 
     async with session.lock:
-        item = Injected("hello", consumed, lambda: requeued.append("hello"))
+        item = Injected(
+            "hello", consumed, lambda: requeued.append("hello"), sender="owner"
+        )
         assert session.inject(item) is False
     assert requeued == []
 
@@ -475,9 +482,9 @@ async def test_imessage_thread_is_told_to_write_plain_text(
     provider = FakeProvider([text_turn("a"), text_turn("b")])
     manager = make_manager(provider, store)
     phone = await manager.get_or_create("+15550001111", "imessage")
-    await phone.run_turn("hi", noop_delta)
+    await phone.run_turn("hi", noop_delta, sender="owner")
     assert "no markdown" in provider.calls[0][0]["content"]
 
     web = await manager.get_or_create("web:t", "web")
-    await web.run_turn("hi", noop_delta)
+    await web.run_turn("hi", noop_delta, sender="owner")
     assert "no markdown" not in provider.calls[1][0]["content"]

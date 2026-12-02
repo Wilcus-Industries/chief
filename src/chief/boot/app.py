@@ -41,6 +41,7 @@ from chief.dispatch import Dispatcher
 from chief.gate import GatedTools
 from chief.gate_surface import approval_asker, card_pointer, channel_announcer
 from chief.hooks.posttool import tool_screener
+from chief.hooks.pretool import tool_decider
 from chief.hub import ObserverHub
 from chief.mcpclient.manager import OptInTools
 from chief.monitors.build import build_monitors
@@ -85,6 +86,7 @@ async def _build_agent_core(
     hooks, classifier, screen = build_hooks(config, provider, budget, gate.audit)
 
     audience = partial(owner_audience, owner_handles=config.imessage_owner_handles)
+    pre_tool = tool_decider(hooks, config.hooks_timeout_seconds, logger)
 
     def tools_factory(
         thread_key: str, channel: str, subagent: str | None = None
@@ -100,6 +102,7 @@ async def _build_agent_core(
             ask=ask,
             on_always=gate.allow_always,
             announce=announce if config.gate_announce and not subagent else None,
+            pre_tool=pre_tool,
         )
         # A subagent's thread_key is its parent's, so it inherits the globs.
         return OptInTools(
@@ -241,6 +244,8 @@ async def build_app(config: Config, provider: Provider | None = None) -> App:
         pool=peers.pool,
         alias_settings=alias_settings,
     )
+    for package, name, handler in core.hooks.commands():
+        commands.register_package(package, name, handler)
     core.dispatcher.set_commands(commands)
     mcp_manager, mcp_configs, broker = build_mcp(config, core, commands, gate.audit)
     adapters = build_adapters(config, core, store, commands, gate.approvals, broker)

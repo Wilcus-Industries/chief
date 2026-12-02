@@ -92,7 +92,9 @@ def item(text: str, log: list[str]) -> Injected:
     async def consumed() -> None:
         log.append(f"consumed:{text}")
 
-    return Injected(text, consumed, lambda: log.append(f"leftover:{text}"))
+    return Injected(
+        text, consumed, lambda: log.append(f"leftover:{text}"), sender="owner"
+    )
 
 
 def open_inbox(*texts: str) -> tuple[Inbox, list[str]]:
@@ -116,8 +118,8 @@ async def test_inbox_take_drains_in_order_and_close_requeues_the_rest() -> None:
     inbox, log = open_inbox("a", "b")
     assert inbox.pending()
     assert await inbox.take() == [
-        {"role": "user", "content": "a"},
-        {"role": "user", "content": "b"},
+        {"role": "user", "content": "a", "sender": "owner"},
+        {"role": "user", "content": "b", "sender": "owner"},
     ]
     assert not inbox.pending()
     inbox.offer(item("c", log))
@@ -133,7 +135,9 @@ async def test_a_raising_consume_hook_leaves_the_rest_for_close() -> None:
     async def boom() -> None:
         raise RuntimeError("hook failed")
 
-    inbox.offer(Injected("bad", boom, lambda: log.append("leftover:bad")))
+    inbox.offer(
+        Injected("bad", boom, lambda: log.append("leftover:bad"), sender="owner")
+    )
     inbox.offer(item("good", log))
     try:
         await inbox.take()
@@ -177,7 +181,7 @@ async def test_loop_appends_injected_text_before_the_next_model_call() -> None:
         "assistant",
     ]
     assert provider.calls[1][-1] == injected
-    assert injected in committed
+    assert {**injected, "sender": "owner"} in committed
 
 
 async def test_a_text_answer_overtaken_by_an_injection_goes_out_then_continues() -> (
@@ -240,7 +244,7 @@ async def test_session_injects_into_a_running_turn(store: MessageStore) -> None:
     session = await manager.get_or_create("cli:t", "cli")
     log: list[str] = []
     assert session.inject(item("early", log)) is False  # idle: caller queues
-    turn = asyncio.create_task(session.run_turn("start", noop_delta))
+    turn = asyncio.create_task(session.run_turn("start", noop_delta, sender="owner"))
     await gate.entered.wait()
     assert session.inject(item("change course", log)) is True
     gate.release.set()
@@ -249,7 +253,7 @@ async def test_session_injects_into_a_running_turn(store: MessageStore) -> None:
     assert {"role": "user", "content": "change course"} in provider.calls[1]
     assert log == ["consumed:change course"]
     stored = await store.load("cli:t")
-    assert {"role": "user", "content": "change course"} in stored
+    assert {"role": "user", "content": "change course", "sender": "owner"} in stored
 
 
 async def test_session_requeues_an_injection_when_the_turn_fails(
@@ -259,7 +263,7 @@ async def test_session_requeues_an_injection_when_the_turn_fails(
     provider.gate = asyncio.Event()
     session = await manager_for(provider, store).get_or_create("cli:t", "cli")
     log: list[str] = []
-    turn = asyncio.create_task(session.run_turn("start", noop_delta))
+    turn = asyncio.create_task(session.run_turn("start", noop_delta, sender="owner"))
     await provider.entered.wait()
     assert session.inject(item("still there?", log)) is True
     provider.gate.set()
@@ -284,8 +288,8 @@ async def test_on_begin_fires_once_the_turn_holds_the_lock(
         return on_begin
 
     await asyncio.gather(
-        session.run_turn("a", noop_delta, on_begin=begin("a")),
-        session.run_turn("b", noop_delta, on_begin=begin("b")),
+        session.run_turn("a", noop_delta, on_begin=begin("a"), sender="owner"),
+        session.run_turn("b", noop_delta, on_begin=begin("b"), sender="owner"),
     )
     assert began == ["a", "b"]
 
@@ -400,3 +404,17 @@ async def test_web_turn_streams_its_inbound_when_the_turn_begins(
         Message(channel="web", sender="owner", thread_key="web:main", text="hi")
     )
     assert queue.get_nowait() == {"type": "inbound", "thread": "web:main", "text": "hi"}
+
+
+async def test_an_injected_message_keeps_its_own_sender() -> None:
+    # A peer's message rides the same inbox as the owner's; it must not be
+    # stored as the owner's, or a pre_tool judge would trust it.
+    inbox = Inbox()
+    inbox.open()
+
+    async def consumed() -> None:
+        pass
+
+    inbox.offer(Injected("from a peer", consumed, lambda: None, sender="system"))
+    (taken,) = await inbox.take()
+    assert taken["sender"] == "system"

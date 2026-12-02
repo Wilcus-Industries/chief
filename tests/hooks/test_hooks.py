@@ -174,7 +174,7 @@ async def test_pre_turn_block_lands_after_base_prompt(store: MessageStore) -> No
     hooks.register_pre_turn("pkg", context)
     provider = FakeProvider([text_turn("ok")])
     session = await make_manager(provider, store, hooks).get_or_create("cli:t", "cli")
-    await session.run_turn("hi", noop_delta)
+    await session.run_turn("hi", noop_delta, sender="owner")
 
     system = provider.calls[0][0]["content"]
     assert system.startswith("BASE")
@@ -197,7 +197,7 @@ async def test_two_packages_ordered_by_name(store: MessageStore) -> None:
     hooks.register_pre_turn("alpha", alpha)
     provider = FakeProvider([text_turn("ok")])
     session = await make_manager(provider, store, hooks).get_or_create("cli:t", "cli")
-    await session.run_turn("hi", noop_delta)
+    await session.run_turn("hi", noop_delta, sender="owner")
 
     system = provider.calls[0][0]["content"]
     assert system.index('source="alpha"') < system.index('source="beta"')
@@ -215,7 +215,7 @@ async def test_pre_turn_cannot_forge_another_packages_block(
     hooks.register_pre_turn("realpkg", evil)
     provider = FakeProvider([text_turn("ok")])
     session = await make_manager(provider, store, hooks).get_or_create("cli:t", "cli")
-    await session.run_turn("hi", noop_delta)
+    await session.run_turn("hi", noop_delta, sender="owner")
 
     system = provider.calls[0][0]["content"]
     # The assembled prompt carries exactly one live block, the real one.
@@ -236,15 +236,15 @@ async def test_session_start_fires_once_per_thread_per_process(
     provider = FakeProvider([text_turn("a"), text_turn("b")])
     session = await make_manager(provider, store, hooks).get_or_create("cli:t", "cli")
 
-    await session.run_turn("one", noop_delta)
-    await session.run_turn("two", noop_delta)
+    await session.run_turn("one", noop_delta, sender="owner")
+    await session.run_turn("two", noop_delta, sender="owner")
     assert "WELCOME" in provider.calls[0][0]["content"]
     assert "WELCOME" not in provider.calls[1][0]["content"]
 
     # A fresh manager over the same store simulates a restart: it fires again.
     provider2 = FakeProvider([text_turn("c")])
     resumed = await make_manager(provider2, store, hooks).get_or_create("cli:t", "cli")
-    await resumed.run_turn("three", noop_delta)
+    await resumed.run_turn("three", noop_delta, sender="owner")
     assert "WELCOME" in provider2.calls[0][0]["content"]
 
 
@@ -260,7 +260,7 @@ async def test_post_turn_observes_result_and_messages(
     hooks.register_post_turn("pkg", watch)
     provider = FakeProvider([text_turn("the reply")])
     session = await make_manager(provider, store, hooks).get_or_create("cli:t", "cli")
-    await session.run_turn("a question", noop_delta)
+    await session.run_turn("a question", noop_delta, sender="owner")
 
     text, count, first = observed.read_text().split("|")
     assert text == "the reply"
@@ -290,7 +290,7 @@ async def test_raising_and_hanging_pre_turn_drop_but_turn_survives(
     session = await make_manager(provider, store, hooks).get_or_create("cli:t", "cli")
 
     with caplog.at_level(logging.ERROR):
-        result = await session.run_turn("hi", noop_delta)
+        result = await session.run_turn("hi", noop_delta, sender="owner")
     assert result.text == "model reply"
     system = provider.calls[0][0]["content"]
     assert "GOOD" in system
@@ -332,7 +332,7 @@ async def test_post_tool_annotation_reaches_the_model(store: MessageStore) -> No
     provider = echo_script()
     manager = make_manager(provider, store, hooks, echo_registry())
     session = await manager.get_or_create("cli:t", "cli")
-    await session.run_turn("go", noop_delta)
+    await session.run_turn("go", noop_delta, sender="owner")
 
     message = tool_message(provider)
     assert message["role"] == "tool"
@@ -352,7 +352,7 @@ async def test_post_tool_hook_sees_the_real_call(store: MessageStore) -> None:
     provider = echo_script()
     manager = make_manager(provider, store, hooks, echo_registry())
     session = await manager.get_or_create("cli:t", "cli")
-    await session.run_turn("go", noop_delta)
+    await session.run_turn("go", noop_delta, sender="owner")
 
     assert seen == [("echo", {"text": "hi"})]
 
@@ -367,7 +367,7 @@ async def test_post_tool_veto_replaces_the_payload(store: MessageStore) -> None:
     provider = echo_script()
     manager = make_manager(provider, store, hooks, echo_registry())
     session = await manager.get_or_create("cli:t", "cli")
-    await session.run_turn("go", noop_delta)
+    await session.run_turn("go", noop_delta, sender="owner")
 
     content = tool_message(provider)["content"]
     assert VETO_NOTICE in content
@@ -385,7 +385,7 @@ async def test_post_tool_cannot_rewrite_the_payload(store: MessageStore) -> None
     provider = echo_script()
     manager = make_manager(provider, store, hooks, echo_registry())
     session = await manager.get_or_create("cli:t", "cli")
-    await session.run_turn("go", noop_delta)
+    await session.run_turn("go", noop_delta, sender="owner")
 
     assert tool_message(provider)["content"] == "echo: hi"
 
@@ -412,7 +412,7 @@ async def test_post_tool_failure_is_dropped_and_the_turn_survives(
     manager = make_manager(provider, store, hooks, echo_registry())
     session = await manager.get_or_create("cli:t", "cli")
     with caplog.at_level(logging.ERROR):
-        result = await session.run_turn("go", noop_delta)
+        result = await session.run_turn("go", noop_delta, sender="owner")
 
     assert result.text == "done"
     content = tool_message(provider)["content"]
@@ -637,7 +637,7 @@ async def test_real_fixture_package_hook_reaches_the_provider(
 
     manager = make_manager(provider, store, registry)
     session = await manager.get_or_create("cli:t", "cli")
-    await session.run_turn("hi", noop_delta)
+    await session.run_turn("hi", noop_delta, sender="owner")
     assert (
         '<hook source="fixture">\nFIXTURE-CONTEXT\n</hook>'
         in (provider.calls[0][0]["content"])
@@ -669,7 +669,7 @@ async def test_hook_reaches_the_classifier_primitive(
 
     manager = make_manager(provider, store, registry)
     session = await manager.get_or_create("cli:t", "cli")
-    await session.run_turn("does this matter?", noop_delta)
+    await session.run_turn("does this matter?", noop_delta, sender="owner")
 
     assert (
         '<hook source="gated">\nRELEVANT\n</hook>' in (provider.calls[-1][0]["content"])
@@ -692,7 +692,7 @@ async def test_broken_hook_module_is_skipped_loudly_and_turn_survives(
 
     manager = make_manager(provider, store, registry)
     session = await manager.get_or_create("cli:t", "cli")
-    result = await session.run_turn("hi", noop_delta)
+    result = await session.run_turn("hi", noop_delta, sender="owner")
     assert result.text == "still works"
 
 
@@ -790,3 +790,84 @@ async def test_half_installed_package_warns_loudly(
         load_fixture_hooks(tmp_path, engine, registry, provider, {}, ())
     assert registry.pre_turn() == []
     assert any("no data/installed.yaml entry" in r.getMessage() for r in caplog.records)
+
+
+# --- pre_tool: the gate's package seam ---------------------------------------
+
+
+async def test_pre_tool_hook_sees_the_live_transcript_with_senders(
+    store: MessageStore, tmp_path: Path
+) -> None:
+    from chief.approvals import Approval
+    from chief.audit import AuditLog
+    from chief.gate import GatedTools, GatePolicy
+    from chief.hooks.pretool import Turn, Verdict, tool_decider
+    from chief.tools import ToolContext
+
+    hooks = HookRegistry()
+    seen: list[tuple[list[dict[str, Any]], int]] = []
+
+    async def decide(call: ToolCall, context: ToolContext, turn: Turn) -> Verdict:
+        seen.append((list(turn.messages), turn.start))
+        return Verdict.ALLOW
+
+    hooks.register_pre_tool("auto", decide)
+
+    async def no_card(context: ToolContext, question: str) -> Approval:
+        raise AssertionError("the hook allowed it; no card")
+
+    def gated(thread: str, channel: str) -> GatedTools:
+        return GatedTools(
+            registry=echo_registry(),
+            policy=GatePolicy(),
+            audit=AuditLog(tmp_path / "audit.jsonl"),
+            context=ToolContext(thread, channel),
+            ask=no_card,
+            pre_tool=tool_decider(hooks, 1.0, logging.getLogger("t")),
+        )
+
+    manager = SessionManager(
+        provider=echo_script(),
+        tools_factory=gated,
+        store=store,
+        default_model="test-model",
+        system_prompt="BASE",
+        max_concurrent=4,
+        soul_reader=lambda: "",
+    )
+    session = await manager.get_or_create("cli:t", "cli")
+    await session.run_turn("please echo", noop_delta, sender="owner")
+
+    ((messages, start),) = seen
+    user = messages[start]  # the turn starts at the owner's message
+    assert user["content"] == "please echo"
+    assert user["sender"] == "owner"
+    assert messages[-1]["role"] == "assistant"  # the call being judged
+    stored = await store.load("cli:t")
+    assert stored[0]["sender"] == "owner"
+
+
+def test_sender_tag_never_reaches_the_model() -> None:
+    from chief.agent.timestamps import user_message
+    from chief.provider.base import for_model
+
+    (shaped,) = for_model([user_message("hi", sender="system")])
+    assert "sender" not in shaped
+
+
+def test_registrar_tags_commands_and_pre_tool_hooks() -> None:
+    from chief.hooks import PackageHookRegistrar
+
+    registry = HookRegistry()
+    registrar = PackageHookRegistrar(registry, "pkg")
+
+    @registrar.command("go")
+    async def go(args: str, message: Any) -> str:
+        return ""
+
+    async def decide(*_: Any) -> None:
+        return None
+
+    registrar.pre_tool(decide)
+    assert registry.commands() == [("pkg", "go", go)]
+    assert registry.pre_tool() == [("pkg", decide)]
